@@ -209,6 +209,11 @@ Power::Power()
 
 Power::~Power()
 {
+    if (m_finger) {
+        m_finger->setEnabled(false);
+        delete m_finger;
+        m_finger = nullptr;
+    }
     if (m_fingerFd >= 0)
         ::close(m_fingerFd);
 }

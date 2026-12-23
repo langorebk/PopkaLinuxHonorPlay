@@ -15,6 +15,10 @@ Item {
         if (open && typeof naomiSystem !== "undefined" && naomiSystem)
             naomiSystem.refresh()
     }
+    Component.onCompleted: {
+        if (typeof naomiSystem !== "undefined" && naomiSystem)
+            naomiSystem.refresh()
+    }
     signal openSettings(string section)
     signal stopAllSandboxes()
     signal requestScreenshot()
@@ -295,18 +299,22 @@ Item {
 
             // Живая строка телеметрии: CPU / RAM / Батарея / Песочницы
             Rectangle {
+                id: telemetryPill
                 width: parent.width
                 height: 30
                 radius: 10
                 color: "#121212"
                 border.width: 1
                 border.color: "#232323"
+                readonly property var sysd: (typeof naomiSystem !== "undefined" && naomiSystem && naomiSystem.data) ? naomiSystem.data : ({})
                 Text {
                     anchors.centerIn: parent
-                    readonly property var sysd: naomiSystem.data ?? ({})
-                    readonly property string tempTxt: sysd.cpuC > 0 ? Math.round(sysd.cpuC) + "°C" : "--°C"
-                    readonly property string ramTxt: sysd.memTotal > 0 ? (sysd.memUsed / 1073741824).toFixed(1) + "/" + (sysd.memTotal / 1073741824).toFixed(1) + "G" : "--"
-                    text: "CPU " + tempTxt + "  ·  RAM " + ramTxt + "  ·  BAT " + shade.batPct + "%" + (shade.activeSbx > 0 ? "  ·  SBX " + shade.activeSbx : "")
+                    text: {
+                        const d = telemetryPill.sysd
+                        const t = (d && d.cpuC > 0) ? Math.round(d.cpuC) + "°C" : "--°C"
+                        const r = (d && d.memTotal > 0) ? (d.memUsed / 1073741824).toFixed(1) + "/" + (d.memTotal / 1073741824).toFixed(1) + "G" : "--"
+                        return "CPU " + t + "  ·  RAM " + r + "  ·  BAT " + shade.batPct + "%" + (shade.activeSbx > 0 ? "  ·  SBX " + shade.activeSbx : "")
+                    }
                     font.family: Theme.term
                     font.pixelSize: 10
                     font.letterSpacing: 0.7

@@ -73,8 +73,13 @@ QByteArray bdaddr(const QString &address)
     if (bytes.size() != 6)
         return {};
     QByteArray out(6, 0);
-    for (int i = 0; i < 6; ++i)
-        out[i] = char(bytes.at(5 - i).toUInt(nullptr, 16));
+    for (int i = 0; i < 6; ++i) {
+        bool ok = false;
+        const uint val = bytes.at(5 - i).toUInt(&ok, 16);
+        if (!ok || val > 0xFF)
+            return {};
+        out[i] = char(val);
+    }
     return out;
 }
 
@@ -109,9 +114,21 @@ struct AuthWatch
 
     void drain()
     {
+        if (fd < 0 || address.size() != 6 || failed)
+            return;
         uint8_t ev[512];
-        ssize_t n;
-        while ((n = ::read(fd, ev, sizeof ev)) >= 6 + 8) {
+        for (;;) {
+            const ssize_t n = ::read(fd, ev, sizeof ev);
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+                break;
+            }
+            if (n < 6 + 8)
+                break;
+            const uint16_t evLen = uint16_t(ev[2] | (ev[3] << 8));
+            if (evLen < 8 || 6 + int(evLen) > n)
+                continue;
             // заголовок: событие, адаптер, длина; дальше адрес (6), его вид, статус
             if ((ev[0] | ev[1] << 8) == kMgmtEvAuthFailed && ::memcmp(ev + 6, address.constData(), 6) == 0)
                 failed = true;
@@ -120,7 +137,8 @@ struct AuthWatch
     ~AuthWatch()
     {
         notifier.reset();
-        ::close(fd);
+        if (fd >= 0)
+            ::close(fd);
     }
 };
 
@@ -166,6 +184,7 @@ void Bluetooth::start()
         const QVariantMap objects = plain(r.arguments().value(0)).toMap();
         m_devs.clear();
         m_battery.clear();
+        m_transports.clear();
         QVariantMap transports;
         for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
             const QVariantMap ifaces = it.value().toMap();

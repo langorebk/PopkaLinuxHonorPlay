@@ -25,13 +25,19 @@ SetPage {
         wait.stop()
     }
 
+    property int searchToken: 0
     Timer {
         id: wait
         interval: 500
         onTriggered: {
-            if (field.text.trim().length < 2) { page.found = []; page.searching = false; return }
+            if (!field || field.text.trim().length < 2) { page.found = []; page.searching = false; return }
+            const tok = ++page.searchToken
             page.searching = true
-            Weather.search(field.text, list => { page.found = list; page.searching = false })
+            Weather.search(field.text, list => {
+                if (tok !== page.searchToken || !page.visible) return
+                page.found = list
+                page.searching = false
+            })
         }
     }
 
