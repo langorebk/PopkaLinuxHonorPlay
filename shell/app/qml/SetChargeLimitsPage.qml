@@ -16,6 +16,8 @@ SetPage {
     noteColor: Theme.amber
 
     SetFat {
+        enabled: page.ch.available
+        opacity: enabled ? 1 : 0.45
         icon: "arrow_upward"
         label: Lang.t("Заряжать до", "Charge to")
         note: page.ch.upper + Lang.t(" %", "%")
@@ -24,6 +26,8 @@ SetPage {
     }
     Item { width: 1; height: 10 }
     SetFat {
+        enabled: page.ch.available
+        opacity: enabled ? 1 : 0.45
         icon: "arrow_downward"
         label: Lang.t("Снова с", "Resume at")
         note: page.ch.lower + Lang.t(" %", "%")

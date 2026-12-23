@@ -198,9 +198,10 @@ int main(int argc, char **argv)
     BeatGate beat;
     if (!qEnvironmentVariableIsSet("NAOMI_NO_BEAT"))
         beat.attach(window, compositor);   // кадр оболочки — по такту экрана, поток интерфейса не ждёт (beat_gate.h)
-    if (!qEnvironmentVariableIsSet("NAOMI_NO_BOOST"))
+    if (!qEnvironmentVariableIsSet("NAOMI_NO_BOOST")) {
         boostDisplayThreads(window);   // кадр экрану — вне очереди (thread_boost.h)
         boostMainThread(window);       // касания программе — вне очереди
+    }
     stats.attach(window);   // счёт кадров по окну: своего драйвера экрана здесь нет (frame_meter.h)
     if (trace)
         trace->attach(window);

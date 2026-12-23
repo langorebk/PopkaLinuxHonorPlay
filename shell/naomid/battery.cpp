@@ -106,8 +106,11 @@ void Battery::readSysfs()
 
 void Battery::apply(const QVariantMap &upower)
 {
-    if (upower.contains("Percentage") || upower.contains("State"))
+    if (upower.contains("State") && upower.value("State").toUInt() != 0) {
         m_upowerOk = true;
+        if (m_sysTimer.isActive())
+            m_sysTimer.stop();
+    }
     if (upower.contains("Percentage"))
         set("Percent", qRound(upower.value("Percentage").toDouble()));
     if (upower.contains("State")) {
@@ -139,8 +142,8 @@ QVariantMap Battery::Sample() const
         {"currentAvgMa", curMa},   // среднего (current_avg) у этой батареи нет — то же мгновенное
         {"voltageMv", sysNum(b + "voltage_now") / 1000},
         {"batteryC", sysNum(b + "temp") / 10.0},
-        {"cpuC", readSys(m_cpuZone).toDouble() / 1000},
-        {"skinC", readSys(m_skinZone).toDouble() / 1000},
+        {"cpuC", m_cpuZone.isEmpty() ? -1.0 : readSys(m_cpuZone).toDouble() / 1000},
+        {"skinC", m_skinZone.isEmpty() ? -1.0 : readSys(m_skinZone).toDouble() / 1000},
         // датчик заряда (fuel gauge): мкА·ч → мА·ч (на Kirin 970 charge_full* уже в мА·ч)
 #ifdef NAOMI_DEVICE_COR_L29
         {"chargeMah", sysNum(b + "charge_counter") / 1000},
@@ -154,7 +157,11 @@ QVariantMap Battery::Sample() const
         {"cycles", sysNum(b + "cycle_count")},
         {"toFullS", sysNum(b + "time_to_full_avg")},
         {"toEmptyS", sysNum(b + "time_to_empty_avg")},
+#ifdef NAOMI_DEVICE_COR_L29
+        {"inputMa", sysNum(usb + "current_now")},
+#else
         {"inputMa", sysNum(usb + "current_now") / 1000},
+#endif
         {"inputMv", sysNum(usb + "voltage_now") / 1000},
     };
 }

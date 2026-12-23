@@ -1,0 +1,272 @@
+// Единая верхняя шторка быстрых настроек (стиль Nothing / Naomi) с учётом центральной чёлки Honor Play COR-L29.
+// Свайп вниз от верхней полосы открывает шторку (работает и на главном экране, и поверх программ);
+// свайп вверх или тап по фону закрывает.
+import QtQuick
+import Naomi.Ui
+
+Item {
+    id: shade
+    anchors.fill: parent
+    property date now: new Date()
+    property bool open: false
+    property real progress: 0   // 0 — закрыта, 1 — открыта
+    onOpenChanged: progress = open ? 1 : 0
+    signal openSettings(string section)
+    signal stopAllSandboxes()
+
+    readonly property bool wifiOn: naomiPhone.wifi.enabled ?? false
+    readonly property bool btOn: naomiPhone.bluetooth.powered ?? false
+    readonly property bool muted: naomiPhone.audio.muted ?? false
+    readonly property int batPct: naomiPhone.battery.percent ?? 0
+    readonly property bool batChg: naomiPhone.battery.charging ?? false
+    readonly property int activeSbx: {
+        const list = naomiSandbox.apps ?? []
+        let n = 0
+        for (let i = 0; i < list.length; ++i)
+            if (list[i].status && list[i].status.state === "running") n++
+        return n
+    }
+
+    property bool dragging: false
+
+    Behavior on progress {
+        enabled: !shade.dragging && !closePull.active
+        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+    }
+
+    visible: progress > 0.005 || open
+
+    // Затемнение фона (блокирует клики сквозь открытую шторку)
+    Rectangle {
+        anchors.fill: parent
+        z: 0
+        color: "#000000"
+        opacity: 0.65 * shade.progress
+        MouseArea {
+            anchors.fill: parent
+            enabled: shade.progress > 0.05
+            preventStealing: true
+            onClicked: { shade.open = false; shade.progress = 0 }
+        }
+    }
+
+    // Панель шторки
+    Rectangle {
+        id: panel
+        z: 2
+        width: parent.width
+        height: contentCol.implicitHeight + Theme.statusBarHeight + 30
+        y: -height + height * shade.progress
+        radius: 24
+        color: "#0d0d0d"
+        border.width: 1
+        border.color: "#2a2a2a"
+
+        // Блокируем прохождение тапов сквозь панель
+        MouseArea { anchors.fill: parent }
+
+        Column {
+            id: contentCol
+            x: Theme.pageMargin
+            y: Theme.statusBarHeight + 10
+            width: parent.width - 2 * Theme.pageMargin
+            spacing: 16
+
+            // Шапка: время и батарея
+            Row {
+                width: parent.width
+                Text {
+                    text: Qt.formatTime(shade.now, "HH:mm")
+                    font.family: Theme.soft
+                    font.variableAxes: Theme.softAxes
+                    font.pixelSize: 28
+                    font.weight: Font.Medium
+                    color: Theme.text
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Item { width: 12; height: 1 }
+                Text {
+                    text: {
+                        const d = shade.now
+                        const day = Lang.en ? ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getDay()]
+                                            : ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"][d.getDay()]
+                        const mon = Lang.en ? ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][d.getMonth()]
+                                            : ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЯ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"][d.getMonth()]
+                        return day + " " + d.getDate() + " " + mon
+                    }
+                    font.family: Theme.term
+                    font.pixelSize: 11
+                    font.letterSpacing: 1
+                    color: Theme.muted
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Item { width: Math.max(1, parent.width - 236); height: 1 }
+                Text {
+                    text: (shade.batChg ? "⚡ " : "") + shade.batPct + "%"
+                    font.family: Theme.term
+                    font.pixelSize: 12
+                    color: shade.batPct < 15 && !shade.batChg ? Theme.bad : Theme.amber
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Item { width: 10; height: 1 }
+                // Иконка шестерни (точками) для перехода в Настройки
+                Item {
+                    width: 34; height: 34
+                    anchors.verticalCenter: parent.verticalCenter
+                    DotIcon {
+                        anchors.centerIn: parent
+                        name: "settings"
+                        p: 2.0
+                        color: gearMa.pressed ? Theme.amber : Theme.text
+                        accent: Theme.amber
+                    }
+                    MouseArea {
+                        id: gearMa
+                        anchors.fill: parent
+                        onClicked: { shade.open = false; shade.openSettings("") }
+                    }
+                }
+            }
+
+            // Плитки быстрых переключателей (2 ряда × 3)
+            Grid {
+                width: parent.width
+                columns: 3
+                columnSpacing: 10
+                rowSpacing: 10
+
+                Repeater {
+                    model: [
+                        { key: "wifi", icon: shade.wifiOn ? "wifi" : "wifi_off", label: "WI-FI", on: shade.wifiOn },
+                        { key: "bt", icon: shade.btOn ? "bluetooth" : "bluetooth_disabled", label: "BT", on: shade.btOn },
+                        { key: "mute", icon: shade.muted ? "volume_off" : "volume_up", label: shade.muted ? Lang.t("ТИХО", "MUTE") : Lang.t("ЗВУК", "SOUND"), on: !shade.muted },
+                        { key: "auto", icon: "brightness_auto", label: Lang.t("АВТО", "AUTO"), on: naomiPower.autoBrightness },
+                        { key: "aod", icon: "bedtime", label: "AOD", on: naomiPower.aod },
+                        { key: "sbx", icon: "shield", label: shade.activeSbx > 0 ? Lang.t("АКТ: ", "ACT: ") + shade.activeSbx : Lang.t("ЗАЩИТА", "SANDBOX"), on: shade.activeSbx > 0 }
+                    ]
+                    delegate: Rectangle {
+                        id: tile
+                        required property var modelData
+                        width: (contentCol.width - 20) / 3
+                        height: 62
+                        radius: 16
+                        color: tile.modelData.on ? Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.16) : "#161616"
+                        border.width: 1
+                        border.color: tile.modelData.on ? Theme.amber : "#2b2b2b"
+                        scale: tileMa.pressed ? 0.94 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 4
+                            DotIcon {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                name: tile.modelData.icon
+                                p: 1.8
+                                color: tile.modelData.on ? Theme.amber : Theme.text
+                                accent: tile.modelData.on ? Theme.amber : Theme.muted
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: tile.modelData.label
+                                font.family: Theme.term
+                                font.pixelSize: 10
+                                font.letterSpacing: 0.8
+                                color: tile.modelData.on ? Theme.amber : Theme.muted
+                            }
+                        }
+                        MouseArea {
+                            id: tileMa
+                            anchors.fill: parent
+                            onClicked: {
+                                const k = tile.modelData.key
+                                if (k === "wifi") naomiPhone.wifi.call("SetEnabled", [!shade.wifiOn])
+                                else if (k === "bt") naomiPhone.bluetooth.call("SetPowered", [!shade.btOn])
+                                else if (k === "mute") naomiPhone.audio.call("SetMuted", [!shade.muted])
+                                else if (k === "auto") naomiPower.autoBrightness = !naomiPower.autoBrightness
+                                else if (k === "aod") naomiPower.aod = !naomiPower.aod
+                                else if (k === "sbx") { shade.open = false; shade.openSettings("sandboxes") }
+                            }
+                            onPressAndHold: {
+                                const k = tile.modelData.key
+                                if (k === "wifi") { shade.open = false; shade.openSettings("wifi") }
+                                else if (k === "bt") { shade.open = false; shade.openSettings("bluetooth") }
+                                else if (k === "mute") { shade.open = false; shade.openSettings("sound") }
+                                else if (k === "auto" || k === "aod") { shade.open = false; shade.openSettings("display") }
+                                else if (k === "sbx") shade.stopAllSandboxes()
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Ползунок яркости
+            Rectangle {
+                width: parent.width
+                height: 44
+                radius: 14
+                color: "#161616"
+                border.width: 1
+                border.color: "#2b2b2b"
+
+                Rectangle {
+                    height: parent.height - 2
+                    y: 1; x: 1
+                    radius: 13
+                    width: Math.max(26, (parent.width - 2) * Math.max(0, Math.min(1, naomiPower.brightness)))
+                    color: Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.28)
+                }
+                DotIcon {
+                    x: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "light_mode"
+                    p: 1.7
+                    color: Theme.amber
+                    accent: Theme.amber
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Math.round(naomiPower.brightness * 100) + "%"
+                    font.family: Theme.term
+                    font.pixelSize: 11
+                    color: Theme.text
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: (m) => naomiPower.brightness = Math.max(0.05, Math.min(1.0, m.x / width))
+                    onPositionChanged: (m) => { if (pressed) naomiPower.brightness = Math.max(0.05, Math.min(1.0, m.x / width)) }
+                }
+            }
+
+            // Нижний ползунок закрытия
+            Item {
+                width: parent.width
+                height: 22
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 48; height: 4; radius: 2
+                    color: "#3f3f3f"
+                }
+                DragHandler {
+                    id: closePull
+                    target: null
+                    xAxis.enabled: false
+                    property real ty0: 0
+                    property real vy: 0
+                    onActiveChanged: {
+                        if (active) { ty0 = centroid.scenePosition.y; vy = 0; return }
+                        shade.open = !(vy < -400 || shade.progress < 0.72)
+                    }
+                    onTranslationChanged: {
+                        if (!active) return
+                        vy = centroid.velocity.y
+                        const dy = centroid.scenePosition.y - ty0
+                        shade.progress = Math.max(0, Math.min(1, 1 + dy / panel.height))
+                    }
+                }
+            }
+        }
+    }
+}

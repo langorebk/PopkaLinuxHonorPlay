@@ -43,7 +43,7 @@ SetPage {
     }
     SetInfo { key: Lang.t("Система", "System"); value: page.sys.os || "…" }
     SetInfo { key: Lang.t("Ядро", "Kernel"); value: page.sys.kernel ? "Linux " + page.sys.kernel : "…" }
-    SetInfo { key: Lang.t("Оболочка", "Shell"); value: "PopkaLinuxNothingPhone" }
+    SetInfo { key: Lang.t("Оболочка", "Shell"); value: "PopkaLinuxHonorPlay" }
     Item { width: 1; height: 24 }
 
     // нагрузка
@@ -52,7 +52,7 @@ SetPage {
         value: page.sys.memTotal > 0 ? page.num(page.sys.memUsed / 1073741824, 1) + Lang.t(" из ", " of ")
                                        + page.num(page.sys.memTotal / 1073741824, 1) + Lang.t(" ГБ", " GB") : "…"
     }
-    SetInfo { key: Lang.t("Процессор", "Processor"); value: (page.sys.cpuLoad < 0 ? "…" : Math.round(page.sys.cpuLoad) + "%") + " · " + page.sys.cores + " " + Lang.n(page.sys.cores, "ядро", "ядра", "ядер", "core", "cores") }
+    SetInfo { key: Lang.t("Процессор", "Processor"); value: (page.sys.cpuLoad < 0 ? "…" : Math.round(page.sys.cpuLoad) + "%") + (page.sys.cores > 0 ? " · " + page.sys.cores + " " + Lang.n(page.sys.cores, "ядро", "ядра", "ядер", "core", "cores") : "") }
     SetInfo {   // кластеры: малые ядра · большие · главное
         key: Lang.t("Частота", "Frequency")
         value: page.sys.freqs.length ? page.sys.freqs.map(f => page.num(f, 2)).join(" · ") + Lang.t(" ГГц", " GHz") : "…"

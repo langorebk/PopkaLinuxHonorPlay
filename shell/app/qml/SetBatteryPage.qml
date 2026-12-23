@@ -52,6 +52,8 @@ SetPage {
         if (ch.heat) on.push(Lang.t("жара", "heat"))
         if (ch.longPlug) on.push(Lang.t("3 дня", "3 days"))
         if (ch.calibrate) on.push(Lang.t("калибровка", "calibration"))
+        if (ch.slow) on.push(Lang.t("медленная", "slow"))
+        if (ch.lowOff) on.push(Lang.t("на 3%", "at 3%"))
         return on.length ? on.join(" · ") : Lang.t("выкл", "off")
     }
 

@@ -156,15 +156,28 @@ void Audio::pactl(const QStringList &args, std::function<void(const QByteArray &
 {
     auto *p = new QProcess(this);
     p->setProcessEnvironment(pulseEnv());
-    connect(p, &QProcess::finished, this, [p, done = std::move(done)](int code) {
+    auto handled = std::make_shared<bool>(false);
+    connect(p, &QProcess::finished, this, [p, handled, done = std::move(done)](int code, QProcess::ExitStatus status) {
+        if (*handled)
+            return;
+        *handled = true;
+        const QByteArray out = p->readAllStandardOutput();
+        const QByteArray err = p->readAllStandardError();
         p->deleteLater();
-        if (code != 0) {
+        if (status != QProcess::NormalExit || code != 0) {
             qCDebug(lcAudio, "pactl %s: код %d %s", qPrintable(p->arguments().join(' ')), code,
-                    p->readAllStandardError().trimmed().constData());
+                    err.trimmed().constData());
             return;
         }
         if (done)
-            done(p->readAllStandardOutput());
+            done(out);
+    });
+    connect(p, &QProcess::errorOccurred, this, [p, handled](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart && !*handled) {
+            *handled = true;
+            qCDebug(lcAudio, "pactl failed to start: %s", qPrintable(p->errorString()));
+            p->deleteLater();
+        }
     });
     p->start("pactl", args);
 }
@@ -197,7 +210,7 @@ static QJsonArray parseSinksText(const QByteArray &raw)
             continue;
         }
         if (inProps) {
-            if (line.isEmpty() || (!rawLine.startsWith('\t') && !rawLine.startsWith("  "))) {
+            if (line.isEmpty() || (!rawLine.startsWith("\t\t") && !rawLine.startsWith("    "))) {
                 inProps = false;
             } else {
                 const int eq = line.indexOf('=');
@@ -217,9 +230,12 @@ static QJsonArray parseSinksText(const QByteArray &raw)
             cur.insert("name", line.mid(5).trimmed());
         else if (line.startsWith(QLatin1String("Description:")))
             cur.insert("description", line.mid(12).trimmed());
-        else if (line.startsWith(QLatin1String("Owner Module:")))
-            cur.insert("owner_module", line.mid(13).trimmed().toInt());
-        else if (line.startsWith(QLatin1String("Mute:")))
+        else if (line.startsWith(QLatin1String("Owner Module:"))) {
+            bool ok = false;
+            const int mod = line.mid(13).trimmed().toInt(&ok);
+            if (ok && mod > 0)
+                cur.insert("owner_module", mod);
+        } else if (line.startsWith(QLatin1String("Mute:")))
             cur.insert("mute", line.mid(5).trimmed() == QLatin1String("yes"));
         else if (line.startsWith(QLatin1String("Sample Specification:")))
             cur.insert("sample_specification", line.mid(21).trimmed());
@@ -231,7 +247,7 @@ static QJsonArray parseSinksText(const QByteArray &raw)
                 flags.append(f);
             cur.insert("flags", flags);
         } else if (line.startsWith(QLatin1String("Volume:"))) {
-            const QRegularExpression re("(\\w+-?\\w*):\\s*\\d+\\s*/\\s*(\\d+%)");
+            static const QRegularExpression re("([\\w-]+):\\s*\\d+\\s*/\\s*(\\d+%)");
             auto it = re.globalMatch(line.mid(7));
             while (it.hasNext()) {
                 const auto m = it.next();
@@ -247,7 +263,7 @@ static QJsonArray parseSinksText(const QByteArray &raw)
 
 void Audio::fetchDefaultSink(std::function<void(const QString &)> done)
 {
-    auto runText = [this, done = std::move(done)] {
+    auto runText = [this, done] {
         pactl({"info"}, [done](const QByteArray &info) {
             for (const QString &line : QString::fromUtf8(info).split('\n')) {
                 if (line.startsWith(QLatin1String("Default Sink:"))) {
@@ -264,11 +280,15 @@ void Audio::fetchDefaultSink(std::function<void(const QString &)> done)
     }
     auto *p = new QProcess(this);
     p->setProcessEnvironment(pulseEnv());
-    connect(p, &QProcess::finished, this, [this, p, done, runText](int code) {
+    auto handled = std::make_shared<bool>(false);
+    connect(p, &QProcess::finished, this, [this, p, handled, done, runText](int code, QProcess::ExitStatus status) {
+        if (*handled)
+            return;
+        *handled = true;
         const QByteArray out = p->readAllStandardOutput();
         const QByteArray err = p->readAllStandardError();
         p->deleteLater();
-        if (code == 0) {
+        if (status == QProcess::NormalExit && code == 0) {
             done(QJsonDocument::fromJson(out).object().value("default_sink_name").toString());
             return;
         }
@@ -276,6 +296,15 @@ void Audio::fetchDefaultSink(std::function<void(const QString &)> done)
             qCInfo(lcAudio, "pactl без -f json — перехожу на текстовый разбор");
             m_pactlJson = false;
             runText();
+            return;
+        }
+        done(QString());
+    });
+    connect(p, &QProcess::errorOccurred, this, [p, handled, done](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart && !*handled) {
+            *handled = true;
+            p->deleteLater();
+            done(QString());
         }
     });
     p->start("pactl", {"-f", "json", "info"});
@@ -283,7 +312,7 @@ void Audio::fetchDefaultSink(std::function<void(const QString &)> done)
 
 void Audio::fetchSinks(std::function<void(const QJsonArray &)> done)
 {
-    auto runText = [this, done = std::move(done)] {
+    auto runText = [this, done] {
         pactl({"list", "sinks"}, [done](const QByteArray &raw) { done(parseSinksText(raw)); });
     };
     if (!m_pactlJson) {
@@ -292,11 +321,15 @@ void Audio::fetchSinks(std::function<void(const QJsonArray &)> done)
     }
     auto *p = new QProcess(this);
     p->setProcessEnvironment(pulseEnv());
-    connect(p, &QProcess::finished, this, [this, p, done, runText](int code) {
+    auto handled = std::make_shared<bool>(false);
+    connect(p, &QProcess::finished, this, [this, p, handled, done, runText](int code, QProcess::ExitStatus status) {
+        if (*handled)
+            return;
+        *handled = true;
         const QByteArray out = p->readAllStandardOutput();
         const QByteArray err = p->readAllStandardError();
         p->deleteLater();
-        if (code == 0) {
+        if (status == QProcess::NormalExit && code == 0) {
             done(QJsonDocument::fromJson(out).array());
             return;
         }
@@ -304,6 +337,15 @@ void Audio::fetchSinks(std::function<void(const QJsonArray &)> done)
             qCInfo(lcAudio, "pactl без -f json — перехожу на текстовый разбор");
             m_pactlJson = false;
             runText();
+            return;
+        }
+        done(QJsonArray());
+    });
+    connect(p, &QProcess::errorOccurred, this, [p, handled, done](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart && !*handled) {
+            *handled = true;
+            p->deleteLater();
+            done(QJsonArray());
         }
     });
     p->start("pactl", {"-f", "json", "list", "sinks"});
@@ -333,12 +375,17 @@ void Audio::refresh()
                 }
                 int percent = 0;
                 const QJsonObject channels = s.value("volume").toObject();
-                for (const QString &ch : channels.keys())
-                    percent = qMax(percent, channels.value(ch).toObject().value("value_percent").toString()
-                                                .chopped(1).toInt());
+                for (const QString &ch : channels.keys()) {
+                    const QString vp = channels.value(ch).toObject().value("value_percent").toString();
+                    if (vp.endsWith('%'))
+                        percent = qMax(percent, QStringView(vp).chopped(1).toInt());
+                }
                 if (name.startsWith(QLatin1String(DESK_SINK) + '.')) {   // «naomi.desk.2» — от гонки создания: прочь
-                    qCInfo(lcAudio, "лишний выход %s — убираю", qPrintable(name));
-                    pactl({"unload-module", QString::number(s.value("owner_module").toInt())});
+                    const int mod = s.value("owner_module").toInt(-1);
+                    if (mod > 0) {
+                        qCInfo(lcAudio, "лишний выход %s — убираю", qPrintable(name));
+                        pactl({"unload-module", QString::number(mod)});
+                    }
                     continue;
                 }
                 SinkState &st = m_state[name];

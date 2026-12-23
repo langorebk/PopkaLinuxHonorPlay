@@ -17,16 +17,6 @@ const char kDir[] = "/sys/class/devfreq/3d00000.gpu/";
 const qint64 kFastHz = 450000000;   // «не ниже» по просьбе: замер плавности 2 декабря 2026 (docs/SMOOTH.md)
 #endif
 
-qint64 readNum(const char *name)
-{
-    QFile f(QString::fromLatin1(kDir) + QLatin1String(name));
-    if (!f.open(QIODevice::ReadOnly))
-        return -1;
-    bool ok = false;
-    const qint64 v = f.readAll().trimmed().toLongLong(&ok);
-    return ok ? v : -1;
-}
-
 // самая низкая и самая высокая ступени
 QPair<qint64, qint64> range()
 {
@@ -93,7 +83,8 @@ void Gpu::apply()
         return;
     const qint64 hz = m_top ? m_highest : fast ? qMin(kFastHz, m_highest) : m_lowest;
     QFile f(QString::fromLatin1(kDir) + QLatin1String("min_freq"));
-    if (!f.open(QIODevice::WriteOnly) || f.write(QByteArray::number(hz)) < 0) {
+    const QByteArray data = QByteArray::number(hz);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Unbuffered) || f.write(data) != data.size()) {
         qCWarning(lcGpu, "видеочип: min_freq %lld не записан: %s", hz, qPrintable(f.errorString()));
         return;
     }

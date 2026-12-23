@@ -14,7 +14,7 @@ QtObject {
     readonly property color teal: Theme.teal
     readonly property color bad: Theme.bad
     readonly property color good: Theme.good
-    function amberA(a) { return Qt.rgba(216 / 255, 178 / 255, 90 / 255, a) }
+    function amberA(a) { return Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, a) }
     function badA(a) { return Qt.rgba(217 / 255, 112 / 255, 95 / 255, a) }
     // сила Wi-Fi (0…100, NetworkManager) — сколько из трёх дуг значка гореть: 60 и выше — все, 35 и выше — две
     function wifiArcs(strength) { return strength >= 60 ? 3 : strength >= 35 ? 2 : strength > 0 ? 1 : 0 }

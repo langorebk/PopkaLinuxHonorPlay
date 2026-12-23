@@ -11,11 +11,16 @@ Rectangle {
     implicitWidth: caption.implicitWidth + 40
     radius: 16
     color: accent ? Theme.amber : "#2e2d27"
+    scale: btnTap.pressed ? 0.96 : 1.0
+    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
     opacity: !enabled ? 0.4 : 1 - 0.3 * flash.level   // отклик — после отпускания (TapFlash)
     TapFlash { id: flash }
     Text {
         id: caption
         anchors.centerIn: parent
+        width: Math.max(0, root.width - 12)
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
         text: root.text
         font.family: Theme.soft
         font.variableAxes: Theme.softAxes
@@ -23,5 +28,5 @@ Rectangle {
         font.weight: Font.Medium
         color: root.accent ? "#000000" : Theme.text
     }
-    TapHandler { onTapped: { flash.go(); root.clicked() } }
+    TapHandler { id: btnTap; onTapped: { flash.go(); root.clicked() } }
 }

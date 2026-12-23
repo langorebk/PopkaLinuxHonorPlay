@@ -23,14 +23,16 @@ def inject_key(dev: str, code: int, hold_s: float = 0.08):
     cmd = f"""chroot /mnt/r /usr/bin/python3 -c '
 import os, struct, time
 fd = os.open("{dev}", os.O_WRONLY)
-def ev(t, c, v):
-    now = time.time()
-    s = int(now); us = int((now - s) * 1e6)
-    os.write(fd, struct.pack("qqHHi", s, us, t, c, v))
-ev(1, {code}, 1); ev(0, 0, 0)
-time.sleep({hold_s})
-ev(1, {code}, 0); ev(0, 0, 0)
-os.close(fd)
+try:
+    def ev(t, c, v):
+        now = time.time()
+        s = int(now); us = int((now - s) * 1e6)
+        os.write(fd, struct.pack("qqHHi", s, us, t, c, v))
+    ev(1, {code}, 1); ev(0, 0, 0)
+    time.sleep({hold_s})
+    ev(1, {code}, 0); ev(0, 0, 0)
+finally:
+    os.close(fd)
 '"""
     run_cmd(cmd, timeout=10)
 
@@ -48,23 +50,25 @@ def tap(x: int, y: int, hold_s: float = 0.08):
     cmd = f"""chroot /mnt/r /usr/bin/python3 -c '
 import os, struct, time
 fd = os.open("/dev/input/event5", os.O_WRONLY)
-def ev(t, c, v):
-    now = time.time()
-    s = int(now); us = int((now - s) * 1e6)
-    os.write(fd, struct.pack("qqHHi", s, us, t, c, v))
-ev(3, 0x39, 1)
-ev(3, 0x35, {x})
-ev(3, 0x36, {y})
-ev(3, 0x30, 20)
-ev(3, 0x3a, 80)
-ev(0, 2, 0)         # SYN_MT_REPORT
-ev(1, 0x14a, 1)     # BTN_TOUCH = 1
-ev(0, 0, 0)         # SYN_REPORT
-time.sleep({hold_s})
-ev(0, 2, 0)         # empty SYN_MT_REPORT = release
-ev(1, 0x14a, 0)     # BTN_TOUCH = 0
-ev(0, 0, 0)         # SYN_REPORT
-os.close(fd)
+try:
+    def ev(t, c, v):
+        now = time.time()
+        s = int(now); us = int((now - s) * 1e6)
+        os.write(fd, struct.pack("qqHHi", s, us, t, c, v))
+    ev(3, 0x39, 1)
+    ev(3, 0x35, {x})
+    ev(3, 0x36, {y})
+    ev(3, 0x30, 20)
+    ev(3, 0x3a, 80)
+    ev(0, 2, 0)         # SYN_MT_REPORT
+    ev(1, 0x14a, 1)     # BTN_TOUCH = 1
+    ev(0, 0, 0)         # SYN_REPORT
+    time.sleep({hold_s})
+    ev(0, 2, 0)         # empty SYN_MT_REPORT = release
+    ev(1, 0x14a, 0)     # BTN_TOUCH = 0
+    ev(0, 0, 0)         # SYN_REPORT
+finally:
+    os.close(fd)
 '"""
     run_cmd(cmd, timeout=10)
 

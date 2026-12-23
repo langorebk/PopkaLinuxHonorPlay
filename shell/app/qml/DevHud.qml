@@ -17,14 +17,17 @@ Rectangle {
     Text {
         id: line
         anchors.centerIn: parent
+        width: parent.width - 12
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
         font.family: Theme.mono
         font.pixelSize: 10
         color: root.idle ? Theme.dim : Theme.muted
         text: naomiDisplay.refreshHz.toFixed(0) + Lang.t("Гц ", "Hz ")
               + (root.idle ? Lang.t("покой", "idle") : naomiDisplay.fps.toFixed(0) + Lang.t("к/с p95 ", "fps p95 ") + naomiDisplay.p95Ms.toFixed(1))
               + Lang.t(" проп ", " drop ") + naomiDisplay.drops
-              + " · CPU " + root.sample.cpuC.toFixed(0) + Lang.t("° кор ", "° case ") + root.sample.skinC.toFixed(0)
-              + "° · " + root.sample.currentMa + Lang.t("мА", "mA")
+              + " · CPU " + (root.sample && root.sample.cpuC != null ? root.sample.cpuC.toFixed(0) : "—") + Lang.t("° кор ", "° case ") + (root.sample && root.sample.skinC != null ? root.sample.skinC.toFixed(0) : "—")
+              + "° · " + (root.sample && root.sample.currentMa != null ? root.sample.currentMa : "—") + Lang.t("мА", "mA")
     }
 
     Timer {

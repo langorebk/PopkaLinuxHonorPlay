@@ -1,8 +1,8 @@
 diff --git a/crates/droiduin/src/doctor/host.rs b/crates/droiduin/src/doctor/host.rs
-index 461d61c..46204d8 100644
+index 461d61c..49375a5 100644
 --- a/crates/droiduin/src/doctor/host.rs
 +++ b/crates/droiduin/src/doctor/host.rs
-@@ -42,12 +42,19 @@ fn platform() -> Check {
+@@ -42,19 +42,26 @@ fn platform() -> Check {
                  kernel.trim()
              ),
          ),
@@ -24,6 +24,14 @@ index 461d61c..46204d8 100644
          ),
          _ => Check::new(
              "platform",
+             Group::Required,
+             title,
+             Status::Error,
+-            format!("{arch} {os}: Droiduin runs on x86_64 Linux only"),
++            format!("{arch} {os}: Droiduin runs on x86_64 and aarch64 Linux only"),
+         ),
+     }
+ }
 diff --git a/crates/droiduin/src/sandbox/mounts.rs b/crates/droiduin/src/sandbox/mounts.rs
 index 05d65c2..1d30682 100644
 --- a/crates/droiduin/src/sandbox/mounts.rs

@@ -20,12 +20,12 @@ SetPage {
     note: active
           ? Lang.t("изолирована · default-deny активен", "isolated · default-deny active")
           : Lang.t("остановлена · default-deny готов", "stopped · default-deny armed")
-    noteColor: active ? "#63b682" : Theme.amber
+    noteColor: active ? Theme.good : Theme.amber
 
     onPkgChanged: {
         fwLive = ({})
         testResult = null
-        noteText = st.note || ""
+        noteText = (st.state === "running" && st.note) ? st.note : ""
         if (pkg !== "")
             naomiSandbox.requestFirewallStatus(pkg)
     }
@@ -182,13 +182,20 @@ SetPage {
                 font.pixelSize: 13
                 color: Theme.amber
             }
-            SetIcon {
+            Item {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                name: "close"
-                size: 18
-                color: Theme.muted
-                TapHandler { onTapped: naomiSandbox.removeRule(page.pkg, modelData) }
+                width: 44; height: 44
+                SetIcon {
+                    anchors.centerIn: parent
+                    name: "close"
+                    size: 18
+                    color: Theme.muted
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: naomiSandbox.removeRule(page.pkg, modelData)
+                }
             }
         }
     }

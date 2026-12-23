@@ -112,7 +112,6 @@ Item {
     readonly property var cats: [
         { id: "net", icon: "wifi", title: Lang.t("Сеть", "Network") },
         { id: "display", icon: "light_mode", title: Lang.t("Экран", "Display") },
-        { id: "glyph", icon: "flare", title: Lang.t("Глифы", "Glyphs") },
         { id: "sound", icon: "volume_up", title: Lang.t("Звук", "Sound") },
         { id: "themes", icon: "contrast", title: Lang.t("Темы", "Themes") },
         { id: "battery", icon: "battery_5_bar", title: Lang.t("Батарея", "Battery") },
@@ -254,6 +253,7 @@ Item {
                                     icon: modelData.icon
                                     title: modelData.title
                                     value: root.catValue(modelData.id)
+                                    lit: root.catLit(modelData.id)
                                     onOpened: root.section = modelData.id
                                 }
                             }

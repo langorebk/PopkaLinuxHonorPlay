@@ -111,11 +111,13 @@ SetPage {
         text: page.confirmForget ? Lang.t("Нажмите ещё раз — отвязать", "Tap again to unpair") : Lang.t("Отвязать часы", "Unpair the watch")
         accent: page.confirmForget
         onClicked: {
-            if (!page.confirmForget) { page.confirmForget = true; return }
+            if (!page.confirmForget) { page.confirmForget = true; forgetTimer.restart(); return }
+            forgetTimer.stop()
             page.confirmForget = false
             page.w.call("Forget")
         }
     }
+    Timer { id: forgetTimer; interval: 4000; onTriggered: page.confirmForget = false }
     Text {
         visible: page.paired
         width: parent.width

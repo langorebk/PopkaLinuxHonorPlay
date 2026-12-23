@@ -50,12 +50,15 @@ QHash<QString, double> thermalZones()
     QHash<QString, double> zones;
     const QDir dir("/sys/class/thermal");
     for (const QString &z : dir.entryList({"thermal_zone*"}, QDir::Dirs)) {
+        const QString type = readAll(dir.filePath(z + "/type")).trimmed();
+        if (type.isEmpty())
+            continue;
         bool ok = false;
         double t = readAll(dir.filePath(z + "/temp")).trimmed().toDouble(&ok);
         if (ok) {
-            if (qAbs(t) >= 1000.0)
+            if (qAbs(t) >= 200.0)
                 t /= 1000.0;
-            zones.insert(readAll(dir.filePath(z + "/type")).trimmed(), t);
+            zones.insert(type, qMax(zones.value(type, -1000.0), t));
         }
     }
     return zones;
@@ -226,14 +229,20 @@ QVariantMap SystemStats::sample(const QVariantMap &screen, const QVariantMap &wi
         if (i == 4 || i == 5)
             idle += v;
     }
-    const quint64 busy = all - idle;
-    out["cpuLoad"] = m_cpuAll && all > m_cpuAll ? 100.0 * (busy - m_cpuBusy) / (all - m_cpuAll) : -1.0;
+    const quint64 busy = all >= idle ? all - idle : 0;
+    const double load = (m_cpuAll && all > m_cpuAll && busy >= m_cpuBusy)
+                      ? qBound(0.0, 100.0 * double(busy - m_cpuBusy) / double(all - m_cpuAll), 100.0)
+                      : -1.0;
+    out["cpuLoad"] = load;
     m_cpuBusy = busy;
     m_cpuAll = all;
-    int cores = 0;
-    for (const QString &line : readAll("/proc/stat").split('\n'))
-        cores += QRegularExpression("^cpu\\d+ ").match(line).hasMatch();
-    out["cores"] = cores;
+    static int s_cores = 0;
+    if (s_cores == 0) {
+        static const QRegularExpression reCore("^cpu\\d+ ");
+        for (const QString &line : readAll("/proc/stat").split('\n'))
+            s_cores += reCore.match(line).hasMatch();
+    }
+    out["cores"] = s_cores;
 
     // частоты: кластер — каталог policyN (у Nothing Phone 1: 0 — четыре малых ядра, 4 — три больших, 7 — главное)
     QVariantList freqs;

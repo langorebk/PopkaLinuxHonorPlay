@@ -192,7 +192,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: naomiCamera.error === "none" ? Lang.t("Камера не найдена", "No camera found")
+                text: naomiCamera.error === "none" ? Lang.t("Камера не включена в сборке", "Camera disabled in this build")
                                                    : Lang.t("Камера не включилась", "The camera did not start")
                 font.family: Theme.sans; font.pixelSize: 19; font.weight: Font.Medium
                 color: Theme.text
@@ -202,7 +202,9 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 visible: text !== ""
-                text: page.shotNote
+                text: naomiCamera.error === "none"
+                      ? Lang.t("Собрано с -DNAOMI_CAMERA=OFF (нет драйвера Halium camera HAL).", "Built with -DNAOMI_CAMERA=OFF (Halium camera HAL bridge pending).")
+                      : page.shotNote
                 font.family: Theme.sans; font.pixelSize: 15
                 color: Theme.muted
             }
@@ -220,7 +222,7 @@ Item {
     Text {
         id: failNote
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: controls.top; anchors.bottomMargin: 6
+        anchors.bottom: modeRow.top; anchors.bottomMargin: 8
         property string note: ""
         text: note !== "" ? note : Lang.t("Снимок не сохранён", "Photo was not saved")
         font.family: Theme.sans; font.pixelSize: 15

@@ -763,7 +763,9 @@ void Power::setKeepAwake(bool on)
 // Яркость по восприятию: квадрат даёт ровный шаг ползунка; минимум 4 — экран не гаснет совсем.
 void Power::writeBacklight()
 {
-    const int value = 4 + int(std::lround((m_maxBacklight - 4) * m_brightness * m_brightness));
+    const int lo = qMin(4, m_maxBacklight);
+    const qreal b = qBound<qreal>(0.0, m_brightness, 1.0);
+    const int value = lo + int(std::lround((m_maxBacklight - lo) * b * b));
     m_backlight->set(value);
 }
 

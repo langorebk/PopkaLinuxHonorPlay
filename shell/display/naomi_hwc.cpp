@@ -165,7 +165,11 @@ void NaomiHwcIntegration::platformInit()
     // Частоту включает поток отрисовки, когда кадры уже идут (driveRefresh): режим, заданный до
     // первого кадра, composer запоминает, а панель остаётся на старом. Qt сразу знает целевую.
     const QByteArray hz = qgetenv("NAOMI_REFRESH");
+#ifdef NAOMI_DEVICE_COR_L29
+    const int initialHz = hz.isEmpty() ? 60 : hz.toInt();
+#else
     const int initialHz = hz.isEmpty() ? 90 : hz.toInt();
+#endif
     m_refreshHz = initialHz;
     requestRefresh(initialHz);
 
@@ -207,8 +211,13 @@ void NaomiHwcIntegration::readActiveConfig()
 
 bool NaomiHwcIntegration::requestRefresh(int hz)
 {
+#ifdef NAOMI_DEVICE_COR_L29
+    if (!m_setConfigSym || hz != 60)
+        return false;
+#else
     if (!m_setConfigSym || (hz != 60 && hz != 90))
         return false;
+#endif
     m_requestHz = hz;
     return true;
 }

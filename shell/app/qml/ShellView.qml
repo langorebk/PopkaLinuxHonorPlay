@@ -630,7 +630,8 @@ Item {
         NumberAnimation { duration: root.keyboardUp ? keyboard.openMs : keyboard.closeMs; easing.type: Theme.easing }
     }
     onKeyboardUpChanged: {
-        naomiKeyboard.setRect(0, keyboardUp ? height - keyboard.height : height, width, keyboardUp ? keyboard.height : 0)
+        if (naomiKeyboard)
+            naomiKeyboard.setRect(0, keyboardUp ? height - keyboard.height : height, width, keyboardUp ? keyboard.height : 0)
         fitWindow()
     }
     Item {   // клавиатура оболочки — в тех же переходах, что и её страница (appLayer): ездит с ней одним окном
@@ -652,11 +653,11 @@ Item {
         }
     }
 
-    // жест «домой»: снизу вверх
+    // жест «домой»: снизу вверх (скрываем при открытой клавиатуре)
     Item {
         anchors.bottom: parent.bottom
         width: parent.width; height: 30
-        visible: root.app !== ""
+        visible: root.app !== "" && !root.keyboardUp
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom; anchors.bottomMargin: 9
@@ -691,8 +692,8 @@ Item {
         }
     }
 
-    // Жест «назад» от обоих краёв (OnePlus / OxygenOS стиль): плавная изогнутая «капля» с шевроном.
-    // Порог срабатывания: pull >= 40 dp или быстрый бросок внутрь (|vx| > 600 dp/s).
+    // Жест «назад» от обоих краёв (OnePlus / OxygenOS стиль, единая палитра Nothing / Naomi):
+    // Порог срабатывания: pull >= 30 dp или быстрый бросок внутрь (|vx| > 550 dp/s).
     Item {
         id: backHud
         anchors.fill: parent
@@ -702,7 +703,7 @@ Item {
         property real anchorY: root.height * 0.5
         property real pull: 0
         property real maxPull: 66
-        property real commitPull: 38
+        property real commitPull: 30
         readonly property bool committed: pull >= commitPull
 
         Behavior on pull {
@@ -711,11 +712,14 @@ Item {
             NumberAnimation { id: showAnim; duration: 190; easing.type: Easing.OutCubic }
         }
 
-        function triggerBack(kind, vxDir) {
+        function triggerBack(kind) {
             if (kind === "keyboard") Qt.inputMethod.hide()
-            else if (kind === "sheet") root.appPage.back()
-            else if (kind === "page") root.appPage.backEnd(vxDir)
-            else if (kind === "app") root.closeApp(false)
+            else if ((kind === "sheet" || kind === "page") && root.appPage && root.appPage.back) {
+                if (!root.appPage.back())
+                    root.closeApp(false)
+            } else {
+                root.closeApp(false)
+            }
         }
 
         Canvas {
@@ -725,19 +729,25 @@ Item {
             property real ay: backHud.anchorY
             property bool fr: backHud.fromRight
             property bool cm: backHud.committed
+            property color amb: Theme.amber
             onPChanged: requestPaint()
             onAyChanged: requestPaint()
+            onFrChanged: requestPaint()
             onCmChanged: requestPaint()
+            onAmbChanged: requestPaint()
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
                 if (p < 1) return
-                const w = Math.min(backHud.maxPull, p) * 0.62
+                const w = Math.min(backHud.maxPull, p) * 0.64
                 const h = 74 + Math.min(28, p * 0.35)
                 const y0 = ay - h
                 const y1 = ay + h
                 const s = fr ? -1 : 1
                 const ex = fr ? width : 0
+                const ar = Math.round(amb.r * 255)
+                const ag = Math.round(amb.g * 255)
+                const ab = Math.round(amb.b * 255)
 
                 ctx.save()
                 ctx.beginPath()
@@ -748,19 +758,18 @@ Item {
                 ctx.fillStyle = cm ? "rgba(18, 16, 12, 0.94)" : "rgba(14, 14, 14, 0.90)"
                 ctx.fill()
                 ctx.lineWidth = 1.1
-                ctx.strokeStyle = cm ? "rgba(245, 184, 65, 0.92)" : "#2e2e2e"
+                ctx.strokeStyle = cm ? ("rgba(" + ar + "," + ag + "," + ab + ",0.92)") : "#2e2e2e"
                 ctx.stroke()
 
-                // Шеврон внутри пузыря (плавно выезжает и подсвечивается при пороге)
-                const alpha = Math.max(0, Math.min(1, (p - 6) / 20))
+                const alpha = Math.max(0, Math.min(1, (p - 6) / 18))
                 if (alpha > 0.02) {
                     const cx = ex + s * (w * 0.48)
-                    const ar = cm ? 6.5 : 5.5
+                    const sz = cm ? 6.5 : 5.5
                     ctx.beginPath()
-                    ctx.moveTo(cx + s * ar * 0.55, ay - ar)
-                    ctx.lineTo(cx - s * ar * 0.55, ay)
-                    ctx.lineTo(cx + s * ar * 0.55, ay + ar)
-                    ctx.strokeStyle = cm ? ("rgba(245, 184, 65, " + alpha + ")") : ("rgba(255, 255, 255, " + (alpha * 0.92) + ")")
+                    ctx.moveTo(cx + s * sz * 0.55, ay - sz)
+                    ctx.lineTo(cx - s * sz * 0.55, ay)
+                    ctx.lineTo(cx + s * sz * 0.55, ay + sz)
+                    ctx.strokeStyle = cm ? ("rgba(" + ar + "," + ag + "," + ab + "," + alpha + ")") : ("rgba(255,255,255," + (alpha * 0.92) + ")")
                     ctx.lineWidth = cm ? 2.4 : 2.0
                     ctx.lineCap = "round"
                     ctx.lineJoin = "round"
@@ -774,9 +783,9 @@ Item {
     // Левый край -> свайп вправо
     Item {
         y: Theme.statusBarHeight
-        width: 28; height: parent.height - Theme.statusBarHeight - 32
+        width: 34; height: parent.height - Theme.statusBarHeight - 36
         z: 41
-        visible: root.app !== "" && !root.appOwnsBack
+        visible: root.app !== "" && !root.appOwnsBack && naomiPower.displayOn && root.aodAmount === 0 && !quickShade.open
         DragHandler {
             id: leftBackDrag
             target: null
@@ -795,9 +804,9 @@ Item {
                     kind = root.keyboardUp ? "keyboard" : page && page.backKind ? page.backKind() : "app"
                     return
                 }
-                const go = vx > 600 || (vx > -500 && dx >= backHud.commitPull)
+                const go = vx > 550 || (vx > -500 && dx >= backHud.commitPull)
                 backHud.pull = 0
-                if (go) backHud.triggerBack(kind, vx)
+                if (go) backHud.triggerBack(kind)
                 kind = ""
             }
             onTranslationChanged: {
@@ -805,18 +814,18 @@ Item {
                 dx = Math.max(0, centroid.scenePosition.x - tx0)
                 vx = centroid.velocity.x
                 backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
-                backHud.pull = Math.min(backHud.maxPull, dx * 0.85)
+                backHud.pull = Math.min(backHud.maxPull, dx * 0.9)
             }
         }
     }
 
     // Правый край -> свайп влево
     Item {
-        x: parent.width - 28
+        x: parent.width - 34
         y: Theme.statusBarHeight
-        width: 28; height: parent.height - Theme.statusBarHeight - 32
+        width: 34; height: parent.height - Theme.statusBarHeight - 36
         z: 41
-        visible: root.app !== "" && !root.appOwnsBack
+        visible: root.app !== "" && !root.appOwnsBack && naomiPower.displayOn && root.aodAmount === 0 && !quickShade.open
         DragHandler {
             id: rightBackDrag
             target: null
@@ -835,9 +844,9 @@ Item {
                     kind = root.keyboardUp ? "keyboard" : page && page.backKind ? page.backKind() : "app"
                     return
                 }
-                const go = vx < -600 || (vx < 500 && dx >= backHud.commitPull)
+                const go = vx < -550 || (vx < 500 && dx >= backHud.commitPull)
                 backHud.pull = 0
-                if (go) backHud.triggerBack(kind, -vx)
+                if (go) backHud.triggerBack(kind)
                 kind = ""
             }
             onTranslationChanged: {
@@ -845,7 +854,7 @@ Item {
                 dx = Math.max(0, tx0 - centroid.scenePosition.x)
                 vx = centroid.velocity.x
                 backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
-                backHud.pull = Math.min(backHud.maxPull, dx * 0.85)
+                backHud.pull = Math.min(backHud.maxPull, dx * 0.9)
             }
         }
     }
@@ -861,6 +870,7 @@ Item {
     }
 
     DevHud {
+        z: 50
         visible: root.hudOn
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - 2 * Theme.margin
@@ -890,12 +900,56 @@ Item {
     }
     VolumeOsd {
         id: volumeOsd
+        z: 55
         anchors.horizontalCenter: parent.horizontalCenter
         y: Theme.statusBarHeight + 46
     }
 
+    QuickShade {
+        id: quickShade
+        z: 58
+        now: root.now
+        onOpenSettings: (section) => root.openApp("settings", section)
+        onStopAllSandboxes: () => {
+            const list = naomiSandbox.apps ?? []
+            for (let i = 0; i < list.length; ++i)
+                if (list[i].status && list[i].status.state === "running")
+                    naomiSandbox.stop(list[i].pkg)
+        }
+    }
+
+    // Невидимая зона свайпа вниз от верхней полосы (StatusBar) — открывает QuickShade
+    Item {
+        x: 0; y: 0
+        width: parent.width
+        height: Theme.statusBarHeight
+        z: 59
+        visible: !quickShade.open && naomiPower.displayOn && root.aodAmount === 0
+        DragHandler {
+            id: topShadePull
+            target: null
+            xAxis.enabled: false
+            property real ty0: 0
+            property real vy: 0
+            onActiveChanged: {
+                quickShade.dragging = active
+                if (active) { ty0 = centroid.scenePosition.y; vy = 0; return }
+                const wantOpen = vy > 350 || quickShade.progress > 0.28
+                quickShade.open = wantOpen
+                quickShade.progress = wantOpen ? 1 : 0
+            }
+            onTranslationChanged: {
+                if (!active) return
+                vy = centroid.velocity.y
+                const dy = Math.max(0, centroid.scenePosition.y - ty0)
+                quickShade.progress = Math.max(0, Math.min(1, dy / 220))
+            }
+        }
+    }
+
     AodScreen {
         id: aod
+        z: 60
         anchors.fill: parent
         visible: root.aodAmount > 0
         amount: root.aodAmount
@@ -909,6 +963,7 @@ Item {
 
     // Гашение и включение экрана без AOD (naomiPower.blackout): «Затухание» в чёрный и «Проявление» из него
     Rectangle {
+        z: 70
         anchors.fill: parent
         color: "#000000"
         opacity: naomiPower.blackout

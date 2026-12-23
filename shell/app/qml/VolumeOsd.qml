@@ -1,55 +1,72 @@
-// Громкость поверх всего — когда нажали кнопку громкости: куда идёт звук, полоска, проценты (или «без
-// звука»). Держится 1,5 с после последнего нажатия, потом гаснет. Данные — служба naomid (naomiPhone.audio).
+// Анимированный индикатор громкости поверх всего (единый стиль Nothing / Naomi с точечной иконкой).
+// Плавно выезжает сверху, анимирует ширину янтарной полоски и мягко уходит через 1,6 с.
 import QtQuick
 import Naomi.Ui
 
 Rectangle {
     id: root
+    property bool shown: false
     function show() {
+        shown = true
         hide.restart()
-        opacity = 1
     }
 
-    width: 236
-    height: 44
-    radius: 22
-    color: Theme.canvas
+    width: 256
+    height: 48
+    radius: 24
+    color: "#0e0e0e"
     border.width: 1
-    border.color: Theme.amberEdge
-    opacity: 0
-    visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: Theme.closeMs; easing.type: Theme.easing } }
-    Timer { id: hide; interval: 1500; onTriggered: root.opacity = 0 }
+    border.color: shown ? Theme.amberEdge : "#2e2e2e"
+    opacity: shown ? 1 : 0
+    scale: shown ? 1.0 : 0.88
+    transform: Translate {
+        y: root.shown ? 0 : -14
+        Behavior on y { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+    }
+    visible: opacity > 0.01
+    Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+    Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+    Timer { id: hide; interval: 1600; onTriggered: root.shown = false }
 
     readonly property bool muted: naomiPhone.audio.muted
-    readonly property real level: muted ? 0 : naomiPhone.audio.volume / 100
+    readonly property real level: muted ? 0 : Math.max(0, Math.min(1, naomiPhone.audio.volume / 100))
 
-    Caps {
-        id: label
-        anchors.left: parent.left; anchors.leftMargin: 18
+    DotIcon {
+        id: spk
+        anchors.left: parent.left
+        anchors.leftMargin: 16
         anchors.verticalCenter: parent.verticalCenter
-        width: 74
-        elide: Text.ElideRight
-        text: root.muted ? Lang.t("без звука", "muted") : Theme.outputLabel(naomiPhone.audio.output)
-        color: root.muted ? Theme.dim : Theme.muted
-        font.pixelSize: 9
+        name: root.muted || root.level <= 0.001 ? "volume_off" : "volume_up"
+        p: 1.5
+        color: root.muted ? Theme.muted : Theme.amber
+        accent: Theme.amber
     }
-    Rectangle {   // полоска
-        anchors.left: label.right; anchors.leftMargin: 8
-        anchors.right: percent.left; anchors.rightMargin: 10
+
+    Rectangle {
+        id: track
+        anchors.left: spk.right; anchors.leftMargin: 12
+        anchors.right: percent.left; anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        height: 4; radius: 2
-        color: Theme.surfaceHigh
-        Rectangle { width: parent.width * root.level; height: parent.height; radius: 2; color: Theme.amber }
+        height: 6; radius: 3
+        color: "#222222"
+        Rectangle {
+            height: parent.height
+            radius: 3
+            width: parent.width * root.level
+            color: root.muted ? Theme.dim : Theme.amber
+            Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        }
     }
-    Caps {
+
+    Text {
         id: percent
         anchors.right: parent.right; anchors.rightMargin: 16
         anchors.verticalCenter: parent.verticalCenter
-        width: 32
+        width: 34
         horizontalAlignment: Text.AlignRight
-        text: root.muted ? "—" : naomiPhone.audio.volume
-        color: Theme.amber
-        font.pixelSize: 10
+        text: root.muted ? "—" : naomiPhone.audio.volume + "%"
+        font.family: Theme.term
+        font.pixelSize: 11
+        color: root.muted ? Theme.dim : Theme.amber
     }
 }

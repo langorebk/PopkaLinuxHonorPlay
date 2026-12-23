@@ -18,7 +18,7 @@ public:
     explicit SandboxStore(QObject *parent = nullptr);
 
     QVariantList apps() const { return m_apps; }
-    bool busy() const { return m_busy; }
+    bool busy() const { return m_pending > 0; }
     QString lastError() const { return m_lastError; }
 
     Q_INVOKABLE void refresh();
@@ -44,10 +44,12 @@ signals:
 
 private:
     void runCli(const QStringList &args, std::function<void(bool, const QByteArray &, const QByteArray &)> done);
-    void setBusy(bool b);
+    void beginBusy();
+    void endBusy();
     void setError(const QString &err);
 
     QVariantList m_apps;
-    bool m_busy = false;
+    int m_pending = 0;
+    quint64 m_refreshGen = 0;
     QString m_lastError;
 };

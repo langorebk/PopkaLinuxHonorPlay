@@ -26,6 +26,8 @@ Item {
             width: parent.width
             spacing: 2
             Text {
+                width: parent.width
+                elide: Text.ElideRight
                 text: row.title + (row.nav ? "  ›" : "")
                 font.family: Theme.soft
                 font.variableAxes: Theme.softAxes

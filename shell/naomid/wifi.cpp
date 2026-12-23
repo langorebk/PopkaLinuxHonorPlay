@@ -430,7 +430,7 @@ void Wifi::applyPowerSave()
     QString iw = QStandardPaths::findExecutable(QStringLiteral("iw"));
     if (iw.isEmpty()) {
         for (const char *candidate : {"/usr/sbin/iw", "/sbin/iw", "/usr/bin/iw"}) {
-            if (QFileInfo::exists(QLatin1String(candidate))) {
+            if (QFileInfo(QLatin1String(candidate)).isExecutable()) {
                 iw = QLatin1String(candidate);
                 break;
             }
@@ -445,13 +445,26 @@ void Wifi::applyPowerSave()
         return;
     }
     auto *p = new QProcess(this);
-    connect(p, &QProcess::finished, this, [p, awake](int code) {
-        if (code != 0)
-            qCWarning(lcWifi, "iw power_save %s: %s", awake ? "off" : "on", p->readAllStandardError().trimmed().constData());
+    auto handled = std::make_shared<bool>(false);
+    connect(p, &QProcess::finished, this, [this, p, handled, awake](int code, QProcess::ExitStatus status) {
+        if (*handled)
+            return;
+        *handled = true;
+        const QByteArray err = p->readAllStandardError();
         p->deleteLater();
+        if (status != QProcess::NormalExit || code != 0) {
+            qCWarning(lcWifi, "iw power_save %s: %s", awake ? "off" : "on", err.trimmed().constData());
+            return;
+        }
+        if (awake != prop("Awake").toBool())
+            qCInfo(lcWifi, "радио без сна: %s", awake ? "да" : "нет");
+        set("Awake", awake);
+    });
+    connect(p, &QProcess::errorOccurred, this, [p, handled](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart && !*handled) {
+            *handled = true;
+            p->deleteLater();
+        }
     });
     p->start(iw, {"dev", wifiIface(), "set", "power_save", awake ? "off" : "on"});
-    if (awake != prop("Awake").toBool())
-        qCInfo(lcWifi, "радио без сна: %s", awake ? "да" : "нет");
-    set("Awake", awake);
 }

@@ -179,7 +179,8 @@ SetPage {
         Item {   // яркость обоев: 20…100 % (Theme.look.wallBright; ShellView кладёт поверх обоев чёрный слой)
             y: 184
             width: parent.width; height: 50
-            opacity: naomiWallpaper.current.toString() !== "" ? 1 : 0.4
+            enabled: naomiWallpaper.current.toString() !== ""
+            opacity: enabled ? 1 : 0.4
             SetIcon { anchors.verticalCenter: parent.verticalCenter; name: "brightness_6"; color: Theme.muted }
             NSlider {
                 anchors.left: parent.left; anchors.leftMargin: 40
@@ -205,7 +206,7 @@ SetPage {
     }
     Row {
         width: parent.width
-        spacing: width - 2 * 168
+        spacing: Math.max(8, width - 2 * 168)
         Thumb {
             name: Lang.t("Витрина", "Showcase"); sub: Lang.t("телефон и список", "phone and list")
             sel: Theme.look.settings !== "rings"
@@ -254,7 +255,11 @@ SetPage {
             radius: 16
             color: Theme.surface
             Text {
-                anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left; anchors.leftMargin: 64
+                anchors.right: parent.right; anchors.rightMargin: 64
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
                 text: blurPick.names[Theme.look.homeBlur] ?? blurPick.names[0]
                 font.family: Theme.soft
                 font.variableAxes: Theme.softAxes

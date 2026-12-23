@@ -112,13 +112,12 @@ Item {
                     color: Qt.rgba(0.055, 0.055, 0.055, 0.62 + 0.25 * flash.level)
                     border.width: btn.modelData.isSandbox ? 1.5 : 1
                     border.color: btn.modelData.isSandbox ? (btn.modelData.active ? "#63b682" : Theme.amber) : "#2e2e2e"
-                    DotIcon { visible: !btn.modelData.isSandbox; anchors.centerIn: parent; name: btn.modelData.app }
-                    SetIcon {
-                        visible: !!btn.modelData.isSandbox
+                    DotIcon {
                         anchors.centerIn: parent
-                        name: btn.modelData.icon || "shield"
-                        size: 28
-                        color: btn.modelData.active ? "#63b682" : Theme.text
+                        name: btn.modelData.isSandbox ? (btn.modelData.icon || "shield") : btn.modelData.app
+                        p: 2.4
+                        color: btn.modelData.active ? Theme.good : Theme.text
+                        accent: btn.modelData.active ? Theme.good : Theme.amber
                     }
                     Rectangle {
                         visible: !!btn.modelData.isSandbox
@@ -154,8 +153,8 @@ Item {
                             const p = btn.mapToItem(root, btn.width / 2, 0)
                             root.menuPkg = btn.modelData.pkg
                             root.menuTitle = btn.modelData.title || btn.modelData.pkg
-                            root.menuX = Math.max(Theme.margin, Math.min(root.width - Theme.margin - 188, p.x - 94))
-                            root.menuY = Math.max(84, p.y - 134)
+                            root.menuX = Math.max(Theme.margin, Math.min(root.width - Theme.margin - 196, p.x - 98))
+                            root.menuY = Math.max(Theme.statusBarHeight + 16, p.y - 140)
                             root.menuOpen = true
                         }
                     }
@@ -185,17 +184,25 @@ Item {
             x: root.menuX
             y: root.menuY
             width: 196
-            height: 122
+            height: ctxCol.implicitHeight + 16
             radius: 16
-            color: "#0e0e0e"
+            color: Theme.surface
             border.width: 1
-            border.color: "#2e2e2e"
+            border.color: Theme.surfaceHigh
+            scale: root.menuOpen ? 1.0 : 0.90
+            opacity: root.menuOpen ? 1.0 : 0.0
+            transformOrigin: Item.Bottom
+            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
             // Блокируем прохождение тапов сквозь карточку в фон
             MouseArea { anchors.fill: parent }
 
             Column {
-                anchors.fill: parent
+                id: ctxCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
                 anchors.margins: 8
                 spacing: 4
 
@@ -224,7 +231,7 @@ Item {
                         anchors.fill: parent
                         anchors.leftMargin: 12
                         spacing: 10
-                        SetIcon { anchors.verticalCenter: parent.verticalCenter; name: "tune"; size: 18; color: Theme.text }
+                        DotIcon { anchors.verticalCenter: parent.verticalCenter; name: "tune"; p: 1.5; color: Theme.text; accent: Theme.amber }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Lang.t("НАСТРОЙКИ", "SETTINGS")
@@ -256,7 +263,7 @@ Item {
                         anchors.fill: parent
                         anchors.leftMargin: 12
                         spacing: 10
-                        SetIcon { anchors.verticalCenter: parent.verticalCenter; name: "delete"; size: 18; color: "#d96b6b" }
+                        DotIcon { anchors.verticalCenter: parent.verticalCenter; name: "delete"; p: 1.5; color: "#d96b6b"; accent: "#d96b6b" }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Lang.t("УДАЛИТЬ", "REMOVE")

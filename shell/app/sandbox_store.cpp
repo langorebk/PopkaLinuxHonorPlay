@@ -3,7 +3,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QProcess>
+#include <QTimer>
+#include <memory>
 
 namespace {
 const char kCli[] = "/usr/local/bin/naomi-sandbox";
@@ -15,12 +18,16 @@ SandboxStore::SandboxStore(QObject *parent)
     refresh();
 }
 
-void SandboxStore::setBusy(bool b)
+void SandboxStore::beginBusy()
 {
-    if (m_busy == b)
-        return;
-    m_busy = b;
-    emit busyChanged();
+    if (++m_pending == 1)
+        emit busyChanged();
+}
+
+void SandboxStore::endBusy()
+{
+    if (m_pending > 0 && --m_pending == 0)
+        emit busyChanged();
 }
 
 void SandboxStore::setError(const QString &err)
@@ -35,7 +42,24 @@ void SandboxStore::runCli(const QStringList &args,
                           std::function<void(bool, const QByteArray &, const QByteArray &)> done)
 {
     auto *proc = new QProcess(this);
-    connect(proc, &QProcess::finished, this, [proc, done](int code, QProcess::ExitStatus status) {
+    auto *timer = new QTimer(proc);
+    auto handled = std::make_shared<bool>(false);
+    timer->setSingleShot(true);
+    timer->setInterval(30000);
+    connect(timer, &QTimer::timeout, this, [proc, handled, done] {
+        if (*handled)
+            return;
+        *handled = true;
+        proc->kill();
+        proc->deleteLater();
+        if (done)
+            done(false, {}, QByteArrayLiteral("naomi-sandbox timeout"));
+    });
+    connect(proc, &QProcess::finished, this, [proc, timer, handled, done](int code, QProcess::ExitStatus status) {
+        timer->stop();
+        if (*handled)
+            return;
+        *handled = true;
         const bool ok = (status == QProcess::NormalExit && code == 0);
         const QByteArray out = proc->readAllStandardOutput();
         const QByteArray err = proc->readAllStandardError();
@@ -43,24 +67,33 @@ void SandboxStore::runCli(const QStringList &args,
         if (done)
             done(ok, out, err);
     });
-    connect(proc, &QProcess::errorOccurred, this, [proc, done](QProcess::ProcessError) {
+    connect(proc, &QProcess::errorOccurred, this, [proc, timer, handled, done](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart || *handled)
+            return;
+        timer->stop();
+        *handled = true;
         const QByteArray err = proc->errorString().toUtf8();
         proc->deleteLater();
         if (done)
             done(false, {}, err);
     });
+    timer->start();
     proc->start(QLatin1String(kCli), args);
 }
 
 void SandboxStore::refresh()
 {
-    runCli({QStringLiteral("list")}, [this](bool ok, const QByteArray &out, const QByteArray &err) {
+    const quint64 gen = ++m_refreshGen;
+    runCli({QStringLiteral("list")}, [this, gen](bool ok, const QByteArray &out, const QByteArray &err) {
+        if (gen != m_refreshGen)
+            return;
         if (!ok) {
             setError(QString::fromUtf8(err).trimmed());
             return;
         }
-        const QJsonDocument doc = QJsonDocument::fromJson(out);
-        if (!doc.isArray()) {
+        QJsonParseError pe{};
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &pe);
+        if (pe.error != QJsonParseError::NoError || !doc.isArray()) {
             setError(QStringLiteral("Invalid sandbox list JSON"));
             return;
         }
@@ -82,121 +115,167 @@ QVariantMap SandboxStore::appInfo(const QString &pkg) const
 
 void SandboxStore::launch(const QString &pkg)
 {
-    setBusy(true);
-    runCli({QStringLiteral("launch"), pkg}, [this, pkg](bool ok, const QByteArray &out, const QByteArray &err) {
-        setBusy(false);
-        const QString msg = ok
-            ? QJsonDocument::fromJson(out).object().value(QStringLiteral("note")).toString()
-            : QString::fromUtf8(err).trimmed();
-        if (!ok)
+    const QString clean = pkg.trimmed();
+    if (clean.isEmpty())
+        return;
+    beginBusy();
+    runCli({QStringLiteral("launch"), QStringLiteral("--"), clean}, [this, clean](bool ok, const QByteArray &out, const QByteArray &err) {
+        endBusy();
+        QString msg;
+        if (ok) {
+            QJsonParseError pe{};
+            const QJsonDocument doc = QJsonDocument::fromJson(out, &pe);
+            msg = (pe.error == QJsonParseError::NoError && doc.isObject())
+                ? doc.object().value(QStringLiteral("note")).toString()
+                : QString();
+        } else {
+            msg = QString::fromUtf8(err).trimmed();
             setError(msg);
+        }
         refresh();
-        emit actionDone(pkg, QStringLiteral("launch"), ok, msg);
+        emit actionDone(clean, QStringLiteral("launch"), ok, msg);
     });
 }
 
 void SandboxStore::stop(const QString &pkg)
 {
-    setBusy(true);
-    runCli({QStringLiteral("stop"), pkg}, [this, pkg](bool ok, const QByteArray &, const QByteArray &err) {
-        setBusy(false);
+    const QString clean = pkg.trimmed();
+    if (clean.isEmpty())
+        return;
+    beginBusy();
+    runCli({QStringLiteral("stop"), QStringLiteral("--"), clean}, [this, clean](bool ok, const QByteArray &, const QByteArray &err) {
+        endBusy();
         const QString msg = ok ? QStringLiteral("Остановлено") : QString::fromUtf8(err).trimmed();
         if (!ok)
             setError(msg);
         refresh();
-        emit actionDone(pkg, QStringLiteral("stop"), ok, msg);
+        emit actionDone(clean, QStringLiteral("stop"), ok, msg);
     });
 }
 
 void SandboxStore::setFlag(const QString &pkg, const QString &key, bool on)
 {
-    setBusy(true);
-    runCli({QStringLiteral("set-flag"), pkg, key, on ? QStringLiteral("true") : QStringLiteral("false")},
-           [this, pkg, key](bool ok, const QByteArray &, const QByteArray &err) {
-               setBusy(false);
+    const QString cleanPkg = pkg.trimmed();
+    const QString cleanKey = key.trimmed();
+    if (cleanPkg.isEmpty() || cleanKey.isEmpty())
+        return;
+    beginBusy();
+    runCli({QStringLiteral("set-flag"), QStringLiteral("--"), cleanPkg, cleanKey, on ? QStringLiteral("true") : QStringLiteral("false")},
+           [this, cleanPkg, cleanKey](bool ok, const QByteArray &, const QByteArray &err) {
+               endBusy();
+               const QString msg = ok ? QString() : QString::fromUtf8(err).trimmed();
                if (!ok)
-                   setError(QString::fromUtf8(err).trimmed());
+                   setError(msg);
                refresh();
-               emit actionDone(pkg, QStringLiteral("flag:") + key, ok, ok ? QString() : QString::fromUtf8(err).trimmed());
+               emit actionDone(cleanPkg, QStringLiteral("flag:") + cleanKey, ok, msg);
            });
 }
 
 void SandboxStore::addRule(const QString &pkg, const QString &rule)
 {
+    const QString cleanPkg = pkg.trimmed();
     const QString trimmed = rule.trimmed();
-    if (trimmed.isEmpty())
+    if (cleanPkg.isEmpty() || trimmed.isEmpty())
         return;
-    setBusy(true);
-    runCli({QStringLiteral("add-rule"), pkg, trimmed}, [this, pkg](bool ok, const QByteArray &, const QByteArray &err) {
-        setBusy(false);
+    beginBusy();
+    runCli({QStringLiteral("add-rule"), QStringLiteral("--"), cleanPkg, trimmed}, [this, cleanPkg](bool ok, const QByteArray &, const QByteArray &err) {
+        endBusy();
         const QString msg = ok ? QString() : QString::fromUtf8(err).trimmed();
         if (!ok)
             setError(msg);
         refresh();
-        emit actionDone(pkg, QStringLiteral("add-rule"), ok, msg);
+        emit actionDone(cleanPkg, QStringLiteral("add-rule"), ok, msg);
     });
 }
 
 void SandboxStore::removeRule(const QString &pkg, const QString &rule)
 {
-    setBusy(true);
-    runCli({QStringLiteral("del-rule"), pkg, rule}, [this, pkg](bool ok, const QByteArray &, const QByteArray &err) {
-        setBusy(false);
+    const QString cleanPkg = pkg.trimmed();
+    const QString cleanRule = rule.trimmed();
+    if (cleanPkg.isEmpty() || cleanRule.isEmpty())
+        return;
+    beginBusy();
+    runCli({QStringLiteral("del-rule"), QStringLiteral("--"), cleanPkg, cleanRule}, [this, cleanPkg](bool ok, const QByteArray &, const QByteArray &err) {
+        endBusy();
+        const QString msg = ok ? QString() : QString::fromUtf8(err).trimmed();
         if (!ok)
-            setError(QString::fromUtf8(err).trimmed());
+            setError(msg);
         refresh();
-        emit actionDone(pkg, QStringLiteral("del-rule"), ok, ok ? QString() : QString::fromUtf8(err).trimmed());
+        emit actionDone(cleanPkg, QStringLiteral("del-rule"), ok, msg);
     });
 }
 
 void SandboxStore::resetData(const QString &pkg)
 {
-    setBusy(true);
-    runCli({QStringLiteral("reset-data"), pkg}, [this, pkg](bool ok, const QByteArray &, const QByteArray &err) {
-        setBusy(false);
+    const QString clean = pkg.trimmed();
+    if (clean.isEmpty())
+        return;
+    beginBusy();
+    runCli({QStringLiteral("reset-data"), QStringLiteral("--"), clean}, [this, clean](bool ok, const QByteArray &, const QByteArray &err) {
+        endBusy();
         const QString msg = ok ? QStringLiteral("Данные песочницы очищены") : QString::fromUtf8(err).trimmed();
         if (!ok)
             setError(msg);
         refresh();
-        emit actionDone(pkg, QStringLiteral("reset-data"), ok, msg);
+        emit actionDone(clean, QStringLiteral("reset-data"), ok, msg);
     });
 }
 
 void SandboxStore::installApp(const QString &target, const QString &name)
 {
-    QStringList args{QStringLiteral("install"), target};
+    const QString cleanTarget = target.trimmed();
+    if (cleanTarget.isEmpty())
+        return;
+    QStringList args{QStringLiteral("install")};
     if (!name.trimmed().isEmpty())
         args << QStringLiteral("--name") << name.trimmed();
-    setBusy(true);
-    runCli(args, [this](bool ok, const QByteArray &, const QByteArray &err) {
-        setBusy(false);
+    args << QStringLiteral("--") << cleanTarget;
+    beginBusy();
+    runCli(args, [this, cleanTarget](bool ok, const QByteArray &, const QByteArray &err) {
+        endBusy();
+        const QString msg = ok ? QString() : QString::fromUtf8(err).trimmed();
         if (!ok)
-            setError(QString::fromUtf8(err).trimmed());
+            setError(msg);
         refresh();
+        emit actionDone(cleanTarget, QStringLiteral("install"), ok, msg);
     });
 }
 
 void SandboxStore::removeApp(const QString &pkg)
 {
-    setBusy(true);
-    runCli({QStringLiteral("remove"), pkg}, [this, pkg](bool ok, const QByteArray &, const QByteArray &err) {
-        setBusy(false);
+    const QString clean = pkg.trimmed();
+    if (clean.isEmpty())
+        return;
+    beginBusy();
+    runCli({QStringLiteral("remove"), QStringLiteral("--"), clean}, [this, clean](bool ok, const QByteArray &, const QByteArray &err) {
+        endBusy();
+        const QString msg = ok ? QString() : QString::fromUtf8(err).trimmed();
         if (!ok)
-            setError(QString::fromUtf8(err).trimmed());
+            setError(msg);
         refresh();
-        emit actionDone(pkg, QStringLiteral("remove"), ok, ok ? QString() : QString::fromUtf8(err).trimmed());
+        emit actionDone(clean, QStringLiteral("remove"), ok, msg);
     });
 }
 
 void SandboxStore::requestFirewallStatus(const QString &pkg)
 {
-    runCli({QStringLiteral("fw-status"), pkg}, [this, pkg](bool ok, const QByteArray &out, const QByteArray &err) {
+    const QString clean = pkg.trimmed();
+    if (clean.isEmpty())
+        return;
+    runCli({QStringLiteral("fw-status"), QStringLiteral("--"), clean}, [this, clean](bool ok, const QByteArray &out, const QByteArray &err) {
         if (!ok) {
-            emit firewallStatusReady(pkg, {{QStringLiteral("active"), false},
-                                           {QStringLiteral("rules"), QString::fromUtf8(err).trimmed()}});
+            emit firewallStatusReady(clean, {{QStringLiteral("active"), false},
+                                             {QStringLiteral("rules"), QString::fromUtf8(err).trimmed()}});
             return;
         }
-        emit firewallStatusReady(pkg, QJsonDocument::fromJson(out).object().toVariantMap());
+        QJsonParseError pe{};
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &pe);
+        if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+            emit firewallStatusReady(clean, {{QStringLiteral("active"), false},
+                                             {QStringLiteral("rules"), QStringLiteral("Invalid JSON")}});
+            return;
+        }
+        emit firewallStatusReady(clean, doc.object().toVariantMap());
     });
 }
 

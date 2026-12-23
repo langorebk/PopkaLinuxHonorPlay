@@ -39,7 +39,7 @@ Item {
                                 : ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"][d.getDay()]
             const mon = Lang.en ? ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][d.getMonth()]
                                 : ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЯ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"][d.getMonth()]
-            return Lang.en ? day + " " + d.getDate() + " " + mon : day + " " + d.getDate() + " " + mon
+            return day + " " + d.getDate() + " " + mon
         }
         font.family: Theme.term
         font.pixelSize: 11
@@ -66,12 +66,24 @@ Item {
         anchors.rightMargin: Theme.pageMargin
         anchors.verticalCenter: parent.verticalCenter
         spacing: 11
-        Item {   // кольцо с двумя разрывами
+        Canvas {   // кольцо Wi-Fi с прозрачными разрывами (не чёрные заплатки поверх обоев)
             width: 19; height: 19
             anchors.verticalCenter: parent.verticalCenter
-            Rectangle { anchors.fill: parent; radius: 9.5; color: "transparent"; border.width: 3; border.color: bar.wifiOn ? Theme.text : bar.off }
-            Rectangle { x: 14; y: 1; width: 4; height: 4; color: Theme.canvas; rotation: 40 }
-            Rectangle { x: 0.5; y: 12.5; width: 4; height: 4; color: Theme.canvas; rotation: 30 }
+            property color ringColor: bar.wifiOn ? Theme.text : bar.off
+            onRingColorChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                ctx.strokeStyle = ringColor
+                ctx.lineWidth = 3
+                ctx.lineCap = "round"
+                ctx.beginPath()
+                ctx.arc(9.5, 9.5, 7.5, -0.35, 2.25, false)
+                ctx.stroke()
+                ctx.beginPath()
+                ctx.arc(9.5, 9.5, 7.5, 2.75, 5.40, false)
+                ctx.stroke()
+            }
         }
         Item {   // косая полоса: сигнал снизу вверх
             width: 12; height: 19

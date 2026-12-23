@@ -10,10 +10,13 @@ void VideoView::setSource(const QUrl &u)
 {
     if (m_source == u)
         return;
+    const bool newFailed = !u.isEmpty();
     m_source = u;
-    m_failed = !u.isEmpty();
     emit sourceChanged();
-    emit failedChanged();
+    if (m_failed != newFailed) {
+        m_failed = newFailed;
+        emit failedChanged();
+    }
 }
 
 void VideoView::setPlaying(bool) {}

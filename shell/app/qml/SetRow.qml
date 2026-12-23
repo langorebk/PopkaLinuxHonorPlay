@@ -31,6 +31,8 @@ Item {
     Text {
         id: name
         x: row.icon !== "" ? 40 : 0
+        width: Math.min(implicitWidth, Math.max(0, row.width - (row.icon !== "" ? 40 : 0) - (row.chevron ? 32 : 8)))
+        elide: Text.ElideRight
         anchors.verticalCenter: parent.verticalCenter
         text: row.title
         font.family: Theme.soft

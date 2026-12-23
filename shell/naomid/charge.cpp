@@ -278,7 +278,11 @@ void Charge::tick()
         return;   // нет батареи — нечего вести
     const bool plugged = readSys(USB_ONLINE) == "1" || sysNum(USB_VOLTAGE) > CABLE_UV;
     const double tempC = sysNum(b + "temp") / 10.0;
+#ifdef NAOMI_DEVICE_COR_L29
+    const int ma = int(sysNum(b + "current_now"));   // Kirin 970: уже в мА (+ заряд, − разряд)
+#else
     const int ma = int(sysNum(b + "current_now") / 1000);   // + заряд, − разряд
+#endif
 
     // кабель вынули или вставили
     const bool justPlugged = plugged && !m_plugged;
@@ -479,7 +483,7 @@ QVariantMap Charge::Health() const
     // Kirin 970 exposes charge_full and charge_full_design directly in mAh.
     const qint64 designMah = sysNum(b + "charge_full_design");
     const qint64 fullMah = sysNum(b + "charge_full");
-    const qint64 soh = (fullMah > 0 && designMah > 0) ? qRound(100.0 * fullMah / designMah) : sysNum(b + "state_of_health");
+    const qint64 soh = (fullMah > 0 && designMah > 0) ? qBound<qint64>(0, qRound(100.0 * fullMah / designMah), 100) : qBound<qint64>(0, sysNum(b + "state_of_health"), 100);
     return {
         {"soh", soh},
         {"cycles", sysNum(b + "cycle_count")},

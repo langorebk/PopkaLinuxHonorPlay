@@ -14,7 +14,7 @@ SetPage {
     title: Lang.t("Погода", "Weather")
     note: Weather.hasPlace ? Weather.place.name + (Weather.place.zip !== "" ? " · " + Weather.place.zip : "")
                            : Lang.t("место не задано", "no place set")
-    onVisibleChanged: if (!visible) { field.text = ""; found = []; Qt.inputMethod.hide() }
+    onVisibleChanged: if (!visible) { wait.stop(); field.text = ""; found = []; searching = false; Qt.inputMethod.hide() }
 
     function pick(p) {
         Qt.inputMethod.hide()
@@ -29,6 +29,7 @@ SetPage {
         id: wait
         interval: 500
         onTriggered: {
+            if (field.text.trim().length < 2) { page.found = []; page.searching = false; return }
             page.searching = true
             Weather.search(field.text, list => { page.found = list; page.searching = false })
         }
