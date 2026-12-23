@@ -764,12 +764,15 @@ Item {
         }
         Timer {
             id: recentsHoldTimer
-            interval: 230
+            interval: 260
             onTriggered: {
-                if (homeDrag.active && homeDrag.dy < -24) {
+                if (homeDrag.active && homeDrag.dy < -36) {
                     homeDrag.heldRecents = true
                     homeDrag.on = false
+                    recentsOverlay.pulling = false
                     root.recentsOpen = true
+                    recentsOverlay.progress = 1
+                    root.haptic(35)
                     root.goHome()
                 }
             }
@@ -781,35 +784,47 @@ Item {
             xAxis.enabled: false
             property bool on: false
             property bool heldRecents: false
+            property bool wasRecentsOpen: false
             property real ty0: 0
             property real dy: 0
             property real vy: 0
             onActiveChanged: {
                 if (active) {
                     heldRecents = false
+                    wasRecentsOpen = root.recentsOpen
                     ty0 = centroid.scenePosition.y; dy = 0; vy = 0
-                    on = root.app !== "" ? root.appGestureBegin(true) : false
-                    recentsHoldTimer.restart()
+                    on = (!wasRecentsOpen && root.app !== "") ? root.appGestureBegin(true) : false
+                    recentsOverlay.pulling = !wasRecentsOpen && root.app === ""
+                    if (!wasRecentsOpen)
+                        recentsHoldTimer.restart()
                     return
                 }
                 recentsHoldTimer.stop()
+                recentsOverlay.pulling = false
                 if (heldRecents) {
                     heldRecents = false
+                    recentsOverlay.progress = 1
                     return
                 }
-                if (dy < -75 && Math.abs(vy) < 420) {
-                    root.recentsOpen = true
-                    if (root.app !== "") root.goHome()
-                    on = false
+                // Повторный свайп вверх в открытом менеджере → вернуться на главный экран
+                if (wasRecentsOpen) {
+                    if (dy < -32 || vy < -300) {
+                        root.recentsOpen = false
+                        recentsOverlay.progress = 0
+                        root.haptic(30)
+                        root.goHome()
+                    } else {
+                        recentsOverlay.progress = 1
+                    }
                     return
                 }
-                if (root.app === "" && dy < -32) {
-                    root.recentsOpen = true
-                    return
-                }
+                // Быстрый свайп вверх без удержания → Домой (анимация Recents откатывается в 0)
+                recentsOverlay.progress = 0
                 if (on) {
                     on = false
                     root.appGestureEnd(true, vy)
+                } else if (dy < -32) {
+                    root.goHome()
                 }
             }
             onTranslationChanged: {
@@ -817,7 +832,20 @@ Item {
                 dy = centroid.scenePosition.y - ty0
                 vy = centroid.velocity.y
                 if (Math.abs(vy) > 550) recentsHoldTimer.stop()
+                if (wasRecentsOpen) {
+                    recentsOverlay.pulling = true
+                    recentsOverlay.progress = Math.max(0, Math.min(1, 1 + dy / 170))
+                    return
+                }
                 if (on && !heldRecents) appAx.dragMove(dy)
+                if (!heldRecents) {
+                    const startAt = root.app === "" ? 0 : 28
+                    const p = Math.max(0, Math.min(1, (-dy - startAt) / 180))
+                    if (p > 0 || root.app === "") {
+                        recentsOverlay.pulling = true
+                        recentsOverlay.progress = p
+                    }
+                }
             }
         }
         DragHandler {
@@ -1123,6 +1151,129 @@ Item {
         }
         Component { id: floatSettingsComp; SettingsPage { open: root.floatingApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
         Component { id: floatSbxComp; SandboxAppPage { pkg: root.floatingApp.startsWith("sandbox:") ? root.floatingApp.substring(8) : ""; onBackRequested: root.floatingApp = "" } }
+
+        // Изменение размера за края и нижние углы рамки (без джиттера: считаем от scenePosition)
+        readonly property real minFloatW: 220
+        readonly property real minFloatH: 240
+        readonly property real maxFloatW: Math.max(minFloatW, root.width - 16)
+        readonly property real maxFloatH: Math.max(minFloatH, root.height - Theme.statusBarHeight - 46)
+
+        // Левый край
+        Item {
+            x: -8; y: 40; width: 18; height: parent.height - 64; z: 5
+            DragHandler {
+                target: null
+                yAxis.enabled: false
+                property real sx0: 0; property real x0: 0; property real w0: 0
+                onActiveChanged: if (active) { sx0 = centroid.scenePosition.x; x0 = root.floatX; w0 = root.floatW }
+                onTranslationChanged: if (active) {
+                    const dx = centroid.scenePosition.x - sx0
+                    const nw = Math.max(floatWin.minFloatW, Math.min(floatWin.maxFloatW, w0 - dx))
+                    root.floatX = x0 + (w0 - nw)
+                    root.floatW = nw
+                }
+            }
+        }
+        // Правый край
+        Item {
+            x: parent.width - 10; y: 40; width: 18; height: parent.height - 64; z: 5
+            DragHandler {
+                target: null
+                yAxis.enabled: false
+                property real sx0: 0; property real w0: 0
+                onActiveChanged: if (active) { sx0 = centroid.scenePosition.x; w0 = root.floatW }
+                onTranslationChanged: if (active) {
+                    const dx = centroid.scenePosition.x - sx0
+                    root.floatW = Math.max(floatWin.minFloatW, Math.min(floatWin.maxFloatW, w0 + dx))
+                }
+            }
+        }
+        // Нижний край
+        Item {
+            x: 24; y: parent.height - 10; width: parent.width - 48; height: 18; z: 5
+            DragHandler {
+                target: null
+                xAxis.enabled: false
+                property real sy0: 0; property real h0: 0
+                onActiveChanged: if (active) { sy0 = centroid.scenePosition.y; h0 = root.floatH }
+                onTranslationChanged: if (active) {
+                    const dy = centroid.scenePosition.y - sy0
+                    root.floatH = Math.max(floatWin.minFloatH, Math.min(floatWin.maxFloatH, h0 + dy))
+                }
+            }
+        }
+        // Левый нижний угол (диагональный ресайз + визуальная дуга)
+        Item {
+            id: floatResizeBL
+            x: -6; y: parent.height - 28; width: 34; height: 34; z: 6
+            Canvas {
+                anchors.fill: parent
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.strokeStyle = blDrag.active ? Theme.amber : "#5a5a5a"
+                    ctx.lineWidth = 2.2
+                    ctx.lineCap = "round"
+                    ctx.beginPath()
+                    ctx.arc(20, 14, 10, Math.PI * 0.55, Math.PI * 0.95)
+                    ctx.stroke()
+                }
+                Connections { target: blDrag; function onActiveChanged() { parent.requestPaint() } }
+            }
+            DragHandler {
+                id: blDrag
+                target: null
+                property real sx0: 0; property real sy0: 0
+                property real x0: 0; property real w0: 0; property real h0: 0
+                onActiveChanged: if (active) {
+                    sx0 = centroid.scenePosition.x; sy0 = centroid.scenePosition.y
+                    x0 = root.floatX; w0 = root.floatW; h0 = root.floatH
+                }
+                onTranslationChanged: if (active) {
+                    const dx = centroid.scenePosition.x - sx0
+                    const dy = centroid.scenePosition.y - sy0
+                    const nw = Math.max(floatWin.minFloatW, Math.min(floatWin.maxFloatW, w0 - dx))
+                    root.floatX = x0 + (w0 - nw)
+                    root.floatW = nw
+                    root.floatH = Math.max(floatWin.minFloatH, Math.min(floatWin.maxFloatH, h0 + dy))
+                }
+            }
+        }
+        // Правый нижний угол (диагональный ресайз + визуальная дуга)
+        Item {
+            id: floatResizeBR
+            x: parent.width - 28; y: parent.height - 28; width: 34; height: 34; z: 6
+            Canvas {
+                anchors.fill: parent
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.strokeStyle = brDrag.active ? Theme.amber : "#5a5a5a"
+                    ctx.lineWidth = 2.2
+                    ctx.lineCap = "round"
+                    ctx.beginPath()
+                    ctx.arc(14, 14, 10, Math.PI * 0.05, Math.PI * 0.45)
+                    ctx.stroke()
+                }
+                Connections { target: brDrag; function onActiveChanged() { parent.requestPaint() } }
+            }
+            DragHandler {
+                id: brDrag
+                target: null
+                property real sx0: 0; property real sy0: 0
+                property real w0: 0; property real h0: 0
+                onActiveChanged: if (active) {
+                    sx0 = centroid.scenePosition.x; sy0 = centroid.scenePosition.y
+                    w0 = root.floatW; h0 = root.floatH
+                }
+                onTranslationChanged: if (active) {
+                    const dx = centroid.scenePosition.x - sx0
+                    const dy = centroid.scenePosition.y - sy0
+                    root.floatW = Math.max(floatWin.minFloatW, Math.min(floatWin.maxFloatW, w0 + dx))
+                    root.floatH = Math.max(floatWin.minFloatH, Math.min(floatWin.maxFloatH, h0 + dy))
+                }
+            }
+        }
     }
 
     // Режим разделённого экрана (Split-Screen) с перетаскиваемым разделителем
@@ -1132,7 +1283,7 @@ Item {
         z: 35
         x: 0; y: Theme.statusBarHeight
         width: parent.width
-        height: parent.height - Theme.statusBarHeight - 36
+        height: parent.height - Theme.statusBarHeight
         readonly property real topH: Math.max(140, Math.min(height - 160, height * root.splitRatio - 10))
 
         Rectangle {
@@ -1214,8 +1365,13 @@ Item {
         id: recentsOverlay
         z: 54
         open: root.recentsOpen
-        items: root.recentsOpen ? root.buildRecentsModel() : []
-        onDismissed: root.recentsOpen = false
+        items: (root.recentsOpen || recentsOverlay.pulling || recentsOverlay.progress > 0.01) ? root.buildRecentsModel() : []
+        onDismissed: {
+            root.recentsOpen = false
+            recentsOverlay.pulling = false
+            recentsOverlay.progress = 0
+        }
+        onZoneEntered: () => root.haptic(30)
         onPickApp: (id) => root.openApp(id)
         onSplitApp: (id) => {
             root.recentsOpen = false
