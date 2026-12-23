@@ -26,6 +26,21 @@ This fork extends **PopkaLinuxNothingPhone** with:
 | `org.cromite.cromite` 153.0.8010.37 | Droiduin ARM64 + `naomi-sandbox` | 458 ms (first draw) | 2,727 MB | **Partial** — loads `libchrome.so`, opens window `"Cromite First Run Experience"`, then exits (`_exit(0)`) at `NativeChildProcessService_onCreate` (works fully under Waydroid fallback). |
 | `org.andstatus.game2048` 1.16.4 | Droiduin ARM64 + `naomi-sandbox` | — | — | **Crashes on launch** — `EGL14.eglChooseConfig: num_config == null` (`EglImpl.java:145`). |
 
+
+## Verified Performance Benchmarks (Honor Play `COR-L29`, 3.68 GB RAM, cold `drop_caches`)
+
+- **Compositor (`naomi-shell`, `eglfs_naomi` @ 60 Hz):** peak **61 FPS**, median **16.66 ms**, p95 **16.67 ms**, max **16.67 ms**.
+- **Storage footprint (Waydroid removed, 2.5 GB freed):**
+  - `/userdata`: **4.9 GB / 9.8 GB** (53%, **4.3 GB free**).
+  - Droiduin ARM64 runtime: **256.7 MB** (`bin` 44.6 MB + native `jre` 77.6 MB + `system` 134.5 MB). `data` holds installed APKs (~680 MB with Cromite 323 MB + games).
+
+| APK | Cold JVM | Activity Resumed / 1st Frame | RAM Delta (vs ~2,929 MB free) | Status |
+|---|---|---|---|---|
+| `com.darkempire78.opencalculator` 3.2.0 | 535 ms (warm 163 ms) | 1,371 ms (warm 662 ms) | +219 MB (2,709 MB free) | **Working** — full-screen 1080×2202, touch input verified (`7+2=9`). |
+| `com.shatteredpixel.shatteredpixeldungeon` 4.0.3 | 621 ms | 980 ms (warm 535 ms / 793 ms 1st frame) | +346 MB (2,583 MB free) | **Partially working** — real **Mali-G72 OpenGL ES 3.2**; `GLSurfaceView` `wl_subsurface` scales at 1/2.75 under `eglfs_naomi`. |
+| `org.andstatus.game2048` 1.16.4 | 823 ms | 659 ms | +350 MB (2,579 MB free) | **Partial** — `EglImpl.java` fixed `EGL14.eglChooseConfig`; KorGE later throws `HeapByteBuffer.put` `IndexOutOfBoundsException`. |
+| `org.cromite.cromite` 153.0.8010.37 | 640 ms | `libchrome.so` 160 ms / 346 ms 1st draw | +223 MB (2,709 MB free) | **Partial** — opens First Run window, then `_exit(0)` at `NativeChildProcessService_onCreate`. |
+
 ## Security & Privacy Notes
 
 - No API keys, tokens, signing keystores, device serial numbers, personal data, downloaded APKs, or proprietary firmware blobs are included in this repository.

@@ -552,8 +552,8 @@ Item {
         Loader {
             id: sandboxLoader
             anchors.fill: parent
-            active: root.app.startsWith("sandbox:") && (root.sandboxConfigOnly || !root.drawn(root.app))
-            visible: root.app.startsWith("sandbox:") && (root.sandboxConfigOnly || !root.drawn(root.app))
+            active: root.app.startsWith("sandbox:") && root.sandboxConfigOnly
+            visible: root.app.startsWith("sandbox:") && root.sandboxConfigOnly
             sourceComponent: SandboxAppPage {
                 pkg: root.app.startsWith("sandbox:") ? root.app.substring(8) : ""
                 keyboardHeight: keyboard.height * root.keyboardShown
@@ -565,7 +565,7 @@ Item {
         Loader {
             id: appLoader
             anchors.fill: parent
-            active: root.app !== "" && root.app !== "settings" && root.app !== "gallery" && root.app !== "camera" && !root.app.startsWith("sandbox:") && !root.drawn(root.app)
+            active: root.app !== "" && root.app !== "settings" && root.app !== "gallery" && root.app !== "camera" && (!root.app.startsWith("sandbox:") || !root.sandboxConfigOnly) && !root.drawn(root.app)
             asynchronous: true
             sourceComponent: root.app.startsWith("screen:") ? projectPage : appSplash
             onLoaded: root.openWhenReady(root.app)
@@ -594,7 +594,13 @@ Item {
                    : 1 / naomiDensity
             transformOrigin: Item.TopLeft
             onSurfaceDestroyed: root.removeWindow(root.app)
-            onVisibleChanged: if (visible) root.setAppActive(true)
+            onVisibleChanged: {
+                if (visible) {
+                    root.setAppActive(true)
+                    if (root.app.startsWith("sandbox:") && surface)
+                        console.log("naomi.sbx.surface:", root.app, "dest=", surface.destinationSize.width, "x", surface.destinationSize.height, "root=", root.width, "x", root.height, "scale=", scale, "density=", naomiDensity)
+                }
+            }
         }
     }
     // заставка, пока программа запускается и не нарисовала первый кадр (потом её нет — appLoader: в переходах окно
@@ -685,42 +691,161 @@ Item {
         }
     }
 
-    // жест «назад»: от левого края вправо (зона 30 dp, как в Попка Студио и Android 16). Что закрывает — по
-    // порядку: клавиатуру, лист страницы, раздел программы (backKind() у страницы: "sheet", "page"), саму
-    // программу. Раздел и программу палец ведёт (переход вбок); клавиатуру и лист — по отпусканию. Решение —
-    // как у Axis: бросок вправо быстрее 650 dp/с или палец ушёл вправо хотя бы на 13 dp (5 % пути) — назад
+    // Жест «назад» от обоих краёв (OnePlus / OxygenOS стиль): плавная изогнутая «капля» с шевроном.
+    // Порог срабатывания: pull >= 40 dp или быстрый бросок внутрь (|vx| > 600 dp/s).
+    Item {
+        id: backHud
+        anchors.fill: parent
+        z: 40
+        visible: pull > 0.5 || showAnim.running
+        property bool fromRight: false
+        property real anchorY: root.height * 0.5
+        property real pull: 0
+        property real maxPull: 66
+        property real commitPull: 38
+        readonly property bool committed: pull >= commitPull
+
+        Behavior on pull {
+            id: pullBeh
+            enabled: !leftBackDrag.active && !rightBackDrag.active
+            NumberAnimation { id: showAnim; duration: 190; easing.type: Easing.OutCubic }
+        }
+
+        function triggerBack(kind, vxDir) {
+            if (kind === "keyboard") Qt.inputMethod.hide()
+            else if (kind === "sheet") root.appPage.back()
+            else if (kind === "page") root.appPage.backEnd(vxDir)
+            else if (kind === "app") root.closeApp(false)
+        }
+
+        Canvas {
+            id: waveCanvas
+            anchors.fill: parent
+            property real p: backHud.pull
+            property real ay: backHud.anchorY
+            property bool fr: backHud.fromRight
+            property bool cm: backHud.committed
+            onPChanged: requestPaint()
+            onAyChanged: requestPaint()
+            onCmChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                if (p < 1) return
+                const w = Math.min(backHud.maxPull, p) * 0.62
+                const h = 74 + Math.min(28, p * 0.35)
+                const y0 = ay - h
+                const y1 = ay + h
+                const s = fr ? -1 : 1
+                const ex = fr ? width : 0
+
+                ctx.save()
+                ctx.beginPath()
+                ctx.moveTo(ex, y0)
+                ctx.bezierCurveTo(ex, y0 + h * 0.38, ex + s * w, ay - h * 0.34, ex + s * w, ay)
+                ctx.bezierCurveTo(ex + s * w, ay + h * 0.34, ex, y1 - h * 0.38, ex, y1)
+                ctx.closePath()
+                ctx.fillStyle = cm ? "rgba(18, 16, 12, 0.94)" : "rgba(14, 14, 14, 0.90)"
+                ctx.fill()
+                ctx.lineWidth = 1.1
+                ctx.strokeStyle = cm ? "rgba(245, 184, 65, 0.92)" : "#2e2e2e"
+                ctx.stroke()
+
+                // Шеврон внутри пузыря (плавно выезжает и подсвечивается при пороге)
+                const alpha = Math.max(0, Math.min(1, (p - 6) / 20))
+                if (alpha > 0.02) {
+                    const cx = ex + s * (w * 0.48)
+                    const ar = cm ? 6.5 : 5.5
+                    ctx.beginPath()
+                    ctx.moveTo(cx + s * ar * 0.55, ay - ar)
+                    ctx.lineTo(cx - s * ar * 0.55, ay)
+                    ctx.lineTo(cx + s * ar * 0.55, ay + ar)
+                    ctx.strokeStyle = cm ? ("rgba(245, 184, 65, " + alpha + ")") : ("rgba(255, 255, 255, " + (alpha * 0.92) + ")")
+                    ctx.lineWidth = cm ? 2.4 : 2.0
+                    ctx.lineCap = "round"
+                    ctx.lineJoin = "round"
+                    ctx.stroke()
+                }
+                ctx.restore()
+            }
+        }
+    }
+
+    // Левый край -> свайп вправо
     Item {
         y: Theme.statusBarHeight
-        width: 30; height: parent.height - Theme.statusBarHeight - 30
+        width: 28; height: parent.height - Theme.statusBarHeight - 32
+        z: 41
         visible: root.app !== "" && !root.appOwnsBack
         DragHandler {
+            id: leftBackDrag
             target: null
             yAxis.enabled: false
-            property string kind: ""   // keyboard, sheet, page, app; "" — жест ничей
+            property string kind: ""
             property real tx0: 0
-            property real dx: 0        // по ходу: к onActiveChanged(false) Qt сдвиг уже обнулил
+            property real dx: 0
             property real vx: 0
             onActiveChanged: {
                 if (active) {
                     tx0 = centroid.scenePosition.x; dx = 0; vx = 0
+                    backHud.fromRight = false
+                    backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
+                    backHud.pull = 0
                     const page = root.appPage
-                    kind = root.keyboardUp ? "keyboard" : page && page.backKind ? page.backKind() : ""
-                    if (kind === "page") page.backBegin()
-                    else if (kind === "") kind = root.appGestureBegin(false) ? "app" : ""
+                    kind = root.keyboardUp ? "keyboard" : page && page.backKind ? page.backKind() : "app"
                     return
                 }
-                const go = vx > 650 || (vx > -650 && dx >= 13)
-                if (kind === "keyboard") { if (go) Qt.inputMethod.hide() }
-                else if (kind === "sheet") { if (go) root.appPage.back() }
-                else if (kind === "page") root.appPage.backEnd(vx)
-                else if (kind === "app") root.appGestureEnd(false, -vx)
+                const go = vx > 600 || (vx > -500 && dx >= backHud.commitPull)
+                backHud.pull = 0
+                if (go) backHud.triggerBack(kind, vx)
                 kind = ""
             }
             onTranslationChanged: {
                 if (!active) return
-                dx = centroid.scenePosition.x - tx0; vx = centroid.velocity.x
-                if (kind === "page") root.appPage.backMove(dx)
-                else if (kind === "app") appAx.dragMove(-dx)
+                dx = Math.max(0, centroid.scenePosition.x - tx0)
+                vx = centroid.velocity.x
+                backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
+                backHud.pull = Math.min(backHud.maxPull, dx * 0.85)
+            }
+        }
+    }
+
+    // Правый край -> свайп влево
+    Item {
+        x: parent.width - 28
+        y: Theme.statusBarHeight
+        width: 28; height: parent.height - Theme.statusBarHeight - 32
+        z: 41
+        visible: root.app !== "" && !root.appOwnsBack
+        DragHandler {
+            id: rightBackDrag
+            target: null
+            yAxis.enabled: false
+            property string kind: ""
+            property real tx0: 0
+            property real dx: 0
+            property real vx: 0
+            onActiveChanged: {
+                if (active) {
+                    tx0 = centroid.scenePosition.x; dx = 0; vx = 0
+                    backHud.fromRight = true
+                    backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
+                    backHud.pull = 0
+                    const page = root.appPage
+                    kind = root.keyboardUp ? "keyboard" : page && page.backKind ? page.backKind() : "app"
+                    return
+                }
+                const go = vx < -600 || (vx < 500 && dx >= backHud.commitPull)
+                backHud.pull = 0
+                if (go) backHud.triggerBack(kind, -vx)
+                kind = ""
+            }
+            onTranslationChanged: {
+                if (!active) return
+                dx = Math.max(0, tx0 - centroid.scenePosition.x)
+                vx = centroid.velocity.x
+                backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
+                backHud.pull = Math.min(backHud.maxPull, dx * 0.85)
             }
         }
     }

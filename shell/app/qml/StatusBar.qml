@@ -24,10 +24,12 @@ Item {
     readonly property real charge: Math.max(0, Math.min(1, naomiPhone.battery.percent / 100))
     property real home: 0           // 0 — время, 1 — дата и место (главный экран)
 
-    // глазок камеры Nothing Phone (1): круг Ø52,4 px, центр (115,5; 68,5) px панели 1080 × 2400 — в точках центр
-    // (42; 25), правый край — 51,5 (config_mainBuiltInDisplayCutout у Android)
+    // Вырез (чёлка) Honor Play COR-L29 по центру (~108..285 dp): время/дата строго в левом «ухе»,
+    // значки Wi-Fi/сети/батареи строго в правом «ухе». Центр свободен.
     Text {
-        x: 61
+        x: Theme.pageMargin
+        width: 90
+        elide: Text.ElideRight
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.home > 0
         opacity: bar.home
@@ -37,33 +39,33 @@ Item {
                                 : ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"][d.getDay()]
             const mon = Lang.en ? ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][d.getMonth()]
                                 : ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЯ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"][d.getMonth()]
-            return (Lang.en ? day + " " + mon + " " + d.getDate() : day + " " + d.getDate() + " " + mon)
-                   + (Weather.hasPlace ? " · " + Weather.place.name.toUpperCase() : "")
+            return Lang.en ? day + " " + d.getDate() + " " + mon : day + " " + d.getDate() + " " + mon
         }
         font.family: Theme.term
-        font.pixelSize: 12
+        font.pixelSize: 11
         font.letterSpacing: 0.5
         color: Theme.muted
     }
 
     Text {
-        x: 54                       // правее глазка камеры
+        x: Theme.pageMargin
+        width: 90
         visible: bar.home < 1
         opacity: 1 - bar.home
         anchors.verticalCenter: parent.verticalCenter
         text: Qt.formatTime(bar.now, "HH:mm")
         font.family: Theme.soft
         font.variableAxes: Theme.softAxes
-        font.pixelSize: 17
+        font.pixelSize: 16
         font.weight: Font.Medium
         color: Theme.text
     }
 
     Row {
         anchors.right: parent.right
-        anchors.rightMargin: Theme.pageMargin + 2
+        anchors.rightMargin: Theme.pageMargin
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 13
+        spacing: 11
         Item {   // кольцо с двумя разрывами
             width: 19; height: 19
             anchors.verticalCenter: parent.verticalCenter

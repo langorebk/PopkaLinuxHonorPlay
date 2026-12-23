@@ -164,7 +164,7 @@ Item {
         }
     }
 
-    // Контекстное меню по зажатию иконки приложения (Настройки / Удалить)
+    // Контекстное меню по зажатию иконки приложения (единый стиль Nothing / Naomi)
     Item {
         id: ctxLayer
         anchors.fill: parent
@@ -173,20 +173,26 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.45)
-            TapHandler { onTapped: root.menuOpen = false }
+            color: Qt.rgba(0, 0, 0, 0.55)
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.menuOpen = false
+            }
         }
 
         Rectangle {
             id: ctxCard
             x: root.menuX
             y: root.menuY
-            width: 188
-            height: 120
+            width: 196
+            height: 122
             radius: 16
-            color: "#121212"
+            color: "#0e0e0e"
             border.width: 1
             border.color: "#2e2e2e"
+
+            // Блокируем прохождение тапов сквозь карточку в фон
+            MouseArea { anchors.fill: parent }
 
             Column {
                 anchors.fill: parent
@@ -209,25 +215,29 @@ Item {
 
                 Rectangle {
                     width: parent.width
-                    height: 38
+                    height: 39
                     radius: 10
-                    color: settingsTap.pressed ? "#262626" : "#1a1a1a"
+                    color: settingsMa.pressed ? "#222222" : "#151515"
+                    border.width: 1
+                    border.color: settingsMa.pressed ? Theme.amber : "#262626"
                     Row {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
+                        anchors.leftMargin: 12
                         spacing: 10
                         SetIcon { anchors.verticalCenter: parent.verticalCenter; name: "tune"; size: 18; color: Theme.text }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: Lang.t("Настройки", "Settings")
-                            font.family: Theme.sans
-                            font.pixelSize: 14
+                            text: Lang.t("НАСТРОЙКИ", "SETTINGS")
+                            font.family: Theme.term
+                            font.pixelSize: 11
+                            font.letterSpacing: 1
                             color: Theme.text
                         }
                     }
-                    TapHandler {
-                        id: settingsTap
-                        onTapped: {
+                    MouseArea {
+                        id: settingsMa
+                        anchors.fill: parent
+                        onClicked: {
                             const pkg = root.menuPkg
                             root.menuOpen = false
                             root.openSandboxConfig(pkg)
@@ -237,25 +247,29 @@ Item {
 
                 Rectangle {
                     width: parent.width
-                    height: 38
+                    height: 39
                     radius: 10
-                    color: deleteTap.pressed ? "#381c1c" : "#1f1414"
+                    color: deleteMa.pressed ? "#2b1616" : "#171111"
+                    border.width: 1
+                    border.color: deleteMa.pressed ? "#d96b6b" : "#3a2222"
                     Row {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
+                        anchors.leftMargin: 12
                         spacing: 10
-                        SetIcon { anchors.verticalCenter: parent.verticalCenter; name: "delete"; size: 18; color: "#e86868" }
+                        SetIcon { anchors.verticalCenter: parent.verticalCenter; name: "delete"; size: 18; color: "#d96b6b" }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: Lang.t("Удалить", "Remove")
-                            font.family: Theme.sans
-                            font.pixelSize: 14
-                            color: "#e86868"
+                            text: Lang.t("УДАЛИТЬ", "REMOVE")
+                            font.family: Theme.term
+                            font.pixelSize: 11
+                            font.letterSpacing: 1
+                            color: "#d96b6b"
                         }
                     }
-                    TapHandler {
-                        id: deleteTap
-                        onTapped: {
+                    MouseArea {
+                        id: deleteMa
+                        anchors.fill: parent
+                        onClicked: {
                             const pkg = root.menuPkg
                             root.menuOpen = false
                             naomiSandbox.removeApp(pkg)

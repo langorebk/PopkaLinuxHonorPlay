@@ -282,3 +282,18 @@ index 4946997..bbf9f07 100644
      }
  
      /** ART's {@code java.vm.version}. */
+diff --git a/framework/src/javax/microedition/khronos/egl/EglImpl.java b/framework/src/javax/microedition/khronos/egl/EglImpl.java
+index d7dc625..c3d3542 100644
+--- a/framework/src/javax/microedition/khronos/egl/EglImpl.java
++++ b/framework/src/javax/microedition/khronos/egl/EglImpl.java
+@@ -142,8 +142,9 @@ final class EglImpl implements EGL11 {
+             int config_size, int[] num_config) {
+         android.opengl.EGLConfig[] in = configs == null ? null
+                 : new android.opengl.EGLConfig[Math.min(config_size, configs.length)];
++        int[] n = num_config != null ? num_config : new int[1];
+         return configs(EGL14.eglChooseConfig(d(display), attrib_list, 0, in, 0,
+-                in == null ? 0 : in.length, num_config, 0), in, configs, num_config);
++                in == null ? 0 : in.length, n, 0), in, configs, n);
+     }
+ 
+     @Override
