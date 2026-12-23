@@ -208,6 +208,8 @@ void Bluetooth::start()
 
 void Bluetooth::onProps(const QDBusMessage &msg)
 {
+    if (msg.arguments().size() < 2 || msg.path().isEmpty())
+        return;
     const QString iface = msg.arguments().value(0).toString();
     if (iface != DEVICE_IFACE && iface != ADAPTER_IFACE && iface != BATTERY_IFACE)
         return;

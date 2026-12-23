@@ -116,8 +116,10 @@ QVector<GalleryStore::Entry> scan()
 QImage makeThumb(const QString &id)
 {
     const int slash = id.indexOf('/');
+    if (slash <= 0)
+        return {};
     const QString path = QString::fromUtf8(QByteArray::fromHex(id.left(slash).toLatin1()));
-    const QString stamp = slash < 0 ? QString() : id.mid(slash + 1);
+    const QString stamp = id.mid(slash + 1);
     if (path.isEmpty())
         return {};
     const QString cached = thumbFile(path, stamp);

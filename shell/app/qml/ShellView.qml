@@ -1568,6 +1568,32 @@ Item {
         z: 58
         now: root.now
         onOpenSettings: (section) => root.openApp("settings", section)
+        onRequestScreenshot: () => {
+            shotDelayTimer.restart()
+        }
+        onRequestPowerMenu: () => powerMenu.open = true
+        onStopAllSandboxes: () => {
+            const list = naomiSandbox.apps ?? []
+            for (let i = 0; i < list.length; ++i)
+                if (list[i].status && list[i].status.state === "running")
+                    naomiSandbox.stop(list[i].pkg)
+        }
+    }
+
+    Timer {
+        id: shotDelayTimer
+        interval: 260
+        onTriggered: {
+            root.haptic(35)
+            root.takeScreenshot()
+        }
+    }
+
+    PowerMenu {
+        id: powerMenu
+        z: 59
+        onDismissed: powerMenu.open = false
+        onTakeShot: () => shotDelayTimer.restart()
         onStopAllSandboxes: () => {
             const list = naomiSandbox.apps ?? []
             for (let i = 0; i < list.length; ++i)

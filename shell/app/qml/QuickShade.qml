@@ -10,9 +10,22 @@ Item {
     property date now: new Date()
     property bool open: false
     property real progress: 0   // 0 — закрыта, 1 — открыта
-    onOpenChanged: progress = open ? 1 : 0
+    onOpenChanged: {
+        progress = open ? 1 : 0
+        if (open && typeof naomiSystem !== "undefined" && naomiSystem)
+            naomiSystem.refresh()
+    }
     signal openSettings(string section)
     signal stopAllSandboxes()
+    signal requestScreenshot()
+    signal requestPowerMenu()
+
+    Timer {
+        interval: 2000
+        repeat: true
+        running: shade.open
+        onTriggered: if (typeof naomiSystem !== "undefined" && naomiSystem) naomiSystem.refresh()
+    }
 
     readonly property bool wifiOn: naomiPhone.wifi.enabled ?? false
     readonly property bool btOn: naomiPhone.bluetooth.powered ?? false
@@ -298,6 +311,54 @@ Item {
                     font.pixelSize: 10
                     font.letterSpacing: 0.7
                     color: Theme.muted
+                }
+            }
+
+            // Нижний ряд быстрых действий: Скриншот и Меню питания
+            Row {
+                width: parent.width
+                spacing: 10
+                Rectangle {
+                    width: (parent.width - 10) / 2
+                    height: 36
+                    radius: 12
+                    color: shotQsMa.pressed ? "#262014" : "#161616"
+                    border.width: 1
+                    border.color: shotQsMa.pressed ? Theme.amber : "#2b2b2b"
+                    Text {
+                        anchors.centerIn: parent
+                        text: Lang.t("СКРИНШОТ", "SCREENSHOT")
+                        font.family: Theme.term
+                        font.pixelSize: 10
+                        font.letterSpacing: 1
+                        color: Theme.text
+                    }
+                    MouseArea {
+                        id: shotQsMa
+                        anchors.fill: parent
+                        onClicked: { shade.open = false; shade.requestScreenshot() }
+                    }
+                }
+                Rectangle {
+                    width: (parent.width - 10) / 2
+                    height: 36
+                    radius: 12
+                    color: pwrQsMa.pressed ? "#2b1616" : "#161616"
+                    border.width: 1
+                    border.color: pwrQsMa.pressed ? "#d96b6b" : "#2b2b2b"
+                    Text {
+                        anchors.centerIn: parent
+                        text: Lang.t("ПИТАНИЕ", "POWER")
+                        font.family: Theme.term
+                        font.pixelSize: 10
+                        font.letterSpacing: 1
+                        color: "#d96b6b"
+                    }
+                    MouseArea {
+                        id: pwrQsMa
+                        anchors.fill: parent
+                        onClicked: { shade.open = false; shade.requestPowerMenu() }
+                    }
                 }
             }
 

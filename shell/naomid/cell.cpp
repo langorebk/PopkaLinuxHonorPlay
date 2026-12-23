@@ -77,13 +77,15 @@ void Cell::findModem()
 {
     callAsync(MM, ROOT, OBJECTS, "GetManagedObjects", {}, [this](const QDBusMessage &r) {
         QString found;
-        if (r.type() == QDBusMessage::ReplyMessage) {
+        if (r.type() == QDBusMessage::ReplyMessage && !r.arguments().isEmpty()) {
             const QDBusArgument arg = r.arguments().value(0).value<QDBusArgument>();
-            QMap<QDBusObjectPath, QMap<QString, QVariantMap>> objects;
-            arg >> objects;
-            for (auto it = objects.cbegin(); it != objects.cend(); ++it)
-                if (it.value().contains(QLatin1String(MODEM_IFACE)) && (found.isEmpty() || it.key().path() < found))
-                    found = it.key().path();
+            if (arg.currentType() == QDBusArgument::MapType) {
+                QMap<QDBusObjectPath, QMap<QString, QVariantMap>> objects;
+                arg >> objects;
+                for (auto it = objects.cbegin(); it != objects.cend(); ++it)
+                    if (it.value().contains(QLatin1String(MODEM_IFACE)) && (found.isEmpty() || it.key().path() < found))
+                        found = it.key().path();
+            }
         }
         if (found != m_modem) {
             if (!m_modem.isEmpty())
