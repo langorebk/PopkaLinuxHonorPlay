@@ -1,0 +1,1063 @@
+#!/usr/bin/env python3
+"""Per-app kernel-namespace sandbox & default-deny firewall manager for Honor Play (COR-L29).
+
+Uses Linux namespaces (netns + veth + iptables/ip6tables default-deny, mnt_ns, pid_ns, ipc_ns, uts_ns)
+instead of separate VM kernels — ~1-2 MB overhead per app on 3.6 GB RAM.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import zipfile
+
+CONFIG_DIR = "/etc/naomi/sandbox"
+DATA_ROOT = "/mnt/ud/naomi-sandboxes" if os.path.isdir("/mnt/ud") else "/var/lib/naomi/sandboxes"
+RUN_DIR = "/run/naomi/sandbox"
+IP_PREFIX = "10.99"
+BASE_UID = 20000
+MAX_SLOTS = 240
+
+ALLOWED_FLAGS = {
+    "firewall": ("allow_internet", "allow_lan", "allow_dns", "allow_localhost"),
+    "isolation": ("private_storage", "spoof_ids", "allow_camera", "allow_mic", "allow_sensors", "allow_clipboard"),
+}
+
+
+def run(cmd, check=False, capture=True):
+    return subprocess.run(cmd, check=check, text=True, capture_output=capture)
+
+
+def valid_pkg(pkg: str) -> str:
+    if not re.match(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$", pkg) or len(pkg) > 120:
+        raise ValueError(f"Invalid package name: {pkg!r}")
+    return pkg
+
+
+def short_id(pkg: str) -> str:
+    return hashlib.sha256(pkg.encode()).hexdigest()[:8]
+
+
+def ns_name(pkg: str) -> str:
+    return f"nsb_{short_id(pkg)}"
+
+
+def veth_host(slot: int) -> str:
+    return f"nh{slot}"
+
+
+def policy_path(pkg: str) -> str:
+    return os.path.join(CONFIG_DIR, f"{pkg}.json")
+
+
+def sandbox_dir(pkg: str) -> str:
+    return os.path.join(DATA_ROOT, pkg)
+
+
+def status_path(pkg: str) -> str:
+    return os.path.join(RUN_DIR, f"{pkg}.json")
+
+
+def ensure_dirs():
+    os.makedirs(CONFIG_DIR, mode=0o755, exist_ok=True)
+    os.makedirs(DATA_ROOT, mode=0o700, exist_ok=True)
+    os.makedirs(RUN_DIR, mode=0o755, exist_ok=True)
+
+
+def list_policies():
+    ensure_dirs()
+    out = []
+    for fn in sorted(os.listdir(CONFIG_DIR)):
+        if not fn.endswith(".json"):
+            continue
+        p = os.path.join(CONFIG_DIR, fn)
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and data.get("pkg"):
+                out.append(data)
+        except Exception:
+            continue
+    return out
+
+
+def load_policy(pkg: str) -> dict:
+    valid_pkg(pkg)
+    p = policy_path(pkg)
+    if not os.path.exists(p):
+        raise FileNotFoundError(f"Sandbox policy not found: {pkg}")
+    with open(p, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_policy(data: dict):
+    ensure_dirs()
+    p = policy_path(data["pkg"])
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, p)
+
+
+def alloc_slot() -> int:
+    used = {int(d.get("slot", 0)) for d in list_policies()}
+    for i in range(1, MAX_SLOTS + 1):
+        if i not in used:
+            return i
+    raise RuntimeError("No free sandbox slots left")
+
+
+def ensure_sandbox_fs(pol: dict):
+    pkg = pol["pkg"]
+    uid = int(pol["uid"])
+    base = sandbox_dir(pkg)
+    for sub in ("data", "sdcard", "cache", "tmp", "clipboard", "etc"):
+        d = os.path.join(base, sub)
+        os.makedirs(d, exist_ok=True)
+        if sub != "etc":
+            os.chmod(d, 0o700)
+            try:
+                os.chown(d, uid, uid)
+            except OSError:
+                pass
+    os.chmod(base, 0o700)
+    etc = os.path.join(base, "etc")
+    os.chmod(etc, 0o755)
+    files = {
+        "hostname": pol["hostname"] + "\n",
+        "machine-id": pol["machine_id"] + "\n",
+        "android_id": pol["android_id"] + "\n",
+        "hosts": "127.0.0.1 localhost\n::1 localhost\n",
+        "serial": "0000000000000000\n",
+        "packages.list": "",
+        "build.prop.spoof": (
+            f"ro.product.model=Generic-Sandbox\n"
+            f"ro.product.device=sandbox\n"
+            f"ro.product.brand=AOSP\n"
+            f"ro.serialno=0000000000000000\n"
+            f"ro.build.hostname={pol['hostname']}\n"
+        ),
+    }
+    for name, content in files.items():
+        fp = os.path.join(etc, name)
+        with open(fp, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.chmod(fp, 0o444)
+
+
+def parse_apk_meta(apk_path: str):
+    """Best-effort APK metadata extraction without needing an Android runtime."""
+    base = os.path.basename(apk_path)
+    stem = re.sub(r"\.apk$", "", base, flags=re.I)
+    safe = re.sub(r"[^A-Za-z0-9_]", "_", stem).strip("_").lower() or "app"
+    if not safe[0].isalpha():
+        safe = "app_" + safe
+    pkg = f"local.{safe}"
+    name = stem
+    try:
+        with zipfile.ZipFile(apk_path, "r") as zf:
+            if "AndroidManifest.xml" in zf.namelist():
+                raw = zf.read("AndroidManifest.xml")
+                # Search UTF-16LE strings inside binary AXML for reverse-DNS package-like IDs
+                text16 = raw.decode("utf-16le", errors="ignore")
+                cands = re.findall(r"([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){2,})", text16)
+                skip_pfx = ("http", "android.", "schemas.", "androidx.", "com.android.")
+                for c in cands:
+                    if not c.startswith(skip_pfx) and len(c) < 80:
+                        pkg = c
+                        name = c.split(".")[-1].replace("_", " ").title()
+                        break
+    except Exception:
+        pass
+    return pkg, name
+
+
+def parse_rule(rule: str):
+    """Parse '<host_or_cidr>[:port][/tcp|udp]' into normalized dict."""
+    s = rule.strip()
+    if not s:
+        raise ValueError("Empty rule")
+    proto = "tcp"
+    if "/" in s:
+        # Careful: distinguish CIDR '/24' from '/tcp' or '/udp'
+        parts = s.rsplit("/", 1)
+        if parts[1].lower() in ("tcp", "udp"):
+            s, proto = parts[0], parts[1].lower()
+    port = None
+    m = re.match(r"^([^:]+):(\d{1,5})$", s)
+    if m:
+        host, port = m.group(1), int(m.group(2))
+        if not (1 <= port <= 65535):
+            raise ValueError(f"Invalid port: {port}")
+    else:
+        host = s
+    if not re.match(r"^[A-Za-z0-9._-]+(/[0-9]{1,2})?$", host):
+        raise ValueError(f"Invalid rule target: {rule!r}")
+    return {"host": host, "port": port, "proto": proto}
+
+
+def resolve_rule_ips(parsed: dict):
+    h = parsed["host"]
+    if re.match(r"^\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?$", h):
+        return [h]
+    ips = []
+    try:
+        for info in socket.getaddrinfo(h, parsed["port"], family=socket.AF_INET):
+            ip = info[4][0]
+            if ip not in ips:
+                ips.append(ip)
+    except OSError:
+        pass
+    return ips
+
+
+def netns_exists(pkg: str) -> bool:
+    r = run(["ip", "netns", "list"])
+    return any(line.split()[0] == ns_name(pkg) for line in r.stdout.splitlines() if line.strip())
+
+
+def apply_firewall(pol: dict) -> dict:
+    pkg = pol["pkg"]
+    slot = int(pol["slot"])
+    ns = ns_name(pkg)
+    vh = veth_host(slot)
+    host_ip = f"{IP_PREFIX}.{slot}.1"
+    app_ip = f"{IP_PREFIX}.{slot}.2"
+    fw = pol.get("firewall", {})
+
+    # Create namespace + veth if missing
+    if not netns_exists(pkg):
+        run(["ip", "netns", "add", ns], check=True)
+    if run(["ip", "link", "show", vh]).returncode != 0:
+        run(["ip", "link", "del", vh])
+        run(["ip", "link", "add", vh, "type", "veth", "peer", "name", "eth0"], check=True)
+        run(["ip", "link", "set", "eth0", "netns", ns], check=True)
+    run(["ip", "addr", "replace", f"{host_ip}/30", "dev", vh], check=True)
+    run(["ip", "link", "set", vh, "up"], check=True)
+    run(["ip", "netns", "exec", ns, "ip", "addr", "replace", f"{app_ip}/30", "dev", "eth0"], check=True)
+    run(["ip", "netns", "exec", ns, "ip", "link", "set", "eth0", "up"], check=True)
+    run(["ip", "netns", "exec", ns, "ip", "link", "set", "lo", "up"], check=True)
+    run(["ip", "netns", "exec", ns, "ip", "route", "replace", "default", "via", host_ip], check=True)
+
+    ipt = ["ip", "netns", "exec", ns, "iptables"]
+    ipt6 = ["ip", "netns", "exec", ns, "ip6tables"]
+
+    # Flush and lock down to default-deny immediately
+    run(ipt + ["-F"])
+    run(ipt + ["-X"])
+    run(ipt + ["-P", "INPUT", "DROP"], check=True)
+    run(ipt + ["-P", "FORWARD", "DROP"], check=True)
+    run(ipt + ["-P", "OUTPUT", "DROP"], check=True)
+
+    # Best-effort IPv6 default-deny (may be absent on some builds)
+    run(ipt6 + ["-F"])
+    run(ipt6 + ["-P", "INPUT", "DROP"])
+    run(ipt6 + ["-P", "FORWARD", "DROP"])
+    run(ipt6 + ["-P", "OUTPUT", "DROP"])
+
+    # Allow established replies (try conntrack, fallback to state)
+    if run(ipt + ["-A", "INPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"]).returncode != 0:
+        run(ipt + ["-A", "INPUT", "-m", "state", "--state", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    if run(ipt + ["-A", "OUTPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"]).returncode != 0:
+        run(ipt + ["-A", "OUTPUT", "-m", "state", "--state", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+
+    # Unconditionally block cross-sandbox communication (10.99.0.0/16)
+    run(ipt + ["-A", "OUTPUT", "-d", f"{IP_PREFIX}.0.0/16", "-j", "DROP"], check=True)
+    run(ipt + ["-A", "INPUT", "-s", f"{IP_PREFIX}.0.0/16", "-j", "DROP"], check=True)
+
+    # Block localhost unless explicitly allowed
+    if not fw.get("allow_localhost", False):
+        run(ipt + ["-A", "OUTPUT", "-o", "lo", "-j", "DROP"], check=True)
+        run(ipt + ["-A", "INPUT", "-i", "lo", "-j", "DROP"], check=True)
+    else:
+        run(ipt + ["-A", "OUTPUT", "-o", "lo", "-j", "ACCEPT"], check=True)
+        run(ipt + ["-A", "INPUT", "-i", "lo", "-j", "ACCEPT"], check=True)
+
+    # Block RFC1918 LAN & rescue shell IP unless explicitly allowed
+    if not fw.get("allow_lan", False):
+        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", "169.254.0.0/16"):
+            run(ipt + ["-A", "OUTPUT", "-d", net, "-j", "DROP"], check=True)
+    else:
+        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"):
+            run(ipt + ["-A", "OUTPUT", "-d", net, "-j", "ACCEPT"], check=True)
+
+    # Explicit DNS rule
+    if fw.get("allow_dns", False):
+        for dns_ip in ("1.1.1.1", "8.8.8.8"):
+            run(ipt + ["-A", "OUTPUT", "-d", dns_ip, "-p", "udp", "--dport", "53", "-j", "ACCEPT"])
+            run(ipt + ["-A", "OUTPUT", "-d", dns_ip, "-p", "tcp", "--dport", "53", "-j", "ACCEPT"])
+
+    # Explicit allowlist rules (domains resolved on host -> IP allow rules)
+    resolved_count = 0
+    for rule in fw.get("allow_rules", []):
+        try:
+            parsed = parse_rule(rule)
+        except ValueError:
+            continue
+        ips = resolve_rule_ips(parsed)
+        for ip in ips:
+            cmd = ipt + ["-A", "OUTPUT", "-d", ip]
+            if parsed["port"]:
+                cmd += ["-p", parsed["proto"], "--dport", str(parsed["port"])]
+            cmd += ["-j", "ACCEPT"]
+            if run(cmd).returncode == 0:
+                resolved_count += 1
+
+    # Blanket internet only if explicitly turned ON (still blocked from LAN & other sandboxes above!)
+    if fw.get("allow_internet", False):
+        run(ipt + ["-A", "OUTPUT", "-j", "ACCEPT"], check=True)
+        if run(["iptables", "-t", "nat", "-C", "POSTROUTING", "-s", f"{app_ip}/32", "-j", "MASQUERADE"]).returncode != 0:
+            run(["iptables", "-t", "nat", "-A", "POSTROUTING", "-s", f"{app_ip}/32", "-j", "MASQUERADE"])
+
+    return {
+        "netns": ns,
+        "veth_host": vh,
+        "app_ip": app_ip,
+        "host_ip": host_ip,
+        "default_policy": "DROP",
+        "resolved_allow_rules": resolved_count,
+    }
+
+
+def teardown_firewall(pol: dict):
+    pkg = pol["pkg"]
+    slot = int(pol["slot"])
+    ns = ns_name(pkg)
+    vh = veth_host(slot)
+    app_ip = f"{IP_PREFIX}.{slot}.2"
+    run(["iptables", "-t", "nat", "-D", "POSTROUTING", "-s", f"{app_ip}/32", "-j", "MASQUERADE"])
+    run(["ip", "link", "del", vh])
+    run(["ip", "netns", "del", ns])
+
+
+def waydroid_pid() -> int:
+    try:
+        r = run(["lxc-info", "-P", "/var/lib/waydroid/lxc", "-n", "waydroid", "-pH"])
+        s = r.stdout.strip()
+        return int(s) if s.isdigit() and int(s) > 0 else 0
+    except Exception:
+        return 0
+
+
+def wd_sh(wpid: int, script: str, timeout: int = 20):
+    wrapped = (
+        'export $(tr "\\0" "\\n" < /proc/1/environ '
+        '| grep -E "^(PATH|ANDROID_|BOOTCLASSPATH|SYSTEMSERVERCLASSPATH|DEX2OATBOOTCLASSPATH)=" '
+        '| xargs) 2>/dev/null || true; ' + script
+    )
+    return subprocess.run(
+        ["nsenter", "-t", str(wpid), "-r", "-m", "-p", "-u", "-i", "-n", "--", "/system/bin/sh", "-c", wrapped],
+        text=True,
+        capture_output=True,
+        timeout=timeout,
+    )
+
+
+def apply_waydroid_firewall(pol: dict) -> dict:
+    """Apply host waydroid0 bridge default-deny firewall + per-app allowlist + Android appops isolation."""
+    pkg = pol["pkg"]
+    fw = pol.get("firewall", {})
+    iso = pol.get("isolation", {})
+    bridge = "waydroid0"
+
+    # Ensure host waydroid0 bridge exists and is default-deny DROP
+    if run(["ip", "link", "show", bridge]).returncode != 0:
+        run(["/usr/lib/waydroid/data/scripts/waydroid-net.sh", "start"])
+
+    # Rebuild waydroid0 rules cleanly: default DROP, allow only explicitly permitted traffic
+    for args in (
+        ["-D", "INPUT", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["-D", "INPUT", "-i", bridge, "-j", "DROP"],
+        ["-D", "FORWARD", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["-D", "FORWARD", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["-D", "FORWARD", "-i", bridge, "-j", "DROP"],
+        ["-D", "FORWARD", "-o", bridge, "-j", "DROP"],
+    ):
+        while run(["iptables"] + args).returncode == 0:
+            pass
+    # Clear custom forward chain if used
+    run(["iptables", "-F", "WD_ALLOW"])
+    run(["iptables", "-N", "WD_ALLOW"])
+    while run(["iptables", "-D", "FORWARD", "-i", bridge, "-j", "WD_ALLOW"]).returncode == 0:
+        pass
+    run(["iptables", "-t", "nat", "-D", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"])
+
+    run(["iptables", "-A", "INPUT", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    run(["iptables", "-A", "INPUT", "-i", bridge, "-j", "DROP"])
+    run(["iptables", "-A", "FORWARD", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    run(["iptables", "-A", "FORWARD", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+
+    # Always block host LAN/RFC1918 unless allow_lan is explicitly enabled
+    if not fw.get("allow_lan", False):
+        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", "169.254.0.0/16"):
+            run(["iptables", "-A", "WD_ALLOW", "-d", net, "-j", "DROP"])
+    else:
+        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"):
+            run(["iptables", "-A", "WD_ALLOW", "-d", net, "-j", "ACCEPT"])
+
+    if fw.get("allow_dns", False):
+        for dns_ip in ("1.1.1.1", "8.8.8.8"):
+            run(["iptables", "-A", "WD_ALLOW", "-d", dns_ip, "-p", "udp", "--dport", "53", "-j", "ACCEPT"])
+            run(["iptables", "-A", "WD_ALLOW", "-d", dns_ip, "-p", "tcp", "--dport", "53", "-j", "ACCEPT"])
+
+    resolved_count = 0
+    for rule in fw.get("allow_rules", []):
+        try:
+            parsed = parse_rule(rule)
+        except ValueError:
+            continue
+        for ip in resolve_rule_ips(parsed):
+            cmd = ["iptables", "-A", "WD_ALLOW", "-d", ip]
+            if parsed["port"]:
+                cmd += ["-p", parsed["proto"], "--dport", str(parsed["port"])]
+            cmd += ["-j", "ACCEPT"]
+            if run(cmd).returncode == 0:
+                resolved_count += 1
+
+    if fw.get("allow_internet", False):
+        run(["iptables", "-A", "WD_ALLOW", "-j", "ACCEPT"])
+        run(["iptables", "-t", "nat", "-A", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"])
+    elif fw.get("allow_dns", False) or resolved_count > 0 or fw.get("allow_lan", False):
+        run(["iptables", "-t", "nat", "-A", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"])
+
+    run(["iptables", "-A", "FORWARD", "-i", bridge, "-j", "WD_ALLOW"])
+    run(["iptables", "-A", "FORWARD", "-i", bridge, "-j", "DROP"])
+    run(["iptables", "-A", "FORWARD", "-o", bridge, "-j", "DROP"])
+
+    # Enforce per-app Android appops isolation inside Waydroid
+    wpid = waydroid_pid()
+    appops_applied = []
+    if wpid > 0:
+        ops = [
+            ("CAMERA", "allow" if iso.get("allow_camera", False) else "ignore"),
+            ("RECORD_AUDIO", "allow" if iso.get("allow_mic", False) else "ignore"),
+            ("READ_CLIPBOARD", "allow" if iso.get("allow_clipboard", False) else "ignore"),
+            ("WRITE_CLIPBOARD", "allow" if iso.get("allow_clipboard", False) else "ignore"),
+            ("BODY_SENSORS", "allow" if iso.get("allow_sensors", False) else "ignore"),
+            ("READ_EXTERNAL_STORAGE", "ignore" if iso.get("private_storage", True) else "allow"),
+            ("WRITE_EXTERNAL_STORAGE", "ignore" if iso.get("private_storage", True) else "allow"),
+            ("READ_CONTACTS", "ignore"),
+            ("READ_CALL_LOG", "ignore"),
+            ("READ_SMS", "ignore"),
+            ("ACCESS_FINE_LOCATION", "ignore"),
+            ("ACCESS_COARSE_LOCATION", "ignore"),
+        ]
+        cmds = [f"/system/bin/appops set {pkg} {op} {mode}" for op, mode in ops]
+        wd_sh(wpid, "; ".join(cmds), timeout=15)
+        appops_applied = [f"{op}={mode}" for op, mode in ops]
+
+    return {
+        "netns": f"waydroid:{bridge}",
+        "veth_host": bridge,
+        "app_ip": "192.168.240.112",
+        "host_ip": "192.168.240.1",
+        "default_policy": "DROP",
+        "resolved_allow_rules": resolved_count,
+        "appops": appops_applied,
+        "waydroid_pid": wpid,
+    }
+
+
+def fw_status(pkg: str) -> dict:
+    pol = load_policy(pkg)
+    if pol.get("runtime") == "waydroid" or (pol.get("apk") and waydroid_pid() > 0):
+        r = run(["iptables", "-L", "INPUT", "-n", "-v"])
+        r2 = run(["iptables", "-L", "FORWARD", "-n", "-v"])
+        r3 = run(["iptables", "-L", "WD_ALLOW", "-n", "-v"])
+        lines = [l for l in (r.stdout + "\n" + r2.stdout + "\n" + r3.stdout).splitlines() if "waydroid0" in l or "DROP" in l or "ACCEPT" in l or "Chain" in l]
+        wpid = waydroid_pid()
+        if wpid > 0:
+            ao = wd_sh(wpid, f"/system/bin/appops get {pkg} | head -n 20", timeout=10)
+            if ao.stdout.strip():
+                lines.append("--- appops ---")
+                lines.append(ao.stdout.strip())
+        return {"pkg": pkg, "active": True, "netns": "waydroid:waydroid0", "rules": "\n".join(lines)}
+    ns = ns_name(pkg)
+    if not netns_exists(pkg):
+        return {"pkg": pkg, "active": False, "netns": ns, "rules": "namespace inactive"}
+    r = run(["ip", "netns", "exec", ns, "iptables", "-L", "-n", "-v"])
+    return {"pkg": pkg, "active": True, "netns": ns, "rules": r.stdout.strip()}
+
+
+def write_status(pkg: str, state: str, **extra):
+    ensure_dirs()
+    data = {"pkg": pkg, "state": state, "updated_at": int(time.time()), **extra}
+    with open(status_path(pkg), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def read_status(pkg: str) -> dict:
+    p = status_path(pkg)
+    if not os.path.exists(p):
+        return {"pkg": pkg, "state": "stopped"}
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            st = json.load(f)
+    except Exception:
+        return {"pkg": pkg, "state": "stopped"}
+    if st.get("state") == "running":
+        if st.get("mode") == "waydroid":
+            if not waydroid_pid():
+                st["state"] = "stopped"
+        elif not netns_exists(pkg):
+            st["state"] = "stopped"
+        elif st.get("mode") == "droiduin":
+            pid = int(st.get("pid") or 0)
+            if pid <= 1 or not os.path.exists(f"/proc/{pid}"):
+                st["state"] = "stopped"
+    return st
+
+
+def has_android_runtime() -> dict:
+    wd = shutil.which("waydroid")
+    sys_img = os.path.exists("/var/lib/waydroid/images/system.img")
+    atl = shutil.which("android-translation-layer")
+    dr_bin = "/userdata/droiduin/bin/droiduin" if os.path.exists("/userdata/droiduin/bin/droiduin") else (shutil.which("droiduin") or "")
+    return {"waydroid": bool(wd), "waydroid_images": sys_img, "atl": bool(atl), "droiduin": bool(dr_bin), "droiduin_bin": dr_bin}
+
+
+def build_isolated_sh(pol: dict, inner_cmd: str) -> str:
+    pkg = pol["pkg"]
+    base = sandbox_dir(pkg)
+    etc = os.path.join(base, "etc")
+    iso = pol.get("isolation", {})
+    lines = [
+        "set -e",
+        "mount --make-rprivate /",
+        f"hostname '{pol['hostname']}' 2>/dev/null || true",
+    ]
+    # Bind-mount spoofed identity files BEFORE hiding DATA_ROOT!
+    if iso.get("spoof_ids", True):
+        for target, src in (
+            ("/etc/hostname", f"{etc}/hostname"),
+            ("/etc/machine-id", f"{etc}/machine-id"),
+            ("/etc/hosts", f"{etc}/hosts"),
+            ("/sys/firmware/devicetree/base/serial-number", f"{etc}/serial"),
+        ):
+            if os.path.exists(target) and os.path.exists(src):
+                lines.append(
+                    f"mount --bind '{src}' '{target}' 2>/dev/null && "
+                    f"mount -o remount,bind,ro '{target}' 2>/dev/null || true"
+                )
+    if iso.get("private_storage", True):
+        # Bind ONLY this app's private dirs into /sandbox/* BEFORE hiding DATA_ROOT & host dirs!
+        lines.append("mkdir -p /sandbox/data /sandbox/sdcard /sandbox/cache /sandbox/clipboard 2>/dev/null || true")
+        for sub in ("data", "sdcard", "cache", "clipboard"):
+            lines.append(f"mount --bind '{base}/{sub}' '/sandbox/{sub}' 2>/dev/null || true")
+        # Hide host home/root, android-data, and ALL sandboxes with empty ro tmpfs mounts
+        for hide in ("/root", "/home", "/mnt/ud/android-data", DATA_ROOT):
+            if os.path.isdir(hide):
+                lines.append(f"mount -t tmpfs -o size=1m,ro,mode=0555 tmpfs '{hide}' 2>/dev/null || true")
+        lines.append("mount -t tmpfs -o size=64m,mode=0700 tmpfs /tmp 2>/dev/null || true")
+        home_env = "/sandbox/data"
+        clip_env = "/sandbox/clipboard"
+    else:
+        home_env = f"{base}/data"
+        clip_env = f"{base}/clipboard"
+    if not iso.get("allow_camera", False):
+        lines.append("for d in /dev/video* /dev/media*; do [ -e \"$d\" ] && mount --bind /dev/null \"$d\" 2>/dev/null || true; done")
+    if not iso.get("allow_mic", False):
+        lines.append("for d in /dev/snd/pcm*C*; do [ -e \"$d\" ] && mount --bind /dev/null \"$d\" 2>/dev/null || true; done")
+    # Wayland-only runtime dir inside sandbox (blocks host dbus-1 / pulse sockets unless mic allowed)
+    lines.append("mkdir -p /tmp/xdg 2>/dev/null || true")
+    lines.append("chmod 700 /tmp/xdg 2>/dev/null || true")
+    lines.append(f"chown {pol['uid']}:{pol['uid']} /tmp/xdg 2>/dev/null || true")
+    lines.append("if [ -S /run/xdg/wayland-naomi ]; then touch /tmp/xdg/wayland-naomi && mount --bind /run/xdg/wayland-naomi /tmp/xdg/wayland-naomi 2>/dev/null || true; fi")
+    lines.append(f"chmod 666 /tmp/xdg/wayland-naomi 2>/dev/null || true")
+    lines.append(
+        f"export HOME='{home_env}' XDG_RUNTIME_DIR='/tmp/xdg' TMPDIR='/tmp' ANDROID_ID='{pol['android_id']}' "
+        f"NAOMI_SANDBOX_PKG='{pkg}' NAOMI_SANDBOX_UID='{pol['uid']}' "
+        f"NAOMI_CLIPBOARD_DIR='{clip_env}'"
+    )
+    if pol.get("drop_privs", False):
+        import shlex
+        lines.append(f"mkdir -p '{home_env}/ffp' 2>/dev/null || true")
+        lines.append(f"chown -R {pol['uid']}:{pol['uid']} '{home_env}' '{clip_env}' 2>/dev/null || true")
+        lines.append(f"exec setpriv --reuid={pol['uid']} --regid={pol['uid']} --clear-groups -- /bin/sh -c {shlex.quote(inner_cmd)}")
+    else:
+        lines.append("exec " + inner_cmd)
+    return "\n".join(lines)
+
+
+def self_test(pkg: str) -> dict:
+    pol = load_policy(pkg)
+    ensure_sandbox_fs(pol)
+    fw_info = apply_firewall(pol)
+    ns = fw_info["netns"]
+    base = sandbox_dir(pkg)
+    other_probe = os.path.join(DATA_ROOT, "__other_probe__")
+    created_probe = False
+    try:
+        if not os.path.exists(other_probe):
+            os.makedirs(other_probe, exist_ok=True)
+            with open(os.path.join(other_probe, "secret.txt"), "w") as f:
+                f.write("SECRET")
+            created_probe = True
+
+        probe_py = (
+            "import json, os, socket\n"
+            "res = {}\n"
+            "def try_conn(ip, port):\n"
+            "    s = socket.socket(); s.settimeout(0.8)\n"
+            "    try:\n"
+            "        s.connect((ip, port)); s.close(); return 'allowed'\n"
+            "    except OSError as e:\n"
+            "        return f'blocked:{e.errno}' if e.errno is not None else f'blocked:{type(e).__name__}'\n"
+            "res['hostname'] = socket.gethostname()\n"
+            "res['machine_id'] = open('/etc/machine-id').read().strip() if os.path.exists('/etc/machine-id') else ''\n"
+            "res['android_id'] = os.environ.get('ANDROID_ID', '')\n"
+            "res['pid'] = os.getpid()\n"
+            f"res['other_sandbox_visible'] = os.path.exists('{other_probe}/secret.txt')\n"
+            "res['host_root_entries'] = len(os.listdir('/root')) if os.path.isdir('/root') else 0\n"
+            "res['lan_blocked'] = try_conn('192.168.2.15', 23)\n"
+            "res['cross_sandbox_blocked'] = try_conn('10.99.254.2', 80)\n"
+            "res['internet_default'] = try_conn('1.1.1.1', 443)\n"
+            "print(json.dumps(res))\n"
+        )
+        import shlex
+        inner = "/usr/bin/python3 -c " + shlex.quote(probe_py)
+        script = build_isolated_sh(pol, inner)
+        r = run(["ip", "netns", "exec", ns, "unshare", "-m", "-p", "-i", "-u", "-f", "--mount-proc", "/bin/sh", "-c", script])
+        parsed = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {"error": r.stderr.strip()}
+        fw = run(["ip", "netns", "exec", ns, "iptables", "-L", "OUTPUT", "-n", "-v"]).stdout.strip()
+        passed = (
+            parsed.get("hostname") == pol["hostname"]
+            and parsed.get("machine_id") == pol["machine_id"]
+            and parsed.get("pid") <= 2
+            and parsed.get("other_sandbox_visible") is False
+            and parsed.get("host_root_entries") == 0
+            and str(parsed.get("lan_blocked", "")).startswith("blocked:")
+            and str(parsed.get("cross_sandbox_blocked", "")).startswith("blocked:")
+            and (pol["firewall"].get("allow_internet") or str(parsed.get("internet_default", "")).startswith("blocked:"))
+        )
+        return {"pkg": pkg, "passed": passed, "firewall": fw_info, "probe": parsed, "iptables_output": fw}
+    finally:
+        if created_probe:
+            shutil.rmtree(other_probe, ignore_errors=True)
+
+
+def ensure_droiduin_full_access(pkg: str):
+    """Ensure Droiduin skips its nested CLONE_NEWUSER (disallowed inside chroot);
+    naomi-sandbox already enforces full kernel-level netns + iptables DROP + mnt/pid/ipc/uts isolation."""
+    toml_path = "/userdata/droiduin/data/system/permissions.toml"
+    if not os.path.exists(toml_path):
+        return
+    try:
+        with open(toml_path, "r", encoding="utf-8") as f:
+            text = f.read()
+        header = f'[app."{pkg}"]'
+        if header not in text:
+            text = text.rstrip() + f'\n\n{header}\nfull_access = "true"\n'
+        else:
+            lines = text.splitlines()
+            out = []
+            in_sec = False
+            has_fa = False
+            for line in lines:
+                s = line.strip()
+                if s.startswith("["):
+                    if in_sec and not has_fa:
+                        out.append('full_access = "true"')
+                    in_sec = (s == header)
+                    has_fa = False
+                elif in_sec and s.startswith("full_access"):
+                    line = 'full_access = "true"'
+                    has_fa = True
+                out.append(line)
+            if in_sec and not has_fa:
+                out.append('full_access = "true"')
+            text = "\n".join(out) + "\n"
+        with open(toml_path, "w", encoding="utf-8") as f:
+            f.write(text)
+    except OSError:
+        pass
+
+
+def launch(pkg: str) -> dict:
+    pol = load_policy(pkg)
+    ensure_sandbox_fs(pol)
+    rt = has_android_runtime()
+    if pol.get("runtime") == "droiduin" and rt["droiduin"]:
+        fw_info = apply_firewall(pol)
+        ns = fw_info["netns"]
+        # Stop prior process for this sandbox if still alive
+        prev_st = read_status(pkg)
+        prev_pid = int(prev_st.get("pid") or 0)
+        if prev_pid > 1:
+            try:
+                os.killpg(prev_pid, 15)
+            except OSError:
+                try:
+                    os.kill(prev_pid, 15)
+                except OSError:
+                    pass
+        ensure_droiduin_full_access(pkg)
+        dr_bin = rt["droiduin_bin"]
+        # Build isolated shell WITHOUT hiding /userdata/droiduin, keeping Wayland socket & private /sandbox/*
+        pol_run = dict(pol)
+        pol_run["drop_privs"] = False
+        import shlex
+        inner_cmd = (
+            f"env DROIDUIN_ROOT=/userdata/droiduin DROIDUIN_JAVA_HOME=/userdata/droiduin/jre "
+            f"XDG_RUNTIME_DIR=/tmp/xdg WAYLAND_DISPLAY=wayland-naomi "
+            f"{shlex.quote(dr_bin)} run --verbose --log {shlex.quote(pkg)}"
+        )
+        inner = build_isolated_sh(pol_run, inner_cmd)
+        # Allow DNS resolution inside netns only if DNS or allow_internet is enabled
+        env = {
+            "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "LANG": "C.UTF-8",
+            "XDG_RUNTIME_DIR": "/run/xdg",
+            "WAYLAND_DISPLAY": "wayland-naomi",
+        }
+        log_path = os.path.join(RUN_DIR, f"{pkg}.log")
+        log_f = open(log_path, "wb")
+        proc = subprocess.Popen(
+            ["ip", "netns", "exec", ns, "unshare", "-m", "-p", "-i", "-u", "-f", "--mount-proc", "/bin/sh", "-c", inner],
+            env=env,
+            stdout=log_f,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        mode = "droiduin"
+        note = f"APK запущен в Droiduin ARM64 (PID {proc.pid}, default-deny фаервол + изоляция активны)."
+        write_status(pkg, "running", mode=mode, pid=proc.pid, log=log_path, note=note, firewall=fw_info, runtime=rt)
+        return {"pkg": pkg, "state": "running", "mode": mode, "pid": proc.pid, "note": note, "firewall": fw_info, "runtime": rt}
+    if pol.get("runtime") == "waydroid" or (pol.get("apk") and rt["waydroid"] and rt["waydroid_images"] and pol.get("runtime") != "droiduin"):
+        wpid = waydroid_pid()
+        if wpid <= 0:
+            # Best-effort: ask host launcher daemon if present
+            if os.path.exists("/run/naomi-waydroid.sock"):
+                try:
+                    us = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    us.settimeout(25)
+                    us.connect("/run/naomi-waydroid.sock")
+                    us.sendall(b"START\n")
+                    us.recv(256)
+                    us.close()
+                    wpid = waydroid_pid()
+                except Exception:
+                    pass
+        if wpid <= 0:
+            note = "Waydroid контейнер остановлен (запустите /usr/local/bin/naomi-waydroid-start)."
+            write_status(pkg, "stopped", mode="waydroid", note=note, runtime=rt)
+            return {"pkg": pkg, "state": "stopped", "mode": "waydroid", "note": note, "runtime": rt}
+        fw_info = apply_waydroid_firewall(pol)
+        activity = (pol.get("activity") or "").strip()
+        if not activity:
+            rr = wd_sh(wpid, f"/system/bin/cmd package resolve-activity --brief {pkg} | tail -n 1", timeout=10)
+            line = rr.stdout.strip()
+            if "/" in line:
+                activity = line
+        if activity:
+            launch_cmd = (
+                f"export CLASSPATH=/system/framework/am.jar; "
+                f"/system/bin/app_process /system/bin com.android.commands.am.Am start "
+                f"-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {activity}"
+            )
+            wd_sh(wpid, launch_cmd, timeout=15)
+        wd_sh(wpid, '/system/bin/setprop waydroid.active_apps ""; sleep 0.3; /system/bin/setprop waydroid.active_apps Waydroid', timeout=8)
+        note = f"APK запущен в Waydroid Android 13 (PID {wpid}, default-deny фаервол + appops активны)."
+        write_status(pkg, "running", mode="waydroid", pid=wpid, note=note, firewall=fw_info, runtime=rt)
+        return {"pkg": pkg, "state": "running", "mode": "waydroid", "pid": wpid, "note": note, "firewall": fw_info, "runtime": rt}
+    fw_info = apply_firewall(pol)
+    exec_cmd = (pol.get("exec") or "").strip()
+    if exec_cmd:
+        ns = fw_info["netns"]
+        # Stop prior process for this sandbox if still alive
+        prev_st = read_status(pkg)
+        prev_pid = int(prev_st.get("pid") or 0)
+        if prev_pid > 1:
+            try:
+                os.kill(prev_pid, 15)
+            except OSError:
+                pass
+        # Keep Wayland display socket accessible while isolating network, PID, IPC, UTS, files, and IDs.
+        pol_run = dict(pol)
+        pol_run["drop_privs"] = os.path.exists("/usr/bin/setpriv") or bool(shutil.which("setpriv"))
+        inner = build_isolated_sh(pol_run, exec_cmd)
+        env = {
+            "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "LANG": "C.UTF-8",
+            "XDG_RUNTIME_DIR": "/run/xdg",
+            "WAYLAND_DISPLAY": "wayland-naomi",
+            "GDK_BACKEND": "wayland",
+            "MOZ_ENABLE_WAYLAND": "1",
+            "GSK_RENDERER": "cairo",
+            "QT_QPA_PLATFORM": "wayland",
+            "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1",
+        }
+        log_path = os.path.join(RUN_DIR, f"{pkg}.log")
+        log_f = open(log_path, "wb")
+        proc = subprocess.Popen(
+            ["ip", "netns", "exec", ns, "unshare", "-m", "-p", "-i", "-u", "-f", "--mount-proc", "/bin/sh", "-c", inner],
+            env=env,
+            stdout=log_f,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        mode = "native_sandbox"
+        note = f"Запущено в изолированной песочнице (PID {proc.pid}, default-deny фаервол активен)."
+        write_status(pkg, "running", mode=mode, pid=proc.pid, log=log_path, note=note, firewall=fw_info, runtime=rt)
+        return {"pkg": pkg, "state": "running", "mode": mode, "pid": proc.pid, "note": note, "firewall": fw_info, "runtime": rt}
+    mode = "isolated_ready"
+    note = "Песочница и default-deny фаервол активны. Для запуска APK установите Waydroid-образ (system.img/vendor.img)."
+    if rt["waydroid"] and rt["waydroid_images"] and pol.get("apk"):
+        mode = "waydroid"
+        note = "Запущено в изолированной среде с Waydroid."
+    elif rt["atl"] and pol.get("apk"):
+        mode = "atl"
+        note = "Запущено через android-translation-layer в изолированной среде."
+    write_status(pkg, "running", mode=mode, note=note, firewall=fw_info, runtime=rt)
+    return {"pkg": pkg, "state": "running", "mode": mode, "note": note, "firewall": fw_info, "runtime": rt}
+
+
+def stop(pkg: str) -> dict:
+    pol = load_policy(pkg)
+    if pol.get("runtime") == "droiduin":
+        dr_bin = has_android_runtime().get("droiduin_bin") or ""
+        if dr_bin:
+            run(["env", "DROIDUIN_ROOT=/userdata/droiduin", "DROIDUIN_JAVA_HOME=/userdata/droiduin/jre", dr_bin, "stop", pkg], check=False)
+        st = read_status(pkg)
+        pid = int(st.get("pid") or 0)
+        if pid > 1:
+            try:
+                os.killpg(pid, 15)
+            except OSError:
+                try:
+                    os.kill(pid, 15)
+                except OSError:
+                    pass
+        teardown_firewall(pol)
+        write_status(pkg, "stopped", mode="droiduin")
+        return {"pkg": pkg, "state": "stopped", "mode": "droiduin"}
+    if pol.get("runtime") == "waydroid":
+        wpid = waydroid_pid()
+        if wpid > 0:
+            wd_sh(wpid, f"export CLASSPATH=/system/framework/am.jar; /system/bin/app_process /system/bin com.android.commands.am.Am force-stop {pkg}", timeout=10)
+            wd_sh(wpid, '/system/bin/setprop waydroid.active_apps ""', timeout=5)
+        write_status(pkg, "stopped", mode="waydroid")
+        return {"pkg": pkg, "state": "stopped", "mode": "waydroid"}
+    st = read_status(pkg)
+    pid = int(st.get("pid") or 0)
+    if pid > 1:
+        try:
+            os.killpg(pid, 15)
+        except OSError:
+            try:
+                os.kill(pid, 15)
+            except OSError:
+                pass
+    teardown_firewall(pol)
+    write_status(pkg, "stopped")
+    return {"pkg": pkg, "state": "stopped"}
+
+
+def cmd_install(args):
+    ensure_dirs()
+    target = args.target
+    apk_path = ""
+    if os.path.isfile(target):
+        pkg, guessed_name = parse_apk_meta(target)
+        if args.pkg:
+            pkg = valid_pkg(args.pkg)
+        name = args.name or guessed_name
+        apk_path = os.path.abspath(target)
+    else:
+        pkg = valid_pkg(target)
+        name = args.name or pkg.split(".")[-1].replace("_", " ").title()
+    if os.path.exists(policy_path(pkg)):
+        pol = load_policy(pkg)
+    else:
+        slot = alloc_slot()
+        sid = short_id(pkg)
+        pol = {
+            "pkg": pkg,
+            "name": name,
+            "apk": apk_path,
+            "slot": slot,
+            "uid": BASE_UID + slot,
+            "hostname": f"sbx-{sid}",
+            "android_id": secrets.token_hex(8),
+            "machine_id": secrets.token_hex(16),
+            "installed_at": int(time.time()),
+            "firewall": {
+                "mode": "deny",
+                "allow_internet": False,
+                "allow_lan": False,
+                "allow_dns": False,
+                "allow_localhost": False,
+                "allow_rules": [],
+            },
+            "isolation": {
+                "private_storage": True,
+                "spoof_ids": True,
+                "allow_camera": False,
+                "allow_mic": False,
+                "allow_sensors": False,
+                "allow_clipboard": False,
+            },
+        }
+    if args.name:
+        pol["name"] = args.name
+    if getattr(args, "exec_cmd", None):
+        pol["exec"] = args.exec_cmd
+    if getattr(args, "icon", None):
+        pol["icon"] = args.icon
+    if getattr(args, "runtime_kind", None):
+        pol["runtime"] = args.runtime_kind
+    if getattr(args, "activity", None):
+        pol["activity"] = args.activity
+    if apk_path:
+        pol["apk"] = apk_path
+    save_policy(pol)
+    ensure_sandbox_fs(pol)
+    if apk_path and pol.get("runtime") != "waydroid":
+        dst = os.path.join(sandbox_dir(pkg), "data", "app.apk")
+        try:
+            shutil.copy2(apk_path, dst)
+            os.chmod(dst, 0o444)
+            pol["apk"] = dst
+            save_policy(pol)
+        except OSError:
+            pass
+    print(json.dumps(pol, ensure_ascii=False, indent=2))
+
+
+def main():
+    p = argparse.ArgumentParser(description="Naomi per-app sandbox & default-deny firewall")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("list")
+    sp_get = sub.add_parser("get")
+    sp_get.add_argument("pkg")
+
+    sp_inst = sub.add_parser("install")
+    sp_inst.add_argument("target")
+    sp_inst.add_argument("--pkg")
+    sp_inst.add_argument("--name")
+    sp_inst.add_argument("--exec", dest="exec_cmd")
+    sp_inst.add_argument("--icon")
+    sp_inst.add_argument("--runtime", dest="runtime_kind")
+    sp_inst.add_argument("--activity")
+
+    sp_rm = sub.add_parser("remove")
+    sp_rm.add_argument("pkg")
+    sp_rm.add_argument("--keep-data", action="store_true")
+
+    sp_flag = sub.add_parser("set-flag")
+    sp_flag.add_argument("pkg")
+    sp_flag.add_argument("key")
+    sp_flag.add_argument("value")
+
+    sp_add = sub.add_parser("add-rule")
+    sp_add.add_argument("pkg")
+    sp_add.add_argument("rule")
+
+    sp_del = sub.add_parser("del-rule")
+    sp_del.add_argument("pkg")
+    sp_del.add_argument("rule")
+
+    for name in ("launch", "stop", "fw-up", "fw-down", "fw-status", "reset-data", "self-test"):
+        sp = sub.add_parser(name)
+        sp.add_argument("pkg")
+
+    args = p.parse_args()
+    if args.cmd == "list":
+        rt = has_android_runtime()
+        items = []
+        for pol in list_policies():
+            st = read_status(pol["pkg"])
+            items.append({**pol, "status": st, "runtime": rt})
+        print(json.dumps(items, ensure_ascii=False, indent=2))
+    elif args.cmd == "get":
+        pol = load_policy(args.pkg)
+        pol["status"] = read_status(args.pkg)
+        pol["firewall_live"] = fw_status(args.pkg)
+        pol["runtime"] = has_android_runtime()
+        print(json.dumps(pol, ensure_ascii=False, indent=2))
+    elif args.cmd == "install":
+        cmd_install(args)
+    elif args.cmd == "remove":
+        pol = load_policy(args.pkg)
+        if pol.get("runtime") == "droiduin":
+            dr_bin = has_android_runtime().get("droiduin_bin") or ""
+            if dr_bin:
+                run(["env", "DROIDUIN_ROOT=/userdata/droiduin", "DROIDUIN_JAVA_HOME=/userdata/droiduin/jre", dr_bin, "stop", args.pkg], check=False)
+                run(["env", "DROIDUIN_ROOT=/userdata/droiduin", "DROIDUIN_JAVA_HOME=/userdata/droiduin/jre", dr_bin, "uninstall", args.pkg], check=False)
+        teardown_firewall(pol)
+        if os.path.exists(policy_path(args.pkg)):
+            os.remove(policy_path(args.pkg))
+        if os.path.exists(status_path(args.pkg)):
+            os.remove(status_path(args.pkg))
+        if not args.keep_data:
+            shutil.rmtree(sandbox_dir(args.pkg), ignore_errors=True)
+        print(json.dumps({"pkg": args.pkg, "removed": True}))
+    elif args.cmd == "set-flag":
+        pol = load_policy(args.pkg)
+        val = args.value.lower() in ("1", "true", "yes", "on")
+        section = next((sec for sec, keys in ALLOWED_FLAGS.items() if args.key in keys), None)
+        if not section:
+            raise ValueError(f"Unknown flag: {args.key}")
+        pol.setdefault(section, {})[args.key] = val
+        save_policy(pol)
+        if pol.get("runtime") == "waydroid":
+            apply_waydroid_firewall(pol)
+        elif netns_exists(args.pkg):
+            apply_firewall(pol)
+        print(json.dumps(pol, ensure_ascii=False, indent=2))
+    elif args.cmd == "add-rule":
+        pol = load_policy(args.pkg)
+        parse_rule(args.rule)  # validate
+        rules = pol.setdefault("firewall", {}).setdefault("allow_rules", [])
+        if args.rule not in rules:
+            rules.append(args.rule)
+        save_policy(pol)
+        if pol.get("runtime") == "waydroid":
+            apply_waydroid_firewall(pol)
+        elif netns_exists(args.pkg):
+            apply_firewall(pol)
+        print(json.dumps(pol, ensure_ascii=False, indent=2))
+    elif args.cmd == "del-rule":
+        pol = load_policy(args.pkg)
+        rules = pol.setdefault("firewall", {}).setdefault("allow_rules", [])
+        pol["firewall"]["allow_rules"] = [r for r in rules if r != args.rule]
+        save_policy(pol)
+        if pol.get("runtime") == "waydroid":
+            apply_waydroid_firewall(pol)
+        elif netns_exists(args.pkg):
+            apply_firewall(pol)
+        print(json.dumps(pol, ensure_ascii=False, indent=2))
+    elif args.cmd == "launch":
+        print(json.dumps(launch(args.pkg), ensure_ascii=False, indent=2))
+    elif args.cmd == "stop":
+        print(json.dumps(stop(args.pkg), ensure_ascii=False, indent=2))
+    elif args.cmd == "fw-up":
+        pol = load_policy(args.pkg)
+        print(json.dumps(apply_firewall(pol), ensure_ascii=False, indent=2))
+    elif args.cmd == "fw-down":
+        pol = load_policy(args.pkg)
+        teardown_firewall(pol)
+        print(json.dumps({"pkg": args.pkg, "active": False}))
+    elif args.cmd == "fw-status":
+        print(json.dumps(fw_status(args.pkg), ensure_ascii=False, indent=2))
+    elif args.cmd == "reset-data":
+        pol = load_policy(args.pkg)
+        base = sandbox_dir(args.pkg)
+        for sub_dir in ("data", "sdcard", "cache", "tmp", "clipboard"):
+            shutil.rmtree(os.path.join(base, sub_dir), ignore_errors=True)
+        ensure_sandbox_fs(pol)
+        print(json.dumps({"pkg": args.pkg, "reset": True}))
+    elif args.cmd == "self-test":
+        print(json.dumps(self_test(args.pkg), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -24,8 +24,13 @@ Q_LOGGING_CATEGORY(lcPower, "naomi.power")
 namespace {
 // Подсветка Nothing Phone 1 — у панели на шине DSI (у Pixel 5 была panel0-backlight). Писать может группа video:
 // права даёт правило udev device/90-naomi-backlight.rules.
+#ifdef NAOMI_DEVICE_COR_L29
+const char kBacklight[] = "/sys/class/leds/lcd_backlight0/brightness";
+const char kBacklightMax[] = "/sys/class/leds/lcd_backlight0/max_brightness";
+#else
 const char kBacklight[] = "/sys/class/backlight/ae94000.dsi.0/brightness";
 const char kBacklightMax[] = "/sys/class/backlight/ae94000.dsi.0/max_brightness";
+#endif
 // Контроллер касаний: после выключения экрана он сбрасывает настройки — фильтр движения снова
 // включён (docs/SHELL.md, «Касания»). Права на запись даёт shell-prepare (группа android_input).
 // В малом питании панели ядро усыпляет контроллер и отдаёт его сопроцессору датчиков (SLPI) — касания

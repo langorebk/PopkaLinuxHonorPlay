@@ -167,7 +167,11 @@ PhoneClient::PhoneClient()
     , m_wifi(new BusMirror("Wifi", {{"enabled", false}, {"state", "off"}, {"ssid", QString()}, {"strength", 0},
                                     {"networks", QVariantList()}}, {"Failed"}, this))
     , m_cable(new BusMirror("Cable", {{"dock", false}, {"enabled", true}, {"active", false}}, {}, this))
-    , m_cell(new BusMirror("Cell", {{"state", "off"}, {"strength", 0}, {"operator", QString()}}, {}, this))
+#ifdef NAOMI_DEVICE_COR_L29
+    , m_cell(new BusMirror("Cell", {{"enabled", false}, {"state", "off"}, {"strength", 0}, {"operator", QString()}}, {}, this))
+#else
+    , m_cell(new BusMirror("Cell", {{"enabled", true}, {"state", "off"}, {"strength", 0}, {"operator", QString()}}, {}, this))
+#endif
     , m_audio(new BusMirror("Audio", {{"volume", 0}, {"muted", false}, {"output", "other"}, {"outputName", QString()},
                                       {"headphones", QString()}, {"deskVolume", -1}, {"softVolume", false}},
                             {}, this))

@@ -18,22 +18,22 @@ SetPage {
         title: "Wi-Fi"
         nav: true
         sub: page.wifi.state === "connected" ? page.wifi.ssid : Theme.wifiLabel(page.wifi)
-        on: page.wifi.enabled
-        onToggled: page.wifi.call("SetEnabled", [!page.wifi.enabled])
+        on: Boolean(page.wifi.enabled)
+        onToggled: page.wifi.call("SetEnabled", [!Boolean(page.wifi.enabled)])
         onOpened: page.wifiRequested()
     }
     SetSwitchRow {
         title: "Bluetooth"
         nav: true
         sub: !page.bt.powered ? Lang.t("выключен", "off") : page.btDev ? page.btDev.name : Lang.t("включён", "on")
-        on: page.bt.powered
-        onToggled: page.bt.call("SetPowered", [!page.bt.powered])
+        on: Boolean(page.bt.powered)
+        onToggled: page.bt.call("SetPowered", [!Boolean(page.bt.powered)])
         onOpened: page.bluetoothRequested()
     }
     SetSwitchRow {   // выключен — не ищет сеть и не мешает Wi-Fi
         title: Lang.t("Модем", "Modem")
         sub: !page.cell.enabled ? Lang.t("выключен", "off") : page.inNet ? (page.cell.operator || Lang.t("в сети", "online")) : Theme.cellLabel(page.cell.state)
-        on: page.cell.enabled
-        onToggled: page.cell.call("SetEnabled", [!page.cell.enabled])
+        on: Boolean(page.cell.enabled)
+        onToggled: page.cell.call("SetEnabled", [!Boolean(page.cell.enabled)])
     }
 }

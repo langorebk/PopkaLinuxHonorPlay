@@ -3,3 +3,16 @@ images/
 shots/
 build/
 .DS_Store
+
+# Honor Play port local build/secrets guard
+out/
+*.apk
+*.img
+*.tar.gz
+*.bak
+*.log
+*.keystore
+*.jks
+.env
+*.pem
+*.key

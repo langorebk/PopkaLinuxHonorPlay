@@ -33,6 +33,7 @@ Item {
     property string shownSub: ""
     // «Что нового» и «Известия» лежат внутри «Обновлений»: «назад» из них ведёт туда, а не в «Систему»
     readonly property bool updChild: sub === "updlist" || sub === "updnews"
+    readonly property bool sbxChild: sub === "sandboxapp"
     property bool instant: false        // смена без перехода (страница спрятана)
     onSectionChanged: {
         if (section !== "") shown = section
@@ -69,13 +70,13 @@ Item {
     function backMove(dx) { dragAx.dragMove(-dx) }
     function backEnd(vx) {
         if (dragAx.decide(-vx) !== 0) dragAx.goTo(1, 160, false)
-        else if (dragAx === subAx) sub = updChild ? "update" : ""
+        else if (dragAx === subAx) sub = updChild ? "update" : sbxChild ? "sandboxes" : ""
         else section = ""
     }
     function back() {
         if (wifiPage.back() || btPage.back())
             return true
-        if (sub !== "") { sub = updChild ? "update" : ""; return true }
+        if (sub !== "") { sub = updChild ? "update" : sbxChild ? "sandboxes" : ""; return true }
         if (section === "")
             return false
         section = ""
@@ -189,7 +190,10 @@ Item {
                 screenLabel: root.screenPixels > 0 ? Lang.t("экран · ", "display · ") + root.screenPixels + "p" : Lang.t("экран", "display")
                 chargeValue: root.sys.battery.present ? root.sys.battery.percent + "%" : "…"
                 chargeLabel: root.sys.battery.present
-                             ? Lang.t("батарея · ", "") + (({   // по-английски слово состояния длиннее: без «battery · », иначе наезжает на рисунок charging: Lang.t("заряжается", "charging"), discharging: Lang.t("разряд", "discharging"), full: Lang.t("заряжена", "full"),
+                             // по-английски слово состояния длиннее: без «battery · », иначе наезжает на рисунок
+                             ? Lang.t("батарея · ", "") + (({ charging: Lang.t("заряжается", "charging"),
+                                                  discharging: Lang.t("разряд", "discharging"),
+                                                  full: Lang.t("заряжена", "full"),
                                                   idle: Lang.t("не заряжается", "not charging") })[root.sys.battery.status] ?? "")
                              : Lang.t("батарея", "battery")
                 charge: root.sys.battery.present ? root.sys.battery.percent / 100 : 0
@@ -277,6 +281,7 @@ Item {
         SetGlyphPage {
             anchors.fill: parent
             visible: root.shown === "glyph"
+            deviceModel: root.sys.model
             testActive: root.open && root.section === "glyph" && naomiPower.displayOn
             onBackRequested: root.back()
         }
@@ -308,6 +313,7 @@ Item {
             onWeatherRequested: root.sub = "weather"
             onDeskRequested: root.sub = "desk"
             onBrowserRequested: root.sub = "browser"
+            onSandboxRequested: root.sub = "sandboxes"
             onBackRequested: root.back()
         }
     }
@@ -376,6 +382,24 @@ Item {
         back: Lang.t("система", "system")
         active: root.open && root.sub === "desk"
         inUse: root.shownSub === "desk"
+        onBackRequested: root.back()
+    }
+    property string activeSandboxPkg: ""
+    SandboxListPage {
+        width: parent.width; height: parent.height
+        x: subAx.newDelta
+        opacity: subAx.newAlpha
+        visible: subAx.newAlpha > 0 && root.shownSub === "sandboxes"
+        onAppRequested: (p) => { root.activeSandboxPkg = p; root.sub = "sandboxapp" }
+        onBackRequested: root.back()
+    }
+    SandboxAppPage {
+        width: parent.width; height: parent.height
+        x: subAx.newDelta
+        opacity: subAx.newAlpha
+        visible: subAx.newAlpha > 0 && root.shownSub === "sandboxapp"
+        pkg: root.activeSandboxPkg
+        keyboardHeight: root.keyboardHeight
         onBackRequested: root.back()
     }
     SetBrowserPage {

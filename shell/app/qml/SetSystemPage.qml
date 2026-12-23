@@ -16,6 +16,7 @@ SetPage {
     signal weatherRequested()
     signal deskRequested()
     signal browserRequested()
+    signal sandboxRequested()
     property string armed: ""        // какая строка ждёт второго касания: "reboot", "fastboot"
     function confirm(what, method) {
         if (armed === what) {
@@ -51,7 +52,7 @@ SetPage {
         value: page.sys.memTotal > 0 ? page.num(page.sys.memUsed / 1073741824, 1) + Lang.t(" из ", " of ")
                                        + page.num(page.sys.memTotal / 1073741824, 1) + Lang.t(" ГБ", " GB") : "…"
     }
-    SetInfo { key: Lang.t("Процессор", "Processor"); value: (page.sys.cpuLoad < 0 ? "…" : Math.round(page.sys.cpuLoad) + "%") + " · " + page.sys.cores + Lang.t(" ядер", " cores") }
+    SetInfo { key: Lang.t("Процессор", "Processor"); value: (page.sys.cpuLoad < 0 ? "…" : Math.round(page.sys.cpuLoad) + "%") + " · " + page.sys.cores + " " + Lang.n(page.sys.cores, "ядро", "ядра", "ядер", "core", "cores") }
     SetInfo {   // кластеры: малые ядра · большие · главное
         key: Lang.t("Частота", "Frequency")
         value: page.sys.freqs.length ? page.sys.freqs.map(f => page.num(f, 2)).join(" · ") + Lang.t(" ГГц", " GHz") : "…"
@@ -65,6 +66,12 @@ SetPage {
     Item { width: 1; height: 24 }
 
     // что нажимается — внизу, под пальцем
+    SetRow {
+        title: Lang.t("Песочницы Android", "Android Sandboxes")
+        value: naomiSandbox.apps.length > 0 ? Lang.t("приложений: ", "apps: ") + naomiSandbox.apps.length : Lang.t("пусто", "empty")
+        lit: naomiSandbox.apps.some(a => a.status && a.status.state === "running")
+        onOpened: page.sandboxRequested()
+    }
     SetRow {   // стол на внешних экранах (docs/SCREENS.md)
         title: Lang.t("Рабочий стол", "Desktop")
         readonly property int live: naomiStream.screens.filter(s => s.state === "desk").length

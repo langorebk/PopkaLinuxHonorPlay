@@ -1,6 +1,8 @@
 #include "wifi.h"
 
 #include <QDir>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include <QProcess>
@@ -425,13 +427,30 @@ void Wifi::HoldAwake(bool on)
 void Wifi::applyPowerSave()
 {
     const bool awake = !m_holders.isEmpty();
+    QString iw = QStandardPaths::findExecutable(QStringLiteral("iw"));
+    if (iw.isEmpty()) {
+        for (const char *candidate : {"/usr/sbin/iw", "/sbin/iw", "/usr/bin/iw"}) {
+            if (QFileInfo::exists(QLatin1String(candidate))) {
+                iw = QLatin1String(candidate);
+                break;
+            }
+        }
+    }
+    if (iw.isEmpty()) {
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            qCInfo(lcWifi, "iw не найден — пропуск переключения power_save");
+        }
+        return;
+    }
     auto *p = new QProcess(this);
     connect(p, &QProcess::finished, this, [p, awake](int code) {
         if (code != 0)
             qCWarning(lcWifi, "iw power_save %s: %s", awake ? "off" : "on", p->readAllStandardError().trimmed().constData());
         p->deleteLater();
     });
-    p->start(QStringLiteral("/usr/sbin/iw"), {"dev", wifiIface(), "set", "power_save", awake ? "off" : "on"});
+    p->start(iw, {"dev", wifiIface(), "set", "power_save", awake ? "off" : "on"});
     if (awake != prop("Awake").toBool())
         qCInfo(lcWifi, "радио без сна: %s", awake ? "да" : "нет");
     set("Awake", awake);

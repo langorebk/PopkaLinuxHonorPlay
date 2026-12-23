@@ -17,7 +17,11 @@ Q_LOGGING_CATEGORY(lcAudio, "naomid.audio")
 
 namespace {
 
+#ifdef NAOMI_DEVICE_COR_L29
+const char PULSE_SOCKET[] = "unix:/run/user/32011/pulse/native";
+#else
 const char PULSE_SOCKET[] = "unix:/run/user/10000/pulse/native";
+#endif
 const char PULSE_COOKIE[] = "/run/naomid/pulse-cookie";   // копия ключа пользователя (device/naomid.service)
 const int STEP = 5;
 const char DESK_SINK[] = "naomi.desk";   // выход «Монитор»: пустой (module-null-sink), его монитор снимает оболочка
@@ -165,17 +169,156 @@ void Audio::pactl(const QStringList &args, std::function<void(const QByteArray &
     p->start("pactl", args);
 }
 
+static QJsonArray parseSinksText(const QByteArray &raw)
+{
+    QJsonArray out;
+    QJsonObject cur;
+    QJsonObject props;
+    QJsonObject volume;
+    bool inProps = false;
+    auto flush = [&] {
+        if (cur.contains("name")) {
+            if (!props.isEmpty())
+                cur.insert("properties", props);
+            if (!volume.isEmpty())
+                cur.insert("volume", volume);
+            out.append(cur);
+        }
+        cur = QJsonObject();
+        props = QJsonObject();
+        volume = QJsonObject();
+        inProps = false;
+    };
+    const QString text = QString::fromUtf8(raw);
+    for (const QString &rawLine : text.split('\n')) {
+        const QString line = rawLine.trimmed();
+        if (line.startsWith(QLatin1String("Sink #"))) {
+            flush();
+            continue;
+        }
+        if (inProps) {
+            if (line.isEmpty() || (!rawLine.startsWith('\t') && !rawLine.startsWith("  "))) {
+                inProps = false;
+            } else {
+                const int eq = line.indexOf('=');
+                if (eq > 0) {
+                    const QString k = line.left(eq).trimmed();
+                    QString v = line.mid(eq + 1).trimmed();
+                    if (v.size() >= 2 && v.front() == '"' && v.back() == '"')
+                        v = v.mid(1, v.size() - 2);
+                    props.insert(k, v);
+                }
+                continue;
+            }
+        }
+        if (line.startsWith(QLatin1String("State:")))
+            cur.insert("state", line.mid(6).trimmed());
+        else if (line.startsWith(QLatin1String("Name:")))
+            cur.insert("name", line.mid(5).trimmed());
+        else if (line.startsWith(QLatin1String("Description:")))
+            cur.insert("description", line.mid(12).trimmed());
+        else if (line.startsWith(QLatin1String("Owner Module:")))
+            cur.insert("owner_module", line.mid(13).trimmed().toInt());
+        else if (line.startsWith(QLatin1String("Mute:")))
+            cur.insert("mute", line.mid(5).trimmed() == QLatin1String("yes"));
+        else if (line.startsWith(QLatin1String("Sample Specification:")))
+            cur.insert("sample_specification", line.mid(21).trimmed());
+        else if (line.startsWith(QLatin1String("Active Port:")))
+            cur.insert("active_port", line.mid(12).trimmed());
+        else if (line.startsWith(QLatin1String("Flags:"))) {
+            QJsonArray flags;
+            for (const QString &f : line.mid(6).trimmed().split(QRegularExpression("\\s+"), Qt::SkipEmptyParts))
+                flags.append(f);
+            cur.insert("flags", flags);
+        } else if (line.startsWith(QLatin1String("Volume:"))) {
+            const QRegularExpression re("(\\w+-?\\w*):\\s*\\d+\\s*/\\s*(\\d+%)");
+            auto it = re.globalMatch(line.mid(7));
+            while (it.hasNext()) {
+                const auto m = it.next();
+                volume.insert(m.captured(1), QJsonObject{{"value_percent", m.captured(2)}});
+            }
+        } else if (line == QLatin1String("Properties:")) {
+            inProps = true;
+        }
+    }
+    flush();
+    return out;
+}
+
+void Audio::fetchDefaultSink(std::function<void(const QString &)> done)
+{
+    auto runText = [this, done = std::move(done)] {
+        pactl({"info"}, [done](const QByteArray &info) {
+            for (const QString &line : QString::fromUtf8(info).split('\n')) {
+                if (line.startsWith(QLatin1String("Default Sink:"))) {
+                    done(line.mid(13).trimmed());
+                    return;
+                }
+            }
+            done(QString());
+        });
+    };
+    if (!m_pactlJson) {
+        runText();
+        return;
+    }
+    auto *p = new QProcess(this);
+    p->setProcessEnvironment(pulseEnv());
+    connect(p, &QProcess::finished, this, [this, p, done, runText](int code) {
+        const QByteArray out = p->readAllStandardOutput();
+        const QByteArray err = p->readAllStandardError();
+        p->deleteLater();
+        if (code == 0) {
+            done(QJsonDocument::fromJson(out).object().value("default_sink_name").toString());
+            return;
+        }
+        if (err.contains("invalid option")) {
+            qCInfo(lcAudio, "pactl без -f json — перехожу на текстовый разбор");
+            m_pactlJson = false;
+            runText();
+        }
+    });
+    p->start("pactl", {"-f", "json", "info"});
+}
+
+void Audio::fetchSinks(std::function<void(const QJsonArray &)> done)
+{
+    auto runText = [this, done = std::move(done)] {
+        pactl({"list", "sinks"}, [done](const QByteArray &raw) { done(parseSinksText(raw)); });
+    };
+    if (!m_pactlJson) {
+        runText();
+        return;
+    }
+    auto *p = new QProcess(this);
+    p->setProcessEnvironment(pulseEnv());
+    connect(p, &QProcess::finished, this, [this, p, done, runText](int code) {
+        const QByteArray out = p->readAllStandardOutput();
+        const QByteArray err = p->readAllStandardError();
+        p->deleteLater();
+        if (code == 0) {
+            done(QJsonDocument::fromJson(out).array());
+            return;
+        }
+        if (err.contains("invalid option")) {
+            qCInfo(lcAudio, "pactl без -f json — перехожу на текстовый разбор");
+            m_pactlJson = false;
+            runText();
+        }
+    });
+    p->start("pactl", {"-f", "json", "list", "sinks"});
+}
+
 void Audio::refresh()
 {
-    pactl({"-f", "json", "info"}, [this](const QByteArray &info) {
-        const QString def = QJsonDocument::fromJson(info).object().value("default_sink_name").toString();
-        pactl({"-f", "json", "list", "sinks"}, [this, def](const QByteArray &list) {
+    fetchDefaultSink([this](const QString &def) {
+        fetchSinks([this, def](const QJsonArray &sinks) {
             QSet<QString> names;
             QHash<QString, QString> bluez;   // выходы наушников Bluetooth → имя устройства
             QString fresh;                   // только что подключившиеся
             int desk = -1;
             m_playing = false;
-            for (const QJsonValue &v : QJsonDocument::fromJson(list).array()) {
+            for (const QJsonValue &v : sinks) {
                 const QJsonObject s = v.toObject();
                 const QString name = s.value("name").toString();
                 names << name;
@@ -404,7 +547,7 @@ void Audio::goDesk(bool audible)
         else
             go();
     };
-    pactl({"-f", "json", "list", "sinks"}, [this, toDesk](const QByteArray &list) {
+    fetchSinks([this, toDesk](const QJsonArray &sinks) {
         // громкость нового «Монитора» — запомненная naomid, иначе та, что помнит оболочка, иначе 50 %
         const QJsonObject saved = m_saved.value(DESK_SINK).toObject();
         int start = !saved.isEmpty() ? saved.value("volume").toInt()
@@ -423,7 +566,7 @@ void Audio::goDesk(bool audible)
                             [toDesk](const QByteArray &) { toDesk(); });
                   });
         };
-        for (const QJsonValue &v : QJsonDocument::fromJson(list).array()) {
+        for (const QJsonValue &v : sinks) {
             const QJsonObject o = v.toObject();
             if (o.value("name").toString() != QLatin1String(DESK_SINK))
                 continue;

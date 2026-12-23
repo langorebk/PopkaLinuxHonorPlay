@@ -26,7 +26,7 @@ QString readAll(const QString &path)
 // вид сети по имени интерфейса: wlan — Wi-Fi, usb/rndis — кабель разработчика, rmnet — мобильная
 QString kindOf(const QString &iface)
 {
-    if (iface.startsWith("wlan"))
+    if (iface.startsWith("wlan") || iface.startsWith("wld"))
         return "wifi";
     if (iface.startsWith("usb") || iface.startsWith("rndis"))
         return "cable";
@@ -51,9 +51,12 @@ QHash<QString, double> thermalZones()
     const QDir dir("/sys/class/thermal");
     for (const QString &z : dir.entryList({"thermal_zone*"}, QDir::Dirs)) {
         bool ok = false;
-        const double t = readAll(dir.filePath(z + "/temp")).trimmed().toDouble(&ok);
-        if (ok)
-            zones.insert(readAll(dir.filePath(z + "/type")).trimmed(), t / 1000.0);
+        double t = readAll(dir.filePath(z + "/temp")).trimmed().toDouble(&ok);
+        if (ok) {
+            if (qAbs(t) >= 1000.0)
+                t /= 1000.0;
+            zones.insert(readAll(dir.filePath(z + "/type")).trimmed(), t);
+        }
     }
     return zones;
 }
@@ -72,7 +75,11 @@ QVariantMap battery()
         b["percent"] = readAll(at + "capacity").trimmed().toInt();
         b["status"] = status == "Charging" ? "charging" : status == "Discharging" ? "discharging"
                     : status == "Full" ? "full" : "idle";
+#ifdef NAOMI_DEVICE_COR_L29
+        b["currentMa"] = qRound(readAll(at + "current_now").trimmed().toDouble());   // Kirin 970: уже в мА
+#else
         b["currentMa"] = qRound(readAll(at + "current_now").trimmed().toDouble() / 1000.0);   // у ядра — мкА; + заряд, − разряд
+#endif
         b["volts"] = readAll(at + "voltage_now").trimmed().toDouble() / 1e6;                         // мкВ
         b["tempC"] = readAll(at + "temp").trimmed().toDouble() / 10.0;                               // десятые °C
         b["cycles"] = readAll(at + "cycle_count").trimmed().toInt();
@@ -160,9 +167,14 @@ QVariantMap SystemStats::sample(const QVariantMap &screen, const QVariantMap &wi
 
     // что это за телефон и система — не меняется, читается один раз
     if (m_static.isEmpty()) {
+#ifdef NAOMI_DEVICE_COR_L29
+        m_static["model"] = QStringLiteral("Honor Play");
+        m_static["soc"] = QStringLiteral("COR-L29 · HiSilicon Kirin 970");
+#else
         m_static["model"] = readAll("/sys/firmware/devicetree/base/model").remove(QChar(0)).trimmed();
         m_static["soc"] = (readAll("/sys/devices/soc0/family").trimmed() + ' '
                            + readAll("/sys/devices/soc0/machine").trimmed()).trimmed();
+#endif
         m_static["os"] = osValue(readAll("/etc/os-release"), "PRETTY_NAME");
         utsname u{};
         m_static["kernel"] = uname(&u) == 0 ? QString::fromLatin1(u.release) : QString();
@@ -174,10 +186,17 @@ QVariantMap SystemStats::sample(const QVariantMap &screen, const QVariantMap &wi
     double cpuC = -1, skinC = -1;
     const QHash<QString, double> zones = thermalZones();
     for (auto it = zones.cbegin(); it != zones.cend(); ++it) {
+#ifdef NAOMI_DEVICE_COR_L29
+        if (it.key() == "soc_thermal" || it.key() == "cluster0" || it.key() == "cluster1")
+            cpuC = qMax(cpuC, it.value());
+        else if (it.key() == "shell_frame")
+            skinC = it.value();
+#else
         if (QRegularExpression("^cpu\\d+-thermal$").match(it.key()).hasMatch())
             cpuC = qMax(cpuC, it.value());
         else if (it.key() == "sdm-skin-thermal")
             skinC = it.value();
+#endif
     }
     out["cpuC"] = cpuC;
     out["skinC"] = skinC;

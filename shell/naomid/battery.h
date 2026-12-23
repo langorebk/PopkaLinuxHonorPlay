@@ -6,6 +6,7 @@
 #include "bus_object.h"
 
 #include <QDateTime>
+#include <QTimer>
 #include <QVector>
 
 class Battery : public BusObject
@@ -36,6 +37,7 @@ private slots:
 
 private:
     void apply(const QVariantMap &upower);
+    void readSysfs();
 
     struct Point
     {
@@ -47,6 +49,8 @@ private:
 
     QString m_cpuZone, m_skinZone;
     bool m_stateKnown = false;
+    bool m_upowerOk = false;
+    QTimer m_sysTimer;
     qint64 m_plugChangedAt = 0;   // когда подключили или отключили зарядку (служба видела сама); 0 — не видела
     struct Cache
     {

@@ -11,8 +11,13 @@ namespace {
 
 const char UPOWER[] = "org.freedesktop.UPower";
 const char DISPLAY_DEVICE[] = "/org/freedesktop/UPower/devices/DisplayDevice";
+#ifdef NAOMI_DEVICE_COR_L29
+const char BATTERY[] = "/sys/class/power_supply/Battery/";
+const char USB[] = "/sys/class/power_supply/USB/";
+#else
 const char BATTERY[] = "/sys/class/power_supply/qcom-battmgr-bat/";   // Nothing Phone 1: батареей ведает прошивка ADSP
 const char USB[] = "/sys/class/power_supply/qcom-battmgr-usb/";
+#endif
 const char HISTORY[] = "/var/lib/upower";
 
 QByteArray readSys(const QString &path)
@@ -39,11 +44,26 @@ Battery::Battery(QObject *parent)
     const QDir dir("/sys/class/thermal");
     for (const QString &z : dir.entryList({"thermal_zone*"}, QDir::Dirs)) {
         const QByteArray type = readSys(dir.filePath(z + "/type"));
+#ifdef NAOMI_DEVICE_COR_L29
+        if (type == "soc_thermal")
+            m_cpuZone = dir.filePath(z + "/temp");
+        else if (type == "shell_frame")
+            m_skinZone = dir.filePath(z + "/temp");
+#else
         if (type == "cpuss0-thermal")        // общий датчик процессора (у Pixel 5 был cpu-1-max-step)
             m_cpuZone = dir.filePath(z + "/temp");
         else if (type == "sdm-skin-thermal")   // корпус (у Pixel 5 — skin-therm)
             m_skinZone = dir.filePath(z + "/temp");
+#endif
     }
+
+    readSysfs();
+    m_sysTimer.setInterval(10000);
+    connect(&m_sysTimer, &QTimer::timeout, this, [this] {
+        if (!m_upowerOk)
+            readSysfs();
+    });
+    m_sysTimer.start();
 
     bus().connect(UPOWER, DISPLAY_DEVICE, "org.freedesktop.DBus.Properties", "PropertiesChanged", this,
                   SLOT(onUPower(QString,QVariantMap,QStringList)));
@@ -61,8 +81,33 @@ void Battery::onUPower(const QString &, const QVariantMap &changed, const QStrin
     apply(plainMap(QVariant::fromValue(changed)));
 }
 
+void Battery::readSysfs()
+{
+    const QString b = BATTERY;
+    bool okCap = false;
+    const int cap = readSys(b + "capacity").toInt(&okCap);
+    if (okCap)
+        set("Percent", qBound(0, cap, 100));
+    const QByteArray st = readSys(b + "status");
+    if (!st.isEmpty()) {
+        const QString state = st == "Charging" ? QStringLiteral("charging")
+                            : st == "Discharging" ? QStringLiteral("discharging")
+                            : st == "Full" ? QStringLiteral("full")
+                            : st == "Not charging" ? QStringLiteral("plugged")
+                            : QStringLiteral("unknown");
+        const bool plugged = state == "charging" || state == "full" || state == "plugged";
+        if (m_stateKnown && plugged != charging())
+            m_plugChangedAt = QDateTime::currentSecsSinceEpoch();
+        m_stateKnown = true;
+        set("State", state);
+        set("Charging", plugged);
+    }
+}
+
 void Battery::apply(const QVariantMap &upower)
 {
+    if (upower.contains("Percentage") || upower.contains("State"))
+        m_upowerOk = true;
     if (upower.contains("Percentage"))
         set("Percent", qRound(upower.value("Percentage").toDouble()));
     if (upower.contains("State")) {
@@ -83,17 +128,29 @@ void Battery::apply(const QVariantMap &upower)
 QVariantMap Battery::Sample() const
 {
     const QString b = BATTERY, usb = USB;
+#ifdef NAOMI_DEVICE_COR_L29
+    // Kirin 970 reports current_now in mA (e.g. 103) rather than uA.
+    const qint64 curMa = sysNum(b + "current_now");
+#else
+    const qint64 curMa = sysNum(b + "current_now") / 1000;
+#endif
     return {
-        {"currentMa", sysNum(b + "current_now") / 1000},
-        {"currentAvgMa", sysNum(b + "current_now") / 1000},   // среднего (current_avg) у этой батареи нет — то же мгновенное
+        {"currentMa", curMa},
+        {"currentAvgMa", curMa},   // среднего (current_avg) у этой батареи нет — то же мгновенное
         {"voltageMv", sysNum(b + "voltage_now") / 1000},
         {"batteryC", sysNum(b + "temp") / 10.0},
         {"cpuC", readSys(m_cpuZone).toDouble() / 1000},
         {"skinC", readSys(m_skinZone).toDouble() / 1000},
-        // датчик заряда (fuel gauge): мкА·ч → мА·ч
+        // датчик заряда (fuel gauge): мкА·ч → мА·ч (на Kirin 970 charge_full* уже в мА·ч)
+#ifdef NAOMI_DEVICE_COR_L29
+        {"chargeMah", sysNum(b + "charge_counter") / 1000},
+        {"fullMah", sysNum(b + "charge_full")},
+        {"designMah", sysNum(b + "charge_full_design")},
+#else
         {"chargeMah", sysNum(b + "charge_counter") / 1000},
         {"fullMah", sysNum(b + "charge_full") / 1000},
         {"designMah", sysNum(b + "charge_full_design") / 1000},
+#endif
         {"cycles", sysNum(b + "cycle_count")},
         {"toFullS", sysNum(b + "time_to_full_avg")},
         {"toEmptyS", sysNum(b + "time_to_empty_avg")},

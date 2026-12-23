@@ -9,8 +9,13 @@ namespace {
 
 // Nothing Phone 1: Adreno 642L, открытый драйвер msm — частотой ведает devfreq (у Pixel 5 был kgsl с уровнями).
 // Ступени (available_frequencies): 315, 450, 550, 608 МГц; в покое регулятор simple_ondemand стоит на 315.
+#ifdef NAOMI_DEVICE_COR_L29
+const char kDir[] = "/sys/class/devfreq/gpufreq/";
+const qint64 kFastHz = 415000000;
+#else
 const char kDir[] = "/sys/class/devfreq/3d00000.gpu/";
 const qint64 kFastHz = 450000000;   // «не ниже» по просьбе: замер плавности 2 декабря 2026 (docs/SMOOTH.md)
+#endif
 
 qint64 readNum(const char *name)
 {

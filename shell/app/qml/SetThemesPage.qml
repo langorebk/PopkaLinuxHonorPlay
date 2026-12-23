@@ -17,10 +17,10 @@ SetPage {
         property string name
         property string sub
         signal picked()
-        width: 168; height: 268
+        width: 168; height: 242
         Rectangle {
             id: frame
-            width: parent.width; height: 208
+            width: parent.width; height: 184
             radius: 22
             color: "#000000"
             border.width: th.sel ? 2.5 : 1.5
@@ -29,18 +29,18 @@ SetPage {
             Item {
                 visible: !th.rings
                 anchors.fill: parent
-                Rectangle { x: 66; y: 20; width: 36; height: 72; radius: 7; color: "#0c0c0b"; border.width: 1; border.color: "#34322d" }
-                Rectangle { x: 75; y: 44; width: 18; height: 18; radius: 9; color: "transparent"; border.width: 1.5; border.color: Theme.text }
-                Rectangle { x: 16; y: 42; width: 44; height: 1; color: Theme.dim }
-                Rectangle { x: 108; y: 66; width: 44; height: 1; color: Theme.dim }
+                Rectangle { x: 66; y: 16; width: 36; height: 64; radius: 7; color: "#0c0c0b"; border.width: 1; border.color: "#34322d" }
+                Rectangle { x: 75; y: 38; width: 18; height: 18; radius: 9; color: "transparent"; border.width: 1.5; border.color: Theme.text }
+                Rectangle { x: 16; y: 36; width: 44; height: 1; color: Theme.dim }
+                Rectangle { x: 108; y: 58; width: 44; height: 1; color: Theme.dim }
                 Repeater {
                     model: 5
                     Item {
                         required property int index
-                        y: 108 + index * 18
+                        y: 92 + index * 16
                         Rectangle { x: 16; y: 0; width: 136; height: 1; color: Theme.surfaceHigh }
-                        Rectangle { x: 16; y: 7; width: 6; height: 6; radius: 3; color: index === 0 ? Theme.amber : Theme.dim }
-                        Rectangle { x: 30; y: 8; width: 44 + (index % 3) * 12; height: 4; radius: 2; color: Theme.muted }
+                        Rectangle { x: 16; y: 6; width: 6; height: 6; radius: 3; color: index === 0 ? Theme.amber : Theme.dim }
+                        Rectangle { x: 30; y: 7; width: 44 + (index % 3) * 12; height: 4; radius: 2; color: Theme.muted }
                     }
                 }
             }
@@ -52,20 +52,20 @@ SetPage {
                     model: 3
                     Rectangle {
                         required property int index
-                        x: 18 + index * 48; y: 34
+                        x: 18 + index * 48; y: 24
                         width: 36; height: 36; radius: 18
                         color: "transparent"
                         border.width: 4
                         border.color: index === 0 ? Theme.amber : Theme.surfaceHigh
                     }
                 }
-                Rectangle { x: 14; y: 100; width: 140; height: 44; radius: 10; color: Theme.surface }
-                Rectangle { x: 14; y: 150; width: 140; height: 44; radius: 10; color: Theme.surface }
+                Rectangle { x: 14; y: 82; width: 140; height: 40; radius: 10; color: Theme.surface }
+                Rectangle { x: 14; y: 130; width: 140; height: 40; radius: 10; color: Theme.surface }
                 Repeater {
                     model: 4
                     Rectangle {
                         required property int index
-                        x: 26; y: 112 + (index % 2) * 16 + Math.floor(index / 2) * 50
+                        x: 26; y: 94 + (index % 2) * 14 + Math.floor(index / 2) * 48
                         width: 60 + (index % 2) * 20; height: 4; radius: 2
                         color: Theme.muted
                     }
@@ -73,7 +73,7 @@ SetPage {
             }
         }
         Text {
-            y: 220
+            y: 194
             anchors.horizontalCenter: parent.horizontalCenter
             text: th.name
             font.family: Theme.soft
@@ -83,7 +83,7 @@ SetPage {
             color: th.sel ? Theme.amber : Theme.text
         }
         Text {
-            y: 246
+            y: 219
             anchors.horizontalCenter: parent.horizontalCenter
             text: th.sub
             font.family: Theme.soft
@@ -99,7 +99,7 @@ SetPage {
 
     Item {   // обои главного экрана
         width: parent.width
-        height: 268
+        height: 242
         Text {
             text: Lang.t("Обои главного экрана", "Home screen wallpaper")
             font.family: Theme.soft
@@ -117,9 +117,9 @@ SetPage {
             color: Theme.dim
         }
         Flickable {
-            y: 32
+            y: 28
             width: parent.width
-            height: 160
+            height: 148
             contentWidth: wallRow.width
             flickableDirection: Flickable.HorizontalFlick
             boundsBehavior: Flickable.StopAtBounds
@@ -129,7 +129,7 @@ SetPage {
                 spacing: 10
                 Rectangle {   // без обоев: чёрный экран
                     readonly property bool sel: naomiWallpaper.current.toString() === ""
-                    width: 74; height: 160
+                    width: 70; height: 148
                     radius: 10
                     color: "#000000"
                     border.width: sel ? 2.5 : 1.5
@@ -150,7 +150,7 @@ SetPage {
                         id: tile
                         required property string modelData
                         readonly property bool sel: naomiWallpaper.current.toString() !== "" && naomiWallpaper.file === modelData
-                        width: 74; height: 160
+                        width: 70; height: 148
                         radius: 10
                         color: Theme.surface
                         // стоящие обои показываем вырезкой — как на главном; остальные — серединой исходника
@@ -177,7 +177,7 @@ SetPage {
             }
         }
         Item {   // яркость обоев: 20…100 % (Theme.look.wallBright; ShellView кладёт поверх обоев чёрный слой)
-            y: 204
+            y: 184
             width: parent.width; height: 50
             opacity: naomiWallpaper.current.toString() !== "" ? 1 : 0.4
             SetIcon { anchors.verticalCenter: parent.verticalCenter; name: "brightness_6"; color: Theme.muted }
@@ -218,7 +218,7 @@ SetPage {
             onPicked: Theme.look.settings = "rings"
         }
     }
-    Item { width: 1; height: 18 }
+    Item { width: 1; height: 8 }
     Item {   // размытие в жесте «домой» — на пробу: стрелки листают наборы (ShellView, blurSets)
         id: blurPick
         readonly property var names: Lang.en ? ["no blur", "B1 · light, from the middle", "B2 · light, from the start",

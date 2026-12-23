@@ -19,7 +19,9 @@
 #include <utility>
 
 #include <hardware/gralloc.h>
+#ifndef NAOMI_DEVICE_COR_L29
 #include <hybris/gralloc/gralloc.h>
+#endif
 #include <hybris/hwc2/hwc2_compatibility_layer.h>
 #include <hybris/hwcomposerwindow/hwcomposer.h>
 
@@ -34,10 +36,16 @@ NaomiHwcIntegration *NaomiHwcIntegration::s_instance = nullptr;
 
 namespace {
 
+#ifdef NAOMI_DEVICE_COR_L29
+// Honor Play COR-L29: fixed 60 Hz panel, single active config 0, composer@2.2.
+hwc2_config_t configForHz(int) { return 0; }
+int otherHz(int) { return 60; }
+#else
 // Режимы панели Pixel 5 (redfin), как их отдаёт composer: id 0 — 60 Гц, id 1 — 90 Гц.
 // Проверено device/hwcspike.py; docs/DISPLAY.md.
 hwc2_config_t configForHz(int hz) { return hz >= 75 ? 1 : 0; }
 int otherHz(int hz) { return hz >= 75 ? 60 : 90; }
+#endif
 
 // Сколько кадров ждать после смены режима, прежде чем мерить, и сколько интервалов мерить.
 constexpr int kSettleFrames = 12;
@@ -343,12 +351,17 @@ ANativeWindowBuffer *NaomiHwcIntegration::blankFrame()
     if (fence >= 0)
         close(fence);   // новый буфер: его никто не рисует
     void *pixels = nullptr;
+#ifdef NAOMI_DEVICE_COR_L29
+    const bool filled = false;
+    Q_UNUSED(pixels);
+#else
     const bool filled = hybris_gralloc_lock(b->handle, GRALLOC_USAGE_SW_WRITE_RARELY, 0, 0, b->width, b->height,
                                             &pixels) == 0 && pixels;
     if (filled) {
         memset(pixels, 0, size_t(b->stride) * size_t(b->height) * 4);
         hybris_gralloc_unlock(b->handle);
     }
+#endif
     qCInfo(lcNaomiHwc, "чёрный кадр %dx%d на случай отказа composer%s", b->width, b->height,
            filled ? "" : " (не залит: gralloc не дал записать)");
     return b;

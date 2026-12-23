@@ -16,6 +16,7 @@
 #include "phone_client.h"
 #include "power.h"
 #include "project_file.h"
+#include "sandbox_store.h"
 #include "wallpaper_store.h"
 #include "motion_hold.h"
 #include "shell_compositor.h"
@@ -102,6 +103,7 @@ int main(int argc, char **argv)
     apps.setRefreshSource([&stats] { return stats.measuredHz(); });
     AndroidStub android;
     ProjectFile project;
+    SandboxStore sandbox;
     WallpaperStore wallpaper;
     GalleryStore gallery;
     CameraDevice camera;
@@ -145,6 +147,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("naomiApps", &apps);
     ctx->setContextProperty("naomiAndroid", &android);
     ctx->setContextProperty("naomiProject", &project);
+    ctx->setContextProperty("naomiSandbox", &sandbox);
     ctx->setContextProperty("naomiWallpaper", &wallpaper);
     ctx->setContextProperty("naomiGallery", &gallery);
     ctx->setContextProperty("naomiCamera", &camera);

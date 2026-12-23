@@ -36,9 +36,10 @@ SetPage {
         { id: 3, title: Lang.t("Нижняя точка", "Lower dot"), icon: "fiber_manual_record" }
     ]
 
+    property string deviceModel: ""
     title: Lang.t("Глифы", "Glyphs")
     note: !ready ? Lang.t("Нужно ядро с раздельным управлением", "Kernel with individual Glyph control required")
-                 : writeFailed || recordingFailed ? Lang.t("Не удалось обновить подсветку", "Could not update the lights") : "Nothing Phone (1)"
+                 : writeFailed || recordingFailed ? Lang.t("Не удалось обновить подсветку", "Could not update the lights") : (deviceModel || "Nothing Phone (1)")
     noteColor: writeFailed || recordingFailed ? Theme.bad : Theme.muted
 
     function pct(level) { return level + "%" }

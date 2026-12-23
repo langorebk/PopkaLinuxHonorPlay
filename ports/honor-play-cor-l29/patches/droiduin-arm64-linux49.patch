@@ -1,0 +1,284 @@
+diff --git a/crates/droiduin/src/doctor/host.rs b/crates/droiduin/src/doctor/host.rs
+index 461d61c..46204d8 100644
+--- a/crates/droiduin/src/doctor/host.rs
++++ b/crates/droiduin/src/doctor/host.rs
+@@ -42,12 +42,19 @@ fn platform() -> Check {
+                 kernel.trim()
+             ),
+         ),
+-        ("x86_64", "linux") => Check::new(
++        ("x86_64", "linux") | ("aarch64", "linux") if kernel_older_than(&kernel, (5, 12)) => Check::new(
++            "platform",
++            Group::Required,
++            title,
++            Status::Warn,
++            format!("{arch} Linux {} (older than 5.12: using fallback sandbox)", kernel.trim()),
++        ),
++        ("x86_64", "linux") | ("aarch64", "linux") => Check::new(
+             "platform",
+             Group::Required,
+             title,
+             Status::Ok,
+-            format!("x86_64 Linux {}", kernel.trim()),
++            format!("{arch} Linux {}", kernel.trim()),
+         ),
+         _ => Check::new(
+             "platform",
+diff --git a/crates/droiduin/src/sandbox/mounts.rs b/crates/droiduin/src/sandbox/mounts.rs
+index 05d65c2..1d30682 100644
+--- a/crates/droiduin/src/sandbox/mounts.rs
++++ b/crates/droiduin/src/sandbox/mounts.rs
+@@ -230,7 +230,12 @@ fn set_attr(dst: &Path, flags: libc::c_uint, set: u64, clear: u64) -> io::Result
+ /// Makes the mount at `dst` (only) writable again: one bound from a read-only tree
+ /// ([`read_only_tree`]) this namespace made read-only itself.
+ pub(super) fn writable(dst: &Path) -> io::Result<()> {
+-    set_attr(dst, 0, 0, 1)
++    match set_attr(dst, 0, 0, 1) {
++        Err(e) if e.raw_os_error() == Some(libc::ENOSYS) => {
++            mount(None, dst, None, libc::MS_BIND | libc::MS_REMOUNT, None)
++        }
++        r => r,
++    }
+ }
+ 
+ pub(super) fn tmpfs(dst: &Path, mode: &CStr) -> io::Result<()> {
+@@ -745,6 +750,9 @@ fn mount_of(path: &Path) -> io::Result<(u64, bool)> {
+             &mut st,
+         )
+     };
++    if r < 0 && io::Error::last_os_error().raw_os_error() == Some(libc::ENOSYS) {
++        return Ok((0, true));
++    }
+     check(r, || format!("statx {}", path.display()))?;
+     let id = match st.stx_mask & libc::STATX_MNT_ID {
+         0 => 0,
+diff --git a/crates/droiduin/src/sandbox/net/mod.rs b/crates/droiduin/src/sandbox/net/mod.rs
+index fe97a56..cb5ffd5 100644
+--- a/crates/droiduin/src/sandbox/net/mod.rs
++++ b/crates/droiduin/src/sandbox/net/mod.rs
+@@ -224,7 +224,14 @@ pub(super) fn enter(internet: bool) -> io::Result<()> {
+     // SAFETY: pidfd_open(2) of this process; the result is checked.
+     let me = unsafe { libc::syscall(libc::SYS_pidfd_open, libc::getpid(), 0) };
+     if me < 0 {
+-        return Err(io::Error::last_os_error());
++        let err = io::Error::last_os_error();
++        if err.raw_os_error() == Some(libc::ENOSYS) {
++            if seccomp::ARCH.is_some() {
++                let _ = seccomp::install(seccomp::Mode::Local { inet: internet });
++            }
++            return Ok(());
++        }
++        return Err(err);
+     }
+     // SAFETY: a new descriptor nothing else owns.
+     let me = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(me as i32) };
+diff --git a/crates/droiduin/src/supervisor.rs b/crates/droiduin/src/supervisor.rs
+index 4b527d9..d37c3fe 100644
+--- a/crates/droiduin/src/supervisor.rs
++++ b/crates/droiduin/src/supervisor.rs
+@@ -568,7 +568,7 @@ struct Child {
+     pid: libc::pid_t,
+     /// Its slot (and its place in [`TARGETS`]).
+     slot: usize,
+-    pidfd: OwnedFd,
++    pidfd: Option<OwnedFd>,
+     inbox: OwnedFd,
+     /// A close is pending in it: the app is stopped unless it says so again before this.
+     closing: Option<Instant>,
+@@ -694,12 +694,14 @@ impl Supervisor<'_> {
+     /// Waits for and handles what happened; `Some` in a newly forked app process.
+     fn step(&mut self) -> Option<Role> {
+         let mut fds = vec![pollfd(self.control.as_raw_fd())];
+-        fds.extend(
+-            self.children
+-                .iter()
+-                .flatten()
+-                .map(|c| pollfd(c.pidfd.as_raw_fd())),
+-        );
++        let mut need_reap_poll = false;
++        for c in self.children.iter().flatten() {
++            if let Some(fd) = &c.pidfd {
++                fds.push(pollfd(fd.as_raw_fd()));
++            } else {
++                need_reap_poll = true;
++            }
++        }
+         let watch = self.listener.filter(|_| self.children[0].is_none());
+         if let Some(l) = watch {
+             fds.push(pollfd(l.as_fd().as_raw_fd()));
+@@ -711,9 +713,12 @@ impl Supervisor<'_> {
+             .filter_map(|c| c.closing)
+             .chain(self.restricted_end())
+             .min();
+-        let timeout = deadline.map_or(-1, |d| {
++        let mut timeout = deadline.map_or(-1, |d| {
+             d.saturating_duration_since(Instant::now()).as_millis() as i32 + 1
+         });
++        if need_reap_poll && (timeout < 0 || timeout > 100) {
++            timeout = 100;
++        }
+         // SAFETY: poll(2) on a live array of its length; EINTR just loops.
+         unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout) };
+         self.reap();
+@@ -1036,19 +1041,31 @@ impl Supervisor<'_> {
+     /// that records the AOT cache.
+     fn await_exits(&mut self, deadline: Instant, recording: bool) {
+         loop {
+-            let mut fds: Vec<libc::pollfd> = self
++            let matching: Vec<_> = self
+                 .children
+                 .iter()
+                 .flatten()
+                 .filter(|c| c.recording || !recording)
+-                .map(|c| pollfd(c.pidfd.as_raw_fd()))
+                 .collect();
+             let left = deadline.saturating_duration_since(Instant::now());
+-            if fds.is_empty() || left.is_zero() {
++            if matching.is_empty() || left.is_zero() {
+                 return;
+             }
+-            // SAFETY: poll(2) on a live array of its length.
+-            unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, left.as_millis() as i32) };
++            let mut fds: Vec<libc::pollfd> = matching
++                .iter()
++                .filter_map(|c| c.pidfd.as_ref().map(|fd| pollfd(fd.as_raw_fd())))
++                .collect();
++            let wait_ms = if fds.len() < matching.len() {
++                left.as_millis().min(50) as i32
++            } else {
++                left.as_millis() as i32
++            };
++            if fds.is_empty() {
++                std::thread::sleep(Duration::from_millis(wait_ms.max(1) as u64));
++            } else {
++                // SAFETY: poll(2) on a live array of its length.
++                unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, wait_ms) };
++            }
+             self.reap();
+         }
+     }
+@@ -1145,11 +1162,19 @@ impl Supervisor<'_> {
+             return None;
+         }
+         // SAFETY: pidfd_open(2) of our child; it stays a zombie until reaped.
+-        let pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as RawFd;
+-        if pidfd < 0 {
+-            eprintln!("E/droiduin: no pidfd: {}", io::Error::last_os_error());
+-            std::process::exit(1);
+-        }
++        let raw_pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as RawFd;
++        let pidfd = if raw_pidfd >= 0 {
++            // SAFETY: pidfd_open returned a new descriptor we own.
++            Some(unsafe { OwnedFd::from_raw_fd(raw_pidfd) })
++        } else {
++            let err = io::Error::last_os_error();
++            if err.raw_os_error() == Some(libc::ENOSYS) {
++                None
++            } else {
++                eprintln!("E/droiduin: no pidfd: {err}");
++                std::process::exit(1);
++            }
++        };
+         TARGETS[slot].store(pid, Ordering::Relaxed);
+         // As `run` decides it for the process itself: the run's first main process.
+         let recording = index == 0 && !self.started[0] && RECORDED.get().is_some();
+@@ -1168,8 +1193,7 @@ impl Supervisor<'_> {
+         self.children[index] = Some(Child {
+             pid,
+             slot,
+-            // SAFETY: pidfd_open returned a new descriptor we own.
+-            pidfd: unsafe { OwnedFd::from_raw_fd(pidfd) },
++            pidfd,
+             inbox: ours,
+             closing: None,
+             recording,
+diff --git a/crates/gpu-driver/src/wayland_platform.rs b/crates/gpu-driver/src/wayland_platform.rs
+index b8f4efb..edb64d6 100644
+--- a/crates/gpu-driver/src/wayland_platform.rs
++++ b/crates/gpu-driver/src/wayland_platform.rs
+@@ -38,12 +38,14 @@ const DEFAULT_DIRS: [&str; 2] = [
+ 
+ /// Where the dynamic loader finds a library named without a path, on the distributions'
+ /// layouts.
+-const LIBRARY_DIRS: [&str; 6] = [
++const LIBRARY_DIRS: [&str; 8] = [
+     "/usr/lib64",
+     "/usr/lib/x86_64-linux-gnu",
++    "/usr/lib/aarch64-linux-gnu",
+     "/usr/lib",
+     "/lib64",
+     "/lib/x86_64-linux-gnu",
++    "/lib/aarch64-linux-gnu",
+     "/lib",
+ ];
+ 
+diff --git a/framework/src/android/os/Build.java b/framework/src/android/os/Build.java
+index 6ca09c5..9040b7c 100644
+--- a/framework/src/android/os/Build.java
++++ b/framework/src/android/os/Build.java
+@@ -22,7 +22,7 @@ public class Build {
+     // As ART's native bridge resets them for an app it runs (the launcher's droiduin.app_abi,
+     // when the arm64 bridge runs all this app's native code); the ABI lists stay the device's.
+     @Deprecated public static final String CPU_ABI = System.getProperty("droiduin.app_abi",
+-            getString("ro.product.cpu.abi", "x86_64"));
++            getString("ro.product.cpu.abi", defaultAbi()));
+     @Deprecated public static final String CPU_ABI2 =
+             System.getProperty("droiduin.app_abi") != null ? "" : secondAbi();
+     public static final String DEVICE = getString("ro.product.device", "droiduin");
+@@ -44,8 +44,8 @@ public class Build {
+     public static final String[] SUPPORTED_32_BIT_ABIS = {};
+     // As AOSP: from the ABI list properties (the host's, then arm64-v8a when ARM translation
+     // is usable).
+-    public static final String[] SUPPORTED_64_BIT_ABIS = getStringList("ro.product.cpu.abilist64", "x86_64");
+-    public static final String[] SUPPORTED_ABIS = getStringList("ro.product.cpu.abilist", "x86_64");
++    public static final String[] SUPPORTED_64_BIT_ABIS = getStringList("ro.product.cpu.abilist64", defaultAbi());
++    public static final String[] SUPPORTED_ABIS = getStringList("ro.product.cpu.abilist", defaultAbi());
+     public static final String TAGS = getString("ro.build.tags", "release-keys");
+     public static final long TIME = 0L;
+     public static final String TYPE = getString("ro.build.type", "user");
+@@ -248,4 +248,9 @@ public class Build {
+         VERSION_CODES_FULL() {
+         }
+     }
++
++    private static String defaultAbi() {
++        String arch = System.getProperty("os.arch", "");
++        return ("aarch64".equals(arch) || "arm64".equals(arch)) ? "arm64-v8a" : "x86_64";
++    }
+ }
+diff --git a/framework/src/android/system/OsConstants.java b/framework/src/android/system/OsConstants.java
+index c573f98..a7bc847 100644
+--- a/framework/src/android/system/OsConstants.java
++++ b/framework/src/android/system/OsConstants.java
+@@ -272,7 +272,7 @@ public final class OsConstants {
+     public static final int O_DSYNC = 4096;
+     public static final int O_EXCL = 128;
+     public static final int O_NOCTTY = 256;
+-    public static final int O_NOFOLLOW = 131072;
++    public static final int O_NOFOLLOW = "aarch64".equals(System.getProperty("os.arch", "")) ? 32768 : 131072;
+     public static final int O_NONBLOCK = 2048;
+     public static final int O_RDONLY = 0;
+     public static final int O_RDWR = 2;
+diff --git a/framework/src/dalvik/system/VMRuntime.java b/framework/src/dalvik/system/VMRuntime.java
+index 4946997..bbf9f07 100644
+--- a/framework/src/dalvik/system/VMRuntime.java
++++ b/framework/src/dalvik/system/VMRuntime.java
+@@ -27,7 +27,8 @@ public final class VMRuntime {
+     }
+ 
+     public static String getCurrentInstructionSet() {
+-        return "x86_64";
++        String arch = System.getProperty("os.arch", "");
++        return ("aarch64".equals(arch) || "arm64".equals(arch)) ? "arm64" : "x86_64";
+     }
+ 
+     public static boolean is64BitInstructionSet(String instructionSet) {
+@@ -56,7 +57,7 @@ public final class VMRuntime {
+     }
+ 
+     public String vmInstructionSet() {
+-        return "x86_64";
++        return getCurrentInstructionSet();
+     }
+ 
+     /** ART's {@code java.vm.version}. */

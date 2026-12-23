@@ -15,6 +15,8 @@ Item {
 
     Text {
         id: titleText
+        width: parent.width
+        elide: Text.ElideRight
         text: head.title
         font.family: Theme.soft
         font.variableAxes: Theme.softAxes

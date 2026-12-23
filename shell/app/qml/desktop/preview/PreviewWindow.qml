@@ -13,7 +13,7 @@
 // по ходу листания и одно назад). Видео — naomiPreview.video (GStreamer, кадры NV12 → шейдер nv12.frag).
 import QtQuick
 import QtQuick.Shapes
-import Qt5Compat.GraphicalEffects
+import QtQuick.Effects
 import Naomi.Preview
 import ".."
 
@@ -315,7 +315,12 @@ DeskWindow {
                                        : pv.kind === "video" ? videoBox : Qt.rect(0, 0, 0, 0)
         layer.enabled: pv.corner > 0 && shownBox.y + shownBox.height > height - pv.corner
                        && (shownBox.x < pv.corner || shownBox.x + shownBox.width > width - pv.corner)
-        layer.effect: OpacityMask { maskSource: canvasMask }
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: canvasMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 0.5
+        }
 
         // Фото: до четырёх в памяти — на экране и подгруженные заранее. Декодируется под размер стола (больше и
         // на весь стол не нужно): JPEG Qt читает сразу уменьшенным; на экране — мип-карты (большое — без ряби)

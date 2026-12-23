@@ -14,6 +14,7 @@ Item {
     id: root
     signal open(string app)
     signal openScreen(string id)        // ссылка слоя проекта на его экран
+    signal openSandboxConfig(string pkg) // долгое нажатие на иконку Android-песочницы
     property var screen: null            // главный экран проекта студии (null — свой список)
     property var projectApps: []         // программы проекта: [{id, title, sub, icon, to}]
     property date now: new Date()
@@ -21,13 +22,36 @@ Item {
     property real shiftX: 0              // сдвиг слоёв против выгорания (AOD — это главный, притушенный: AodScreen)
     property real shiftY: 0
     property real backdrop: 1            // панель «Background» (вторая ступень AOD — без неё)
+    property bool menuOpen: false
+    property string menuPkg: ""
+    property string menuTitle: ""
+    property real menuX: 0
+    property real menuY: 0
 
-    readonly property var apps: [
+    readonly property var baseApps: [
         { app: "camera",   title: Lang.t("Камера", "Camera"),      sub: "",            icon: "photo_camera" },
         { app: "gallery",  title: Lang.t("Галерея", "Gallery"),    sub: "",            icon: "photo_library" },
         { app: "web",      title: Lang.t("Браузер", "Browser"),    sub: "",            icon: "language" },
         { app: "settings", title: Lang.t("Настройки", "Settings"), sub: "",            icon: "settings" }
     ]
+    readonly property var apps: {
+        const list = baseApps.slice()
+        const sbxs = naomiSandbox.apps ?? []
+        for (let i = 0; i < sbxs.length; ++i) {
+            const s = sbxs[i]
+            const active = s.status && s.status.state === "running"
+            list.push({
+                app: "sandbox:" + s.pkg,
+                pkg: s.pkg,
+                isSandbox: true,
+                active: active,
+                title: s.name || s.pkg,
+                sub: "",
+                icon: s.icon || "shield"
+            })
+        }
+        return list
+    }
 
     Rectangle { anchors.fill: parent; color: root.glass }
 
@@ -86,17 +110,158 @@ Item {
                 Rectangle {
                     width: dock.d; height: dock.d; radius: dock.d / 2
                     color: Qt.rgba(0.055, 0.055, 0.055, 0.62 + 0.25 * flash.level)
-                    border.width: 1; border.color: "#2e2e2e"
-                    DotIcon { anchors.centerIn: parent; name: btn.modelData.app }
+                    border.width: btn.modelData.isSandbox ? 1.5 : 1
+                    border.color: btn.modelData.isSandbox ? (btn.modelData.active ? "#63b682" : Theme.amber) : "#2e2e2e"
+                    DotIcon { visible: !btn.modelData.isSandbox; anchors.centerIn: parent; name: btn.modelData.app }
+                    SetIcon {
+                        visible: !!btn.modelData.isSandbox
+                        anchors.centerIn: parent
+                        name: btn.modelData.icon || "shield"
+                        size: 28
+                        color: btn.modelData.active ? "#63b682" : Theme.text
+                    }
+                    Rectangle {
+                        visible: !!btn.modelData.isSandbox
+                        width: 10; height: 10; radius: 5
+                        anchors.right: parent.right; anchors.top: parent.top
+                        anchors.margins: 3
+                        color: btn.modelData.active ? "#63b682" : Theme.amber
+                        border.width: 1.5; border.color: "#000000"
+                    }
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
+                    width: dock.d + 16
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
                     y: dock.d + 12
                     text: btn.modelData.title.toUpperCase()
                     font.family: Theme.term; font.pixelSize: 10; font.letterSpacing: 1
                     color: Theme.muted
                 }
-                TapHandler { onTapped: { flash.go(); root.open(btn.modelData.app) } }
+                TapHandler {
+                    onTapped: {
+                        if (root.menuOpen) {
+                            root.menuOpen = false
+                            return
+                        }
+                        flash.go()
+                        root.open(btn.modelData.app)
+                    }
+                    onLongPressed: {
+                        if (btn.modelData.isSandbox) {
+                            flash.go()
+                            const p = btn.mapToItem(root, btn.width / 2, 0)
+                            root.menuPkg = btn.modelData.pkg
+                            root.menuTitle = btn.modelData.title || btn.modelData.pkg
+                            root.menuX = Math.max(Theme.margin, Math.min(root.width - Theme.margin - 188, p.x - 94))
+                            root.menuY = Math.max(84, p.y - 134)
+                            root.menuOpen = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Контекстное меню по зажатию иконки приложения (Настройки / Удалить)
+    Item {
+        id: ctxLayer
+        anchors.fill: parent
+        visible: root.menuOpen
+        z: 50
+
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.45)
+            TapHandler { onTapped: root.menuOpen = false }
+        }
+
+        Rectangle {
+            id: ctxCard
+            x: root.menuX
+            y: root.menuY
+            width: 188
+            height: 120
+            radius: 16
+            color: "#121212"
+            border.width: 1
+            border.color: "#2e2e2e"
+
+            Column {
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 4
+
+                Text {
+                    width: parent.width
+                    leftPadding: 10
+                    rightPadding: 10
+                    topPadding: 2
+                    bottomPadding: 4
+                    elide: Text.ElideRight
+                    text: root.menuTitle.toUpperCase()
+                    font.family: Theme.term
+                    font.pixelSize: 10
+                    font.letterSpacing: 1
+                    color: Theme.muted
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: 38
+                    radius: 10
+                    color: settingsTap.pressed ? "#262626" : "#1a1a1a"
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        spacing: 10
+                        SetIcon { anchors.verticalCenter: parent.verticalCenter; name: "tune"; size: 18; color: Theme.text }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Lang.t("Настройки", "Settings")
+                            font.family: Theme.sans
+                            font.pixelSize: 14
+                            color: Theme.text
+                        }
+                    }
+                    TapHandler {
+                        id: settingsTap
+                        onTapped: {
+                            const pkg = root.menuPkg
+                            root.menuOpen = false
+                            root.openSandboxConfig(pkg)
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: 38
+                    radius: 10
+                    color: deleteTap.pressed ? "#381c1c" : "#1f1414"
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        spacing: 10
+                        SetIcon { anchors.verticalCenter: parent.verticalCenter; name: "delete"; size: 18; color: "#e86868" }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Lang.t("Удалить", "Remove")
+                            font.family: Theme.sans
+                            font.pixelSize: 14
+                            color: "#e86868"
+                        }
+                    }
+                    TapHandler {
+                        id: deleteTap
+                        onTapped: {
+                            const pkg = root.menuPkg
+                            root.menuOpen = false
+                            naomiSandbox.removeApp(pkg)
+                        }
+                    }
+                }
             }
         }
     }

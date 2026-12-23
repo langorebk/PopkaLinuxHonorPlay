@@ -19,11 +19,17 @@ Q_LOGGING_CATEGORY(lcCharge, "naomid.charge")
 
 namespace {
 
+#ifdef NAOMI_DEVICE_COR_L29
+const char BATTERY[] = "/sys/class/power_supply/Battery/";
+const char USB_ONLINE[] = "/sys/class/power_supply/USB/online";
+const char USB_VOLTAGE[] = "/sys/class/power_supply/USB/voltage_now";
+#else
 const char BATTERY[] = "/sys/class/power_supply/qcom-battmgr-bat/";
 // кабель: online или напряжение на входе. Одного online мало: когда вход выключен («спускать»), прошивка пишет
 // online = 0, хотя кабель на месте (5,16 В); без кабеля напряжение — тысячные доли вольта
 const char USB_ONLINE[] = "/sys/class/power_supply/qcom-battmgr-usb/online";
 const char USB_VOLTAGE[] = "/sys/class/power_supply/qcom-battmgr-usb/voltage_now";
+#endif
 const qint64 CABLE_UV = 4000000;
 // рычаги — свойства прошивки зарядки напрямую (правка ядра; замеры — docs/BATTERY.md, «Опыт»):
 //   "bat set 10 <мкА>" — предел тока заряда (BATT_CHG_CTRL_LIM): 0 — не заряжать, телефон питается от кабеля;
@@ -469,6 +475,21 @@ void Charge::ChargeFull(bool on)
 QVariantMap Charge::Health() const
 {
     const QString b = BATTERY;
+#ifdef NAOMI_DEVICE_COR_L29
+    // Kirin 970 exposes charge_full and charge_full_design directly in mAh.
+    const qint64 designMah = sysNum(b + "charge_full_design");
+    const qint64 fullMah = sysNum(b + "charge_full");
+    const qint64 soh = (fullMah > 0 && designMah > 0) ? qRound(100.0 * fullMah / designMah) : sysNum(b + "state_of_health");
+    return {
+        {"soh", soh},
+        {"cycles", sysNum(b + "cycle_count")},
+        {"resistanceMohm", 0},
+        {"voltageMaxMv", sysNum(b + "voltage_max")},
+        {"designMah", designMah},
+        {"lastFull", m_lastFull},
+        {"nextCalibration", nextCalibration()},
+    };
+#else
     // ёмкость по паспорту ядро не отдаёт (charge_full_design пуст) — она есть в названии батареи: «…_4500MAH_…»
     qint64 designMah = sysNum(b + "charge_full_design") / 1000;
     if (designMah <= 0) {
@@ -484,4 +505,5 @@ QVariantMap Charge::Health() const
         {"lastFull", m_lastFull},
         {"nextCalibration", nextCalibration()},
     };
+#endif
 }

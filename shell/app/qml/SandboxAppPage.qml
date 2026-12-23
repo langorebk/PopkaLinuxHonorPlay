@@ -1,0 +1,294 @@
+// Per-app isolated Android sandbox & default-deny firewall control screen.
+import QtQuick
+import Naomi.Ui
+
+SetPage {
+    id: page
+    property string pkg: ""
+    property real keyboardHeight: 0
+    readonly property var info: naomiSandbox.appInfo(pkg)
+    readonly property var fw: info.firewall ?? ({})
+    readonly property var iso: info.isolation ?? ({})
+    readonly property var st: info.status ?? ({})
+    readonly property var rules: fw.allow_rules ?? []
+    readonly property bool active: st.state === "running"
+    property var fwLive: ({})
+    property var testResult: null
+    property string noteText: ""
+
+    title: info.name || pkg || Lang.t("Песочница", "Sandbox")
+    note: active
+          ? Lang.t("изолирована · default-deny активен", "isolated · default-deny active")
+          : Lang.t("остановлена · default-deny готов", "stopped · default-deny armed")
+    noteColor: active ? "#63b682" : Theme.amber
+
+    onPkgChanged: {
+        fwLive = ({})
+        testResult = null
+        noteText = st.note || ""
+        if (pkg !== "")
+            naomiSandbox.requestFirewallStatus(pkg)
+    }
+    onVisibleChanged: {
+        if (visible && pkg !== "") {
+            naomiSandbox.refresh()
+            naomiSandbox.requestFirewallStatus(pkg)
+        }
+    }
+
+    Connections {
+        target: naomiSandbox
+        function onFirewallStatusReady(p, data) {
+            if (p === page.pkg)
+                page.fwLive = data
+        }
+        function onSelfTestReady(p, data) {
+            if (p === page.pkg)
+                page.testResult = data
+        }
+        function onActionDone(p, action, ok, msg) {
+            if (p !== page.pkg)
+                return
+            if (msg !== "")
+                page.noteText = msg
+            naomiSandbox.requestFirewallStatus(page.pkg)
+        }
+    }
+
+    // Status / launch controls
+    SetButton {
+        width: parent.width
+        accent: !page.active
+        text: page.active ? Lang.t("Остановить песочницу", "Stop sandbox") : Lang.t("Запустить в песочнице", "Launch in sandbox")
+        onClicked: page.active ? naomiSandbox.stop(page.pkg) : naomiSandbox.launch(page.pkg)
+    }
+    Item { width: 1; height: 8 }
+    Row {
+        width: parent.width
+        spacing: 8
+        SetButton {
+            width: (parent.width - 8) / 2
+            text: Lang.t("Тест изоляции", "Run self-test")
+            onClicked: naomiSandbox.runSelfTest(page.pkg)
+        }
+        SetButton {
+            width: (parent.width - 8) / 2
+            text: Lang.t("Сбросить данные", "Wipe data")
+            onClicked: naomiSandbox.resetData(page.pkg)
+        }
+    }
+    Text {
+        visible: page.noteText !== ""
+        width: parent.width
+        topPadding: 10
+        wrapMode: Text.WordWrap
+        text: page.noteText
+        font.family: Theme.soft
+        font.variableAxes: Theme.softAxes
+        font.pixelSize: 13
+        color: Theme.muted
+    }
+    Item { width: 1; height: 14 }
+
+    // Self-test verdict banner
+    Rectangle {
+        visible: page.testResult !== null
+        width: parent.width
+        height: testCol.height + 20
+        radius: 14
+        color: Theme.surface
+        border.width: 1
+        border.color: page.testResult && page.testResult.passed ? "#63b682" : Theme.bad
+        Column {
+            id: testCol
+            x: 14; y: 10
+            width: parent.width - 28
+            spacing: 4
+            Text {
+                text: page.testResult && page.testResult.passed
+                      ? Lang.t("Изоляция подтверждена ядром", "Kernel isolation verified")
+                      : Lang.t("Проверка не пройдена", "Self-test failed")
+                font.family: Theme.soft
+                font.pixelSize: 15
+                font.weight: Font.Medium
+                color: page.testResult && page.testResult.passed ? "#63b682" : Theme.bad
+            }
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                font.family: Theme.mono
+                font.pixelSize: 11
+                color: Theme.muted
+                text: {
+                    const pr = page.testResult ? (page.testResult.probe ?? ({})) : ({})
+                    return "LAN: " + (pr.lan_blocked || "?")
+                         + " · X-SBX: " + (pr.cross_sandbox_blocked || "?")
+                         + " · NET: " + (pr.internet_default || "?")
+                         + "\nPID: " + (pr.pid ?? "?")
+                         + " · HOST: " + (pr.hostname || "?")
+                         + " · /root: " + (pr.host_root_entries ?? "?")
+                }
+            }
+        }
+    }
+    Item { visible: page.testResult !== null; width: 1; height: 14 }
+
+    // Identity summary
+    Caps { text: Lang.t("Изолированный профиль", "Isolated profile"); font.pixelSize: 11; color: Theme.dim }
+    Item { width: 1; height: 4 }
+    SetInfo { key: Lang.t("Пакет", "Package"); value: page.pkg }
+    SetInfo { key: "UID / NetNS"; value: (page.info.uid ?? "—") + " · nsb" }
+    SetInfo { key: "ANDROID_ID"; value: page.info.android_id || "—" }
+    SetInfo { key: "Hostname"; value: page.info.hostname || "—" }
+    Item { width: 1; height: 18 }
+
+    // Firewall section (default-deny)
+    Caps { text: Lang.t("Фаервол (default-deny)", "Firewall (default-deny)"); font.pixelSize: 11; color: Theme.dim }
+    Item { width: 1; height: 4 }
+    SetSwitchRow {
+        title: Lang.t("Интернет", "Internet")
+        sub: Lang.t("по умолчанию весь трафик заблокирован", "all traffic blocked by default")
+        on: Boolean(page.fw.allow_internet)
+        onToggled: naomiSandbox.setFlag(page.pkg, "allow_internet", !Boolean(page.fw.allow_internet))
+    }
+    SetSwitchRow {
+        title: Lang.t("Локальная сеть (LAN)", "Local network (LAN)")
+        sub: "192.168/16 · 10/8 · 172.16/12"
+        on: Boolean(page.fw.allow_lan)
+        onToggled: naomiSandbox.setFlag(page.pkg, "allow_lan", !Boolean(page.fw.allow_lan))
+    }
+    SetSwitchRow {
+        title: "DNS"
+        sub: "1.1.1.1:53 · 8.8.8.8:53"
+        on: Boolean(page.fw.allow_dns)
+        onToggled: naomiSandbox.setFlag(page.pkg, "allow_dns", !Boolean(page.fw.allow_dns))
+    }
+    Item { width: 1; height: 10 }
+
+    // Allowlist rules
+    Repeater {
+        model: page.rules
+        delegate: Item {
+            required property string modelData
+            width: parent.width
+            height: 44
+            Rectangle { width: parent.width; height: 1; color: Theme.surfaceHigh }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 48
+                elide: Text.ElideRight
+                text: modelData
+                font.family: Theme.mono
+                font.pixelSize: 13
+                color: Theme.amber
+            }
+            SetIcon {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                name: "close"
+                size: 18
+                color: Theme.muted
+                TapHandler { onTapped: naomiSandbox.removeRule(page.pkg, modelData) }
+            }
+        }
+    }
+    Item { width: 1; height: 8 }
+    Row {
+        width: parent.width
+        spacing: 8
+        Rectangle {
+            width: parent.width - 88
+            height: 46
+            radius: 12
+            color: "#26251f"
+            TextInput {
+                id: ruleField
+                anchors.fill: parent
+                anchors.leftMargin: 12; anchors.rightMargin: 12
+                verticalAlignment: TextInput.AlignVCenter
+                clip: true
+                font.family: Theme.mono
+                font.pixelSize: 13
+                color: Theme.text
+                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                onAccepted: {
+                    naomiSandbox.addRule(page.pkg, text)
+                    text = ""
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: ruleField.text === ""
+                    text: Lang.t("домен или IP:порт", "domain or IP:port")
+                    font.family: Theme.soft
+                    font.pixelSize: 13
+                    color: Theme.dim
+                }
+            }
+            TapHandler { onTapped: { ruleField.forceActiveFocus(); Qt.inputMethod.show() } }
+        }
+        SetButton {
+            width: 80
+            text: "+"
+            accent: true
+            onClicked: {
+                naomiSandbox.addRule(page.pkg, ruleField.text)
+                ruleField.text = ""
+                Qt.inputMethod.hide()
+            }
+        }
+    }
+    Item { width: 1; height: 18 }
+
+    // System & data isolation switches
+    Caps { text: Lang.t("Изоляция данных и железа", "Data & hardware isolation"); font.pixelSize: 11; color: Theme.dim }
+    Item { width: 1; height: 4 }
+    SetSwitchRow {
+        title: Lang.t("Отдельное хранилище", "Private storage")
+        sub: Lang.t("свои /data и /sdcard, скрыты хост и чужие APK", "isolated /data & /sdcard, host hidden")
+        on: Boolean(page.iso.private_storage)
+        onToggled: naomiSandbox.setFlag(page.pkg, "private_storage", !Boolean(page.iso.private_storage))
+    }
+    SetSwitchRow {
+        title: Lang.t("Подмена системных ID", "Spoof system IDs")
+        sub: Lang.t("уникальные ANDROID_ID, hostname, serial", "unique ANDROID_ID, hostname, serial")
+        on: Boolean(page.iso.spoof_ids)
+        onToggled: naomiSandbox.setFlag(page.pkg, "spoof_ids", !Boolean(page.iso.spoof_ids))
+    }
+    SetSwitchRow {
+        title: Lang.t("Камера", "Camera")
+        on: Boolean(page.iso.allow_camera)
+        onToggled: naomiSandbox.setFlag(page.pkg, "allow_camera", !Boolean(page.iso.allow_camera))
+    }
+    SetSwitchRow {
+        title: Lang.t("Микрофон", "Microphone")
+        on: Boolean(page.iso.allow_mic)
+        onToggled: naomiSandbox.setFlag(page.pkg, "allow_mic", !Boolean(page.iso.allow_mic))
+    }
+    SetSwitchRow {
+        title: Lang.t("Буфер обмена", "Clipboard")
+        on: Boolean(page.iso.allow_clipboard)
+        onToggled: naomiSandbox.setFlag(page.pkg, "allow_clipboard", !Boolean(page.iso.allow_clipboard))
+    }
+    Item { width: 1; height: 16 }
+
+    // Live iptables dump
+    Caps { text: Lang.t("Активные правила iptables", "Active iptables rules"); font.pixelSize: 11; color: Theme.dim }
+    Item { width: 1; height: 6 }
+    Rectangle {
+        width: parent.width
+        height: fwTxt.implicitHeight + 16
+        radius: 12
+        color: Theme.surface
+        Text {
+            id: fwTxt
+            x: 10; y: 8
+            width: parent.width - 20
+            wrapMode: Text.WrapAnywhere
+            font.family: Theme.mono
+            font.pixelSize: 9
+            color: Theme.muted
+            text: page.fwLive.rules || Lang.t("namespace не активен", "namespace inactive")
+        }
+    }
+    Item { width: 1; height: Math.max(20, page.keyboardHeight) }
+}

@@ -74,7 +74,8 @@ Item {
     readonly property var external: ["web"]
     // страница открытой программы-страницы («Настройки», экран проекта) — ей жест «назад» (backKind …)
     readonly property var appPage: app === "settings" ? settingsLoader.item : app === "gallery" ? galleryLoader.item
-                                 : app === "camera" ? cameraLoader.item : appLoader.item
+                                 : app === "camera" ? cameraLoader.item
+                                 : app.startsWith("sandbox:") ? sandboxLoader.item : appLoader.item
     property bool cameraUsed: false         // «Камеру» открывали: страница живёт дальше, сама камера — только пока открыта
     property bool galleryUsed: false        // «Галерею» открывали: её страница создана и живёт дальше, как «Настройки»
 
@@ -162,6 +163,7 @@ Item {
 
     // окна программ-процессов: имя → { pid, xdgSurface, toplevel }
     property var windows: ({})
+    property bool sandboxConfigOnly: false
     readonly property var appWindow: windows[app] ?? null
     // у программы-процесса открыт свой раздел (заметка в блокноте): заголовок её окна начинается с «‹». Тогда
     // жест «назад» от края оболочка не берёт — касание достаётся окну, и раздел закрывает сама программа
@@ -211,7 +213,9 @@ Item {
     // Main.qml: новое окно клиента. Программу узнаём по pid процесса.
     function addWindow(toplevel, xdgSurface) {
         const pid = xdgSurface.surface.client.processId
-        const name = Object.keys(running).find(n => running[n] === pid)
+        let name = Object.keys(running).find(n => running[n] === pid)
+        if (!name && root.app.startsWith("sandbox:") && !root.sandboxConfigOnly)
+            name = root.app
         if (!name) {
             console.warn("naomi: окно неизвестного процесса", pid)
             return
@@ -290,6 +294,11 @@ Item {
         }
         if (name === "camera")
             cameraUsed = true
+        if (name.startsWith("sandbox:")) {
+            sandboxConfigOnly = false
+            const pkg = name.substring(8)
+            naomiSandbox.launch(pkg)
+        }
         if (external.includes(name) && running[name] === undefined) {
             const pid = naomiApps.launch(name)
             if (pid < 0)
@@ -309,6 +318,8 @@ Item {
             return galleryLoader.status === Loader.Ready
         if (name === "camera")
             return cameraLoader.status === Loader.Ready
+        if (name.startsWith("sandbox:"))
+            return sandboxLoader.status === Loader.Ready
         return drawn(name) || appLoader.status === Loader.Ready
     }
     function drawn(name) {          // у программы-процесса есть окно с картинкой
@@ -478,6 +489,7 @@ Item {
         transform: Translate { x: root.homeDx }
         onOpen: (name) => root.openApp(name)
         onOpenScreen: (id) => root.openScreen(id)
+        onOpenSandboxConfig: (pkg) => { root.sandboxConfigOnly = true; root.app = "sandbox:" + pkg; if (root.appReady(root.app)) root.startOpen() }
     }
 
     Item {
@@ -537,11 +549,23 @@ Item {
             }
             onLoaded: root.openWhenReady("camera")
         }
+        Loader {
+            id: sandboxLoader
+            anchors.fill: parent
+            active: root.app.startsWith("sandbox:") && (root.sandboxConfigOnly || !root.drawn(root.app))
+            visible: root.app.startsWith("sandbox:") && (root.sandboxConfigOnly || !root.drawn(root.app))
+            sourceComponent: SandboxAppPage {
+                pkg: root.app.startsWith("sandbox:") ? root.app.substring(8) : ""
+                keyboardHeight: keyboard.height * root.keyboardShown
+                onBackRequested: root.closeApp(false)
+            }
+            onLoaded: root.openWhenReady(root.app)
+        }
         // страница экрана проекта или заставка программы-процесса — только пока у той нет картинки (запускается)
         Loader {
             id: appLoader
             anchors.fill: parent
-            active: root.app !== "" && root.app !== "settings" && root.app !== "gallery" && root.app !== "camera" && !root.drawn(root.app)
+            active: root.app !== "" && root.app !== "settings" && root.app !== "gallery" && root.app !== "camera" && !root.app.startsWith("sandbox:") && !root.drawn(root.app)
             asynchronous: true
             sourceComponent: root.app.startsWith("screen:") ? projectPage : appSplash
             onLoaded: root.openWhenReady(root.app)
@@ -562,7 +586,12 @@ Item {
             y: root.appTop(root.app)
             width: surface ? surface.destinationSize.width : 0
             height: surface ? surface.destinationSize.height : 0
-            scale: 1 / naomiDensity
+            scale: root.app.startsWith("sandbox:")
+                   ? (surface && surface.destinationSize.width > 0
+                      ? Math.min(root.width / surface.destinationSize.width,
+                                 (root.height - root.appTop(root.app)) / Math.max(1, surface.destinationSize.height))
+                      : 1)
+                   : 1 / naomiDensity
             transformOrigin: Item.TopLeft
             onSurfaceDestroyed: root.removeWindow(root.app)
             onVisibleChanged: if (visible) root.setAppActive(true)

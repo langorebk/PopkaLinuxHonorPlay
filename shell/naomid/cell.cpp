@@ -46,7 +46,11 @@ Cell::Cell(QObject *parent)
     set("State", "off");
     set("Strength", 0);
     set("Operator", QString());
+#ifdef NAOMI_DEVICE_COR_L29
+    set("Enabled", QSettings(QLatin1String(STORE), QSettings::IniFormat).value("enabled", false).toBool());
+#else
     set("Enabled", QSettings(QLatin1String(STORE), QSettings::IniFormat).value("enabled", true).toBool());
+#endif
 
     m_refresh.setSingleShot(true);
     m_refresh.setInterval(100);

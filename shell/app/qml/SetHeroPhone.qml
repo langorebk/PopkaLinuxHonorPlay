@@ -125,7 +125,7 @@ Item {
     Callout { visible: !!hero.manualGlyph; flip: true; lineY: 37; toX: hero.px + 98; value: hero.glyphValue(1); label: Lang.t("штрих", "diagonal") }
     Callout {
         visible: !!hero.manualGlyph && hero.recordingLevel >= 0
-        flip: true; lineY: 75; toX: hero.px + 100
+        flip: true; lineY: 84; toX: hero.px + 100
         showEndpoint: false
         value: hero.recordingLevel > 0 ? hero.recordingLevel + "%" : Lang.t("выкл.", "off")
         label: Lang.t("красная точка", "recording light")

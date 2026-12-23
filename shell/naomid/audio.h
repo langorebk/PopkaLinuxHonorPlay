@@ -67,6 +67,8 @@ private:
     void refresh();
     void applyVolume();
     void pactl(const QStringList &args, std::function<void(const QByteArray &)> done = {});
+    void fetchDefaultSink(std::function<void(const QString &)> done);
+    void fetchSinks(std::function<void(const QJsonArray &)> done);
     QString wantedSink() const;
     void route(bool audible);
     void goDesk(bool audible);
@@ -90,6 +92,7 @@ private:
     bool m_routeReady = false;         // первые 3 с после запуска службы выход не трогать: стол пришлёт свой порядок
     bool m_deskGoing = false;          // переключение на «Монитор» идёт (создание выхода — не дважды)
     bool m_deskAudible = false;        // пока шло, попросили «не молчать»
+    bool m_pactlJson = true;           // pactl < 15 (например, Droidian 14.2) не умеет -f json — переключиться на текст
     struct SinkState { int volume = 0; bool muted = false; int audible = 0; bool soft = false; };   // audible — последняя ненулевая
     QHash<QString, SinkState> m_state;   // выходы с прошлого перечитывания
     QJsonObject m_saved;                 // запомненные громкость и «без звука» выходов (STATE_FILE)

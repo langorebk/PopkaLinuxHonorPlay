@@ -1,0 +1,127 @@
+#!/bin/sh
+# Runtime launcher for PopkaLinuxNothingPhone (naomi-shell + naomid) on Honor Play COR-L29
+# Designed to run inside the Droidian 101 chroot (/mnt/r) while keeping 192.168.2.15:23 alive.
+set -u
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root
+export XDG_RUNTIME_DIR=/run/xdg
+mkdir -p /run/xdg /run/dbus /run/naomid /run/user/32011 /var/lib/upower /var/lib/naomi/state
+chmod 700 /run/xdg
+
+# 1. Enable zram0 (512 MB compressed RAM swap — zero UFS wear)
+if [ -e /sys/block/zram0/disksize ] && ! grep -q zram0 /proc/swaps 2>/dev/null; then
+    echo 536870912 > /sys/block/zram0/disksize 2>/dev/null || true
+    mkswap /dev/zram0 >/dev/null 2>&1 && swapon /dev/zram0 2>/dev/null || true
+fi
+
+# 2. Ensure system D-Bus is running
+if [ ! -S /run/dbus/system_bus_socket ]; then
+    rm -f /run/dbus/pid
+    dbus-daemon --system --fork 2>/dev/null || true
+fi
+
+# 3. Ensure Android LXC container is running
+if ! lxc-info -n android 2>/dev/null | grep -q RUNNING; then
+    lxc-start -n android -l INFO -o /tmp/lxc-android.log 2>/dev/null || true
+    for _ in $(seq 1 30); do
+        if ps -ef | grep -q '[c]omposer@2.2'; then
+            break
+        fi
+        sleep 1
+    done
+    sleep 2
+fi
+
+# 4. Kirin 970 HWC2 quirk: first composer@2.2 instance ignores presentDisplay (pf=-1, frame_count stuck).
+# Restarting composer@2.2 once lets init respawn it cleanly bound to live hisifb0 (141 us AFBC scanout).
+if [ ! -f /run/.cor_hwc_restarted ]; then
+    COMP_PID=$(ps -ef | awk '/[c]omposer@2\.2/ {print $2; exit}')
+    if [ -n "${COMP_PID:-}" ]; then
+        kill -9 "$COMP_PID" 2>/dev/null || true
+        sleep 2
+    fi
+    touch /run/.cor_hwc_restarted
+fi
+
+# 5. Silence verbose vendor HWC logging and ensure panel backlight is on
+setprop vendor.debug.hwc_debug 0 2>/dev/null || true
+setprop vendor.debug.hwc_dump_en 0 2>/dev/null || true
+echo 6500 > /sys/class/leds/lcd_backlight0/brightness 2>/dev/null || true
+
+# 6. Start verified system daemons bridging original EMUI 9.1 vendor HALs
+# 6a. UPower (battery %, status, charging history)
+if [ -x /usr/libexec/upowerd ] && ! ps -ef | grep -q '[u]powerd'; then
+    /usr/libexec/upowerd >/tmp/upowerd.log 2>&1 &
+    sleep 0.5
+fi
+
+# 6b. Sensors: sensors@1.0-service -> sensorfwd -> hadess-sensorfw-proxy (ALS, accel, prox, compass)
+if [ -x /usr/sbin/sensorfwd ] && ! ps -ef | grep -q '[s]ensorfwd'; then
+    /usr/sbin/sensorfwd --systemd --config=/etc/sensorfw/sensord-hybris.conf >/tmp/sensorfwd.log 2>&1 &
+    sleep 1
+fi
+if [ -x /usr/bin/hadess-sensorfw-proxy ] && ! ps -ef | grep -q '[h]adess-sensorfw-proxy'; then
+    /usr/bin/hadess-sensorfw-proxy >/tmp/hadess-sensorfw-proxy.log 2>&1 &
+fi
+
+# 6c. Fingerprint: fingerprint@2.1-service -> droidian-fpd (org.droidian.fingerprint)
+if [ -x /usr/bin/droidian-fpd ] && ! ps -ef | grep -q '[d]roidian-fpd'; then
+    /usr/bin/droidian-fpd >/tmp/droidian-fpd.log 2>&1 &
+fi
+
+# 6d. Audio: apply EMUI 9.1 HI6403 mixer_paths_COR.xml speaker route + PulseAudio ALSA sink/source
+if command -v amixer >/dev/null 2>&1 && [ -e /dev/snd/controlC0 ]; then
+    for ctl in \
+        "PLAY48K SWITCH SWITCH" "DACL MIXER S1L SWITCH" "DACR MIXER S1R SWITCH" \
+        "DACL SRC MIXER DSP IF8 SWITCH" "DACR SRC MIXER DSP IF8 SWITCH" \
+        "S4 OL SWITCH SWITCH" "S4 OR SWITCH SWITCH"; do
+        amixer -c 0 cset "name='$ctl'" 1 >/dev/null 2>&1 || true
+    done
+    amixer -c 0 cset "name='DACL SRC MUX'" DACL >/dev/null 2>&1 || true
+    amixer -c 0 cset "name='DACR SRC MUX'" DACR >/dev/null 2>&1 || true
+    amixer -c 0 cset "name='M1L MUX'" DACL_48 >/dev/null 2>&1 || true
+    amixer -c 0 cset "name='M1R MUX'" DACR_48 >/dev/null 2>&1 || true
+fi
+if [ -x /usr/bin/pulseaudio ] && [ -f /etc/pulse/cor-alsa.pa ] && ! ps -ef | grep -q '[p]ulseaudio'; then
+    /usr/bin/pulseaudio -n -F /etc/pulse/cor-alsa.pa --daemonize=yes --exit-idle-time=-1 --log-target=file:/tmp/pulseaudio.log >/dev/null 2>&1 || true
+    sleep 1
+    mkdir -p /run/user/32011 /run/naomid
+    rm -rf /run/user/32011/pulse
+    ln -sfn /run/xdg/pulse /run/user/32011/pulse
+    [ -f /root/.config/pulse/cookie ] && cp -f /root/.config/pulse/cookie /run/naomid/pulse-cookie
+fi
+
+# 7. Start naomid on system D-Bus
+BLD=/opt/naomi
+if [ -x "$BLD/naomid/naomid" ] && ! ps -ef | grep -q '[n]aomid'; then
+    "$BLD/naomid/naomid" >/tmp/naomid.log 2>&1 &
+    sleep 1
+fi
+
+# 8. Launch PopkaLinux naomi-shell via libhybris HWC2 (eglfs_naomi)
+# Note: eglfs_naomi sets logicalDpi() = 160 * NAOMI_DENSITY natively, so do NOT set QT_SCALE_FACTOR=2.75.
+export QT_QPA_PLATFORM=eglfs
+export QT_QPA_EGLFS_INTEGRATION=eglfs_naomi
+export QT_PLUGIN_PATH="$BLD/plugins"
+unset QT_SCALE_FACTOR
+export NAOMI_REFRESH=60
+export NAOMI_DENSITY=2.75
+export EGL_PLATFORM=hwcomposer
+export QML_NO_TOUCH_COMPRESSION=1
+export QT_QPA_UPDATE_IDLE_TIME=0
+export NAOMI_FRAMESTATS=1
+export QT_QPA_EGLFS_NO_LIBINPUT=1
+export QT_QPA_EVDEV_TOUCHSCREEN_PARAMETERS=/dev/input/event5
+export QT_QPA_EVDEV_KEYBOARD_PARAMETERS=/dev/input/event2
+export QT_QPA_EGLFS_HIDECURSOR=1
+export NAOMI_QML="$BLD/app/qml/Main.qml"
+export LANG=C.UTF-8
+export LC_ALL=C.UTF-8
+
+# Stop any prior test compositor holding HWC2
+killall phoc phosh-tour naomi-shell 2>/dev/null || true
+sleep 1
+
+cd "$BLD/app" || exit 1
+exec dbus-run-session "$BLD/app/naomi-shell"
