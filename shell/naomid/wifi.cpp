@@ -98,14 +98,16 @@ void Wifi::start()
         if (r.type() != QDBusMessage::ReplyMessage) {   // ещё нет (загрузка) или пропал — ждём DeviceAdded
             qCInfo(lcWifi, "в NetworkManager пока нет устройства Wi-Fi");
             // при загрузке устройство успевает сменить имя между нашим взглядом в /sys и ответом — спросить ещё
-            static int retries = 0;
-            if (retries++ < 10)
+            if (m_retries++ < 10)
                 QTimer::singleShot(3000, this, &Wifi::start);
             m_devState = 0;
             updateState();
             return;
         }
         const QString dev = plain(r.arguments().value(0)).toString();
+        m_retries = 0;
+        if (dev.isEmpty())
+            return;
         if (dev != m_dev) {
             if (!m_dev.isEmpty()) {   // NetworkManager перезапустился: у устройства новый путь
                 bus().disconnect(NM, m_dev, PROPS, "PropertiesChanged", this,
@@ -125,6 +127,8 @@ void Wifi::start()
 
 void Wifi::loadDevice()
 {
+    if (m_dev.isEmpty())
+        return;
     callAsync(NM, m_dev, PROPS, "Get", {DEV_IFACE, "State"}, [this](const QDBusMessage &r) {
         if (r.type() != QDBusMessage::ReplyMessage)
             return;

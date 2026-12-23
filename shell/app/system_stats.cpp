@@ -13,6 +13,7 @@
 #include <ifaddrs.h>
 #include <netinet/in.h>
 #include <sys/utsname.h>
+#include <memory>
 #include <thread>
 
 namespace {
@@ -100,8 +101,13 @@ void SystemStats::askNetworks()
     if (m_asking)
         return;
     m_asking = true;
+    auto pending = std::make_shared<int>(2);
+    auto doneOne = [this, pending] {
+        if (--(*pending) <= 0)
+            m_asking = false;
+    };
     auto *nm = new QProcess(this);
-    connect(nm, &QProcess::finished, this, [this, nm] {
+    connect(nm, &QProcess::finished, this, [this, nm, doneOne] {
         QVariantMap wifi{{"ssid", QString()}, {"signal", 0}};
         for (const QString &line : QString::fromUtf8(nm->readAllStandardOutput()).split('\n'))
             if (line.startsWith("*:")) {
@@ -110,13 +116,14 @@ void SystemStats::askNetworks()
                 wifi["signal"] = line.mid(last + 1).toInt();
             }
         m_wifi = wifi;
+        doneOne();
         nm->deleteLater();
     });
-    connect(nm, &QProcess::errorOccurred, nm, &QObject::deleteLater);
+    connect(nm, &QProcess::errorOccurred, this, [nm, doneOne](QProcess::ProcessError) { doneOne(); nm->deleteLater(); });
     nm->start("nmcli", {"-t", "-f", "IN-USE,SSID,SIGNAL", "device", "wifi", "list", "--rescan", "no"});
 
     auto *mm = new QProcess(this);
-    connect(mm, &QProcess::finished, this, [this, mm] {
+    connect(mm, &QProcess::finished, this, [this, mm, doneOne] {
         QHash<QString, QString> kv;
         for (const QString &line : QString::fromUtf8(mm->readAllStandardOutput()).split('\n')) {
             const int colon = line.indexOf(':');
@@ -135,10 +142,10 @@ void SystemStats::askNetworks()
         cell["operator"] = op == "--" ? QString() : op;
         cell["signal"] = kv.value("modem.generic.signal-quality.value").toInt();
         m_cell = cell;
-        m_asking = false;
+        doneOne();
         mm->deleteLater();
     });
-    connect(mm, &QProcess::errorOccurred, this, [this, mm] { m_asking = false; mm->deleteLater(); });
+    connect(mm, &QProcess::errorOccurred, this, [mm, doneOne](QProcess::ProcessError) { doneOne(); mm->deleteLater(); });
     mm->start("mmcli", {"-m", "any", "-K"});
 }
 

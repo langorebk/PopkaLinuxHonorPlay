@@ -79,6 +79,7 @@ private:
     bool listWanted() const { return m_listWanted.isValid() && m_listWanted.elapsed() < 60000; }
     void applyPowerSave();              // iw: сбережение выключено, пока есть кто держит; иначе — как обычно (вкл)
 
+    int m_retries = 0;
     QString m_dev;                      // путь устройства wlan0 в NetworkManager
     QString m_ap;                       // активная точка доступа
     uint m_devState = 0;
