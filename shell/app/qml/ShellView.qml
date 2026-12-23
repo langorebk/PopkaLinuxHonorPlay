@@ -753,26 +753,41 @@ Item {
         z: 56
         visible: !root.keyboardUp && naomiPower.displayOn && root.aodAmount === 0
         Rectangle {
+            id: navPillBar
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 9
-            width: homeDrag.active || pillSwipe.active ? 156 : 136
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 9 + (homeDrag.active ? Math.min(10, Math.max(0, -homeDrag.dy * 0.14)) : 0)
+            width: homeDrag.active || pillSwipe.active ? 158 : 136
             height: 4; radius: 2
-            color: root.recentsOpen ? Theme.amber : Theme.text
-            opacity: root.app === "" && !root.recentsOpen ? 0.35 : 0.78
-            Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: 160 } }
+            color: root.recentsOpen || homeDrag.hapticFired ? Theme.amber : Theme.text
+            opacity: root.app === "" && !root.recentsOpen && !homeDrag.active ? 0.35 : 0.85
+            Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on opacity { NumberAnimation { duration: 140 } }
         }
+        // Шаг 1: потянуть вверх (>28 dp) и чуть подержать (200 мс) → хаптик;
+        // Шаг 2: через 60 мс после хаптика плавно раскрывается менеджер открытых приложений.
         Timer {
             id: recentsHoldTimer
-            interval: 260
+            interval: 200
             onTriggered: {
-                if (homeDrag.active && homeDrag.dy < -36) {
+                if (homeDrag.active && homeDrag.dy < -28 && !homeDrag.hapticFired) {
+                    homeDrag.hapticFired = true
+                    root.haptic(35)
+                    recentsOpenAfterHaptic.restart()
+                }
+            }
+        }
+        Timer {
+            id: recentsOpenAfterHaptic
+            interval: 60
+            onTriggered: {
+                if (homeDrag.hapticFired) {
                     homeDrag.heldRecents = true
                     homeDrag.on = false
                     recentsOverlay.pulling = false
                     root.recentsOpen = true
                     recentsOverlay.progress = 1
-                    root.haptic(35)
                     root.goHome()
                 }
             }
@@ -783,6 +798,7 @@ Item {
             target: null
             xAxis.enabled: false
             property bool on: false
+            property bool hapticFired: false
             property bool heldRecents: false
             property bool wasRecentsOpen: false
             property real ty0: 0
@@ -790,16 +806,27 @@ Item {
             property real vy: 0
             onActiveChanged: {
                 if (active) {
+                    hapticFired = false
                     heldRecents = false
                     wasRecentsOpen = root.recentsOpen
                     ty0 = centroid.scenePosition.y; dy = 0; vy = 0
                     on = (!wasRecentsOpen && root.app !== "") ? root.appGestureBegin(true) : false
-                    recentsOverlay.pulling = !wasRecentsOpen && root.app === ""
                     if (!wasRecentsOpen)
                         recentsHoldTimer.restart()
                     return
                 }
                 recentsHoldTimer.stop()
+                if (hapticFired && !heldRecents) {
+                    // Отпустили прямо между хаптиком и 60 мс → всё равно открываем Recents
+                    recentsOpenAfterHaptic.stop()
+                    hapticFired = false
+                    root.recentsOpen = true
+                    recentsOverlay.pulling = false
+                    recentsOverlay.progress = 1
+                    root.goHome()
+                    return
+                }
+                hapticFired = false
                 recentsOverlay.pulling = false
                 if (heldRecents) {
                     heldRecents = false
@@ -818,7 +845,7 @@ Item {
                     }
                     return
                 }
-                // Быстрый свайп вверх без удержания → Домой (анимация Recents откатывается в 0)
+                // Быстрый свайп вверх без хаптика → Домой (меню НЕ открывается)
                 recentsOverlay.progress = 0
                 if (on) {
                     on = false
@@ -831,8 +858,8 @@ Item {
                 if (!active) return
                 dy = centroid.scenePosition.y - ty0
                 vy = centroid.velocity.y
-                if (Math.abs(vy) > 420) {
-                    if (dy < -36) recentsHoldTimer.restart()
+                if (Math.abs(vy) > 420 && !hapticFired) {
+                    if (dy < -28) recentsHoldTimer.restart()
                     else recentsHoldTimer.stop()
                 }
                 if (wasRecentsOpen) {
@@ -840,15 +867,8 @@ Item {
                     recentsOverlay.progress = Math.max(0, Math.min(1, 1 + dy / 170))
                     return
                 }
-                if (on && !heldRecents) appAx.dragMove(dy)
-                if (!heldRecents) {
-                    const startAt = root.app === "" ? 0 : 28
-                    const p = Math.max(0, Math.min(1, (-dy - startAt) / 180))
-                    if (p > 0 || root.app === "") {
-                        recentsOverlay.pulling = true
-                        recentsOverlay.progress = p
-                    }
-                }
+                if (on && !heldRecents && !hapticFired)
+                    appAx.dragMove(dy)
             }
         }
         DragHandler {
@@ -1149,10 +1169,15 @@ Item {
             anchors.top: floatHead.bottom; anchors.bottom: parent.bottom
             anchors.margins: 4
             clip: true
-            active: root.floatingApp === "settings" || root.floatingApp.startsWith("sandbox:")
-            sourceComponent: root.floatingApp === "settings" ? floatSettingsComp : floatSbxComp
+            active: root.floatingApp === "settings" || root.floatingApp === "gallery" || root.floatingApp === "camera" || root.floatingApp.startsWith("sandbox:")
+            sourceComponent: root.floatingApp === "settings" ? floatSettingsComp
+                           : root.floatingApp === "gallery" ? floatGalleryComp
+                           : root.floatingApp === "camera" ? floatCameraComp
+                           : floatSbxComp
         }
         Component { id: floatSettingsComp; SettingsPage { open: root.floatingApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
+        Component { id: floatGalleryComp; GalleryPage { open: root.floatingApp === "gallery" } }
+        Component { id: floatCameraComp; CameraPage { open: root.floatingApp === "camera" && naomiPower.displayOn; onOpenGallery: root.floatingApp = "gallery" } }
         Component { id: floatSbxComp; SandboxAppPage { pkg: root.floatingApp.startsWith("sandbox:") ? root.floatingApp.substring(8) : ""; onBackRequested: root.floatingApp = "" } }
 
         // Изменение размера за края и нижние углы рамки (без джиттера: считаем от scenePosition)
@@ -1350,10 +1375,15 @@ Item {
             Loader {
                 anchors.fill: parent
                 visible: !splitLayer.pickingSecond
-                active: !splitLayer.pickingSecond && (root.splitTopApp === "settings" || root.splitTopApp.startsWith("sandbox:"))
-                sourceComponent: root.splitTopApp === "settings" ? splitTopSet : splitTopSbx
+                active: !splitLayer.pickingSecond && (root.splitTopApp === "settings" || root.splitTopApp === "gallery" || root.splitTopApp === "camera" || root.splitTopApp.startsWith("sandbox:"))
+                sourceComponent: root.splitTopApp === "settings" ? splitTopSet
+                               : root.splitTopApp === "gallery" ? splitTopGal
+                               : root.splitTopApp === "camera" ? splitTopCam
+                               : splitTopSbx
             }
             Component { id: splitTopSet; SettingsPage { open: !splitLayer.pickingSecond && root.splitTopApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
+            Component { id: splitTopGal; GalleryPage { open: !splitLayer.pickingSecond && root.splitTopApp === "gallery" } }
+            Component { id: splitTopCam; CameraPage { open: !splitLayer.pickingSecond && root.splitTopApp === "camera" && naomiPower.displayOn; onOpenGallery: root.splitTopApp = "gallery" } }
             Component { id: splitTopSbx; SandboxAppPage { pkg: root.splitTopApp.startsWith("sandbox:") ? root.splitTopApp.substring(8) : ""; onBackRequested: root.splitTopApp = "" } }
         }
 
@@ -1463,10 +1493,15 @@ Item {
             Loader {
                 anchors.fill: parent
                 visible: !splitLayer.pickingSecond
-                active: !splitLayer.pickingSecond && (root.splitBottomApp === "settings" || root.splitBottomApp.startsWith("sandbox:"))
-                sourceComponent: root.splitBottomApp === "settings" ? splitBotSet : splitBotSbx
+                active: !splitLayer.pickingSecond && (root.splitBottomApp === "settings" || root.splitBottomApp === "gallery" || root.splitBottomApp === "camera" || root.splitBottomApp.startsWith("sandbox:"))
+                sourceComponent: root.splitBottomApp === "settings" ? splitBotSet
+                               : root.splitBottomApp === "gallery" ? splitBotGal
+                               : root.splitBottomApp === "camera" ? splitBotCam
+                               : splitBotSbx
             }
             Component { id: splitBotSet; SettingsPage { open: !splitLayer.pickingSecond && root.splitBottomApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
+            Component { id: splitBotGal; GalleryPage { open: !splitLayer.pickingSecond && root.splitBottomApp === "gallery" } }
+            Component { id: splitBotCam; CameraPage { open: !splitLayer.pickingSecond && root.splitBottomApp === "camera" && naomiPower.displayOn; onOpenGallery: root.splitBottomApp = "gallery" } }
             Component { id: splitBotSbx; SandboxAppPage { pkg: root.splitBottomApp.startsWith("sandbox:") ? root.splitBottomApp.substring(8) : ""; onBackRequested: root.splitBottomApp = "" } }
         }
     }

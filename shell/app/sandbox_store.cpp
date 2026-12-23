@@ -281,14 +281,27 @@ void SandboxStore::requestFirewallStatus(const QString &pkg)
 
 void SandboxStore::runSelfTest(const QString &pkg)
 {
-    setBusy(true);
-    runCli({QStringLiteral("self-test"), pkg}, [this, pkg](bool ok, const QByteArray &out, const QByteArray &err) {
-        setBusy(false);
+    const QString clean = pkg.trimmed();
+    if (clean.isEmpty()) {
+        emit selfTestReady(clean, {{QStringLiteral("passed"), false},
+                                   {QStringLiteral("error"), QStringLiteral("Empty package")}});
+        return;
+    }
+    beginBusy();
+    runCli({QStringLiteral("self-test"), QStringLiteral("--"), clean}, [this, clean](bool ok, const QByteArray &out, const QByteArray &err) {
+        endBusy();
         if (!ok) {
-            emit selfTestReady(pkg, {{QStringLiteral("passed"), false},
-                                     {QStringLiteral("error"), QString::fromUtf8(err).trimmed()}});
+            emit selfTestReady(clean, {{QStringLiteral("passed"), false},
+                                       {QStringLiteral("error"), QString::fromUtf8(err).trimmed()}});
             return;
         }
-        emit selfTestReady(pkg, QJsonDocument::fromJson(out).object().toVariantMap());
+        QJsonParseError pe{};
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &pe);
+        if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+            emit selfTestReady(clean, {{QStringLiteral("passed"), false},
+                                       {QStringLiteral("error"), QStringLiteral("Invalid JSON")}});
+            return;
+        }
+        emit selfTestReady(clean, doc.object().toVariantMap());
     });
 }

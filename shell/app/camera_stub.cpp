@@ -3,6 +3,7 @@
 
 #include <QMetaObject>
 #include <QPointer>
+#include <QSGNode>
 
 struct CameraDevice::Private {};
 

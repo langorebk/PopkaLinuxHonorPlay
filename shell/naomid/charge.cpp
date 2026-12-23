@@ -483,7 +483,7 @@ QVariantMap Charge::Health() const
     // Kirin 970 exposes charge_full and charge_full_design directly in mAh.
     const qint64 designMah = sysNum(b + "charge_full_design");
     const qint64 fullMah = sysNum(b + "charge_full");
-    const qint64 soh = (fullMah > 0 && designMah > 0) ? qBound<qint64>(0, qRound(100.0 * fullMah / designMah), 100) : qBound<qint64>(0, sysNum(b + "state_of_health"), 100);
+    const qint64 soh = (fullMah > 0 && designMah > 0) ? qBound(qint64(0), qint64(qRound(100.0 * fullMah / designMah)), qint64(100)) : qBound(qint64(0), qint64(sysNum(b + "state_of_health")), qint64(100));
     return {
         {"soh", soh},
         {"cycles", sysNum(b + "cycle_count")},

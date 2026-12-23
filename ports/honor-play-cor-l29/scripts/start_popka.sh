@@ -9,11 +9,16 @@ export XDG_RUNTIME_DIR=/run/xdg
 mkdir -p /run/xdg /run/dbus /run/naomid /run/user/32011 /var/lib/upower /var/lib/naomi/state
 chmod 700 /run/xdg
 
-# 1. Enable zram0 (512 MB compressed RAM swap — zero UFS wear)
+# 1. Enable zram0 (512 MB compressed RAM swap — zero UFS wear) + low-latency VM tuning
 if [ -e /sys/block/zram0/disksize ] && ! grep -q zram0 /proc/swaps 2>/dev/null; then
     echo 536870912 > /sys/block/zram0/disksize 2>/dev/null || true
     mkswap /dev/zram0 >/dev/null 2>&1 && swapon /dev/zram0 2>/dev/null || true
 fi
+echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
+echo 60 > /proc/sys/vm/swappiness 2>/dev/null || true
+echo 50 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
+echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null || true
+echo 10 > /proc/sys/vm/dirty_ratio 2>/dev/null || true
 
 # 2. Ensure system D-Bus is running
 if [ ! -S /run/dbus/system_bus_socket ]; then
