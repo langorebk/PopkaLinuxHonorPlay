@@ -306,7 +306,11 @@ Item {
                 color: "#121212"
                 border.width: 1
                 border.color: "#232323"
-                readonly property var sysd: (typeof naomiSystem !== "undefined" && naomiSystem && naomiSystem.data) ? naomiSystem.data : ({})
+                property var sysd: ({})
+                Connections {
+                    target: typeof naomiSystem !== "undefined" ? naomiSystem : null
+                    function onSampled(d) { telemetryPill.sysd = d }
+                }
                 Text {
                     anchors.centerIn: parent
                     text: {
