@@ -41,7 +41,7 @@ void BusObject::setLevel(const QString &name, int value, int step)
 {
     const int old = prop(name).toInt();
     const bool edge = (value == 0) != (old == 0) || (value >= 100) != (old >= 100);
-    if (!m_props.contains(name) || qAbs(value - old) >= step || edge)
+    if (!m_props.contains(name) || qAbs(qint64(value) - old) >= step || edge)
         set(name, value);
 }
 
@@ -78,6 +78,6 @@ void BusObject::follow(const QString &service, std::function<void()> up)
 {
     auto *watcher = new QDBusServiceWatcher(service, bus(), QDBusServiceWatcher::WatchForRegistration, this);
     connect(watcher, &QDBusServiceWatcher::serviceRegistered, this, [up] { up(); });
-    if (bus().interface()->isServiceRegistered(service))
+    if (auto *iface = bus().interface(); iface && iface->isServiceRegistered(service))
         QMetaObject::invokeMethod(this, [up] { up(); }, Qt::QueuedConnection);
 }

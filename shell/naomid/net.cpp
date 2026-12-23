@@ -36,7 +36,7 @@ std::map<unsigned long, SockInfo> tcpSockets()
         while (fgets(line, sizeof line, f)) {
             char local[64];
             unsigned long inode = 0;
-            int port = 0;
+            unsigned int port = 0;
             if (sscanf(line, "%*d: %63[0-9A-Fa-f]:%x %*s %*x %*s %*s %*s %*d %*d %lu", local, &port, &inode) != 3)
                 continue;
             uint32_t ip = 0;
@@ -47,7 +47,7 @@ std::map<unsigned long, SockInfo> tcpSockets()
                 ip = uint32_t(strtoul(local + 24, nullptr, 16));
             else
                 continue;
-            out[inode] = {ip, port};
+            out[inode] = {ip, int(port)};
         }
         fclose(f);
     }

@@ -5,6 +5,8 @@
 #include <QProcess>
 #include <QSocketNotifier>
 
+#include <memory>
+
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
 #include <sys/socket.h>
@@ -93,9 +95,21 @@ void Cable::update()
 void Cable::SetEnabled(bool on)
 {
     auto *p = new QProcess(this);
-    connect(p, &QProcess::finished, this, [this, p] {
+    auto done = std::make_shared<bool>(false);
+    connect(p, &QProcess::finished, this, [this, p, done] {
+        if (*done)
+            return;
+        *done = true;
         p->deleteLater();
         update();
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p, done](QProcess::ProcessError err) {
+        if (err == QProcess::FailedToStart && !*done) {
+            *done = true;
+            qCWarning(lcCable, "%s не запустился: %s", TOOL, qPrintable(p->errorString()));
+            p->deleteLater();
+            update();
+        }
     });
     p->start(TOOL, {"internet", on ? "on" : "off"});
 }

@@ -93,7 +93,7 @@ public:
 
     void setScreen(Screen screen);   // сразу, без перехода
     void wake();
-    void sleep();                    // погасить: в AOD (переходом), если он включён
+    Q_INVOKABLE void sleep();                    // погасить: в AOD (переходом), если он включён
     void sleepTo(bool aod);          // погасить: в AOD (переходом) или выключить
     Q_INVOKABLE void moved();        // телефон сдвинули (naomid): в AOD — отсчёт до малого питания заново
 

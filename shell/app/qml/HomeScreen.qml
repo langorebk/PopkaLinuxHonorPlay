@@ -15,6 +15,7 @@ Item {
     signal open(string app)
     signal openScreen(string id)        // ссылка слоя проекта на его экран
     signal openSandboxConfig(string pkg) // долгое нажатие на иконку Android-песочницы
+    signal sleepRequested()              // двойной тап по пустому месту главного экрана (G06)
     property var screen: null            // главный экран проекта студии (null — свой список)
     property var projectApps: []         // программы проекта: [{id, title, sub, icon, to}]
     property date now: new Date()
@@ -200,6 +201,22 @@ Item {
             readonly property real gap: (width - 2 * Theme.margin - root.cols * root.btnD) / (root.cols - 1)
             readonly property int rows: Math.max(1, Math.ceil(items.length / root.cols))
             readonly property real gridH: rows * root.rowH + (rows - 1) * root.rowGap
+
+            MouseArea {   // G06: двойной тап по пустому месту главного экрана усыпляет экран / AOD
+                anchors.fill: parent
+                z: -1
+                enabled: !root.menuOpen && naomiPower.displayOn
+                property real lastTapMs: 0
+                onClicked: {
+                    const t = Date.now()
+                    if (lastTapMs > 0 && t - lastTapMs < 400) {
+                        lastTapMs = 0
+                        root.sleepRequested()
+                    } else {
+                        lastTapMs = t
+                    }
+                }
+            }
 
             // стр. 0: время, погода и шесть часов вперёд — под полосой камеры (с учётом чёлки Honor Play)
             WeatherPanel {

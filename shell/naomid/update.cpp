@@ -23,7 +23,7 @@ QList<QStringList> table(const QString &file)
     if (!f.open(QIODevice::ReadOnly))
         return rows;
     while (!f.atEnd()) {
-        const QString line = QString::fromUtf8(f.readLine()).remove('\n');
+        const QString line = QString::fromUtf8(f.readLine()).remove('\n').remove('\r');
         if (!line.isEmpty())
             rows << line.split('\t');
     }
@@ -57,7 +57,7 @@ void Update::load()
     QFile f(QLatin1String(DIR) + "/state");
     if (f.open(QIODevice::ReadOnly))
         while (!f.atEnd()) {
-            const QString line = QString::fromUtf8(f.readLine()).remove('\n');
+            const QString line = QString::fromUtf8(f.readLine()).remove('\n').remove('\r');
             const int eq = line.indexOf('=');
             if (eq > 0)
                 kv[line.left(eq)] = line.mid(eq + 1);
@@ -87,8 +87,10 @@ void Update::load()
     for (const QStringList &r : table("packages")) {
         if (r.size() < 6)
             continue;
+        const QStringList flags = r[4].split(',');
         packages << QVariantMap{{"name", r[0]}, {"from", r[1]}, {"to", r[2]}, {"origin", r[3]},
-                                {"important", r[4].contains("imp")}, {"pre", r[4].contains("pre")}, {"action", r[5]}};
+                                {"important", flags.contains(QLatin1String("imp"))},
+                                {"pre", flags.contains(QLatin1String("pre"))}, {"action", r[5]}};
     }
     set("Packages", packages);
     QVariantList news;
@@ -107,9 +109,10 @@ void Update::run(const QStringList &args)
         return;
     }
     qCInfo(lcUpdate, "naomi-update %s", qPrintable(args.join(' ')));
-    QProcess::startDetached("systemd-run",
-                            QStringList{"--unit=naomi-update", "--collect", "--quiet", "--description=Обновление системы",
-                                        SCRIPT} + args);
+    if (!QProcess::startDetached("systemd-run",
+                                 QStringList{"--unit=naomi-update", "--collect", "--quiet", "--description=Обновление системы",
+                                             SCRIPT} + args))
+        qCWarning(lcUpdate, "не удалось запустить systemd-run для naomi-update %s", qPrintable(args.join(' ')));
 }
 
 void Update::Check() { run({"check"}); }
@@ -118,6 +121,7 @@ void Update::Rollback() { run({"rollback"}); }
 
 void Update::SetAutoCheck(bool on)
 {
+    QDir().mkpath(QStringLiteral("/var/lib/naomi/state"));
     QSettings(QLatin1String(STORE), QSettings::IniFormat).setValue("autoCheck", on);
     set("AutoCheck", on);
 }

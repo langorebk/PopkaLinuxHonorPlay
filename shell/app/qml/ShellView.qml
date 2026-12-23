@@ -564,6 +564,7 @@ Item {
         onOpen: (name) => root.openApp(name)
         onOpenScreen: (id) => root.openScreen(id)
         onOpenSandboxConfig: (pkg) => { root.sandboxConfigOnly = true; root.app = "sandbox:" + pkg; if (root.appReady(root.app)) root.startOpen() }
+        onSleepRequested: { root.haptic(25); naomiPower.sleep() }
     }
 
     Item {
@@ -1691,28 +1692,57 @@ Item {
         }
     }
 
-    // Опциональный свайп тремя пальцами вниз -> скриншот (включается в Настройки -> Система)
-    MultiPointTouchArea {
+    // G04: свайп двумя пальцами вниз (DragHandler НЕ перехватывает одиночные касания!)
+    Item {
+        z: 74
+        anchors.fill: parent
+        DragHandler {
+            enabled: !quickShade.open && recentsOverlay.progress <= 0.01 && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && root.app !== "gallery"
+            target: null
+            acceptedDevices: PointerDevice.TouchScreen
+            minimumPointCount: 2
+            maximumPointCount: 2
+            xAxis.enabled: false
+            property bool fired: false
+            property real startY: 0
+            onActiveChanged: {
+                if (active) { fired = false; startY = centroid.scenePosition.y }
+            }
+            onCentroidChanged: {
+                if (!active || fired) return
+                if (centroid.scenePosition.y - startY > 65) {
+                    fired = true
+                    root.haptic(25)
+                    quickShade.open = true
+                    quickShade.progress = 1
+                }
+            }
+        }
+    }
+
+    // Опциональный свайп тремя пальцами вниз -> скриншот (DragHandler НЕ перехватывает 1-2 пальца!)
+    Item {
         z: 75
         anchors.fill: parent
-        enabled: corFeatures.threeFingerShot && naomiPower.displayOn && root.aodAmount === 0
-        mouseEnabled: false
-        minimumTouchPoints: 3
-        maximumTouchPoints: 3
-        property bool fired: false
-        property real startAvgY: 0
-        onPressed: (touchPoints) => {
-            if (touchPoints.length < 3) return
-            fired = false
-            startAvgY = (touchPoints[0].y + touchPoints[1].y + touchPoints[2].y) / 3
-        }
-        onUpdated: (touchPoints) => {
-            if (fired || touchPoints.length < 3) return
-            const avgY = (touchPoints[0].y + touchPoints[1].y + touchPoints[2].y) / 3
-            if (avgY - startAvgY > 90) {
-                fired = true
-                root.haptic(40)
-                root.takeScreenshot()
+        DragHandler {
+            enabled: corFeatures.threeFingerShot && naomiPower.displayOn && root.aodAmount === 0
+            target: null
+            acceptedDevices: PointerDevice.TouchScreen
+            minimumPointCount: 3
+            maximumPointCount: 3
+            xAxis.enabled: false
+            property bool fired: false
+            property real startY: 0
+            onActiveChanged: {
+                if (active) { fired = false; startY = centroid.scenePosition.y }
+            }
+            onCentroidChanged: {
+                if (!active || fired) return
+                if (centroid.scenePosition.y - startY > 90) {
+                    fired = true
+                    root.haptic(40)
+                    root.takeScreenshot()
+                }
             }
         }
     }
