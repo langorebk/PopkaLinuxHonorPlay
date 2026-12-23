@@ -831,7 +831,10 @@ Item {
                 if (!active) return
                 dy = centroid.scenePosition.y - ty0
                 vy = centroid.velocity.y
-                if (Math.abs(vy) > 550) recentsHoldTimer.stop()
+                if (Math.abs(vy) > 420) {
+                    if (dy < -36) recentsHoldTimer.restart()
+                    else recentsHoldTimer.stop()
+                }
                 if (wasRecentsOpen) {
                     recentsOverlay.pulling = true
                     recentsOverlay.progress = Math.max(0, Math.min(1, 1 + dy / 170))
@@ -1276,7 +1279,9 @@ Item {
         }
     }
 
-    // Режим разделённого экрана (Split-Screen) с перетаскиваемым разделителем
+    // Режим разделённого экрана (Split-Screen):
+    // при выборе 2-го приложения верхнее окно свёрнуто в компактную полосу под статус-баром,
+    // видна разделительная полоса; после выбора 2-го приложения делится 50/50 с плавной анимацией.
     Item {
         id: splitLayer
         visible: root.splitTopApp !== "" && !root.recentsOpen
@@ -1284,35 +1289,89 @@ Item {
         x: 0; y: Theme.statusBarHeight
         width: parent.width
         height: parent.height - Theme.statusBarHeight
-        readonly property real topH: Math.max(140, Math.min(height - 160, height * root.splitRatio - 10))
+        readonly property bool pickingSecond: root.splitBottomApp === ""
+        property real topH: pickingSecond ? 62 : Math.max(140, Math.min(height - 160, height * root.splitRatio - 10))
+        Behavior on topH {
+            enabled: !splitDividerDrag.active
+            NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+        }
+        function appLabel(id) {
+            if (id === "settings") return Lang.t("НАСТРОЙКИ", "SETTINGS")
+            if (id === "gallery") return Lang.t("ГАЛЕРЕЯ", "GALLERY")
+            if (id === "camera") return Lang.t("КАМЕРА", "CAMERA")
+            if (id.startsWith("sandbox:")) {
+                const pkg = id.substring(8)
+                const list = naomiSandbox.apps ?? []
+                for (let i = 0; i < list.length; ++i)
+                    if (list[i].pkg === pkg) return (list[i].name || pkg).toUpperCase()
+                return pkg.toUpperCase()
+            }
+            return id.toUpperCase()
+        }
+        function appIcon(id) {
+            if (id === "settings") return "settings"
+            if (id === "gallery") return "gallery"
+            if (id === "camera") return "camera"
+            if (id.startsWith("sandbox:")) {
+                const pkg = id.substring(8)
+                const list = naomiSandbox.apps ?? []
+                for (let i = 0; i < list.length; ++i)
+                    if (list[i].pkg === pkg) return list[i].icon || "shield"
+            }
+            return "shield"
+        }
 
         Rectangle {
             width: parent.width; height: splitLayer.topH
             color: "#0b0b0b"; clip: true
+            Row {
+                anchors.left: parent.left; anchors.leftMargin: 18
+                anchors.right: parent.right; anchors.rightMargin: 18
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 12
+                visible: splitLayer.pickingSecond
+                DotIcon {
+                    name: splitLayer.appIcon(root.splitTopApp)
+                    p: 1.6; color: Theme.amber; accent: Theme.amber
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    width: parent.width - 110; elide: Text.ElideRight
+                    text: splitLayer.appLabel(root.splitTopApp)
+                    font.family: Theme.term; font.pixelSize: 12; font.letterSpacing: 1.2
+                    color: Theme.text; anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    text: Lang.t("СВЕРХУ", "TOP")
+                    font.family: Theme.term; font.pixelSize: 9; font.letterSpacing: 1.2
+                    color: Theme.amber; anchors.verticalCenter: parent.verticalCenter
+                }
+            }
             Loader {
                 anchors.fill: parent
-                active: root.splitTopApp === "settings" || root.splitTopApp.startsWith("sandbox:")
+                visible: !splitLayer.pickingSecond
+                active: !splitLayer.pickingSecond && (root.splitTopApp === "settings" || root.splitTopApp.startsWith("sandbox:"))
                 sourceComponent: root.splitTopApp === "settings" ? splitTopSet : splitTopSbx
             }
-            Component { id: splitTopSet; SettingsPage { open: root.splitTopApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
+            Component { id: splitTopSet; SettingsPage { open: !splitLayer.pickingSecond && root.splitTopApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
             Component { id: splitTopSbx; SandboxAppPage { pkg: root.splitTopApp.startsWith("sandbox:") ? root.splitTopApp.substring(8) : ""; onBackRequested: root.splitTopApp = "" } }
         }
 
-        // Разделитель с кнопкой выхода из сплита
         Rectangle {
             y: splitLayer.topH
-            width: parent.width; height: 20
+            width: parent.width; height: 22
             color: "#161616"
-            Rectangle { anchors.centerIn: parent; width: 56; height: 4; radius: 2; color: Theme.amber }
+            Rectangle { anchors.centerIn: parent; width: 58; height: 4; radius: 2; color: Theme.amber }
             Text {
-                anchors.right: parent.right; anchors.rightMargin: 14
+                anchors.right: parent.right; anchors.rightMargin: 16
                 anchors.verticalCenter: parent.verticalCenter
-                text: "×"
-                font.pixelSize: 15; color: Theme.muted
+                text: "×"; font.pixelSize: 16; color: Theme.muted
                 MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { root.splitTopApp = ""; root.splitBottomApp = "" } }
             }
             DragHandler {
+                id: splitDividerDrag
                 target: null
+                enabled: !splitLayer.pickingSecond
                 xAxis.enabled: false
                 property real r0: 0.5
                 onActiveChanged: if (active) r0 = root.splitRatio
@@ -1321,41 +1380,93 @@ Item {
         }
 
         Rectangle {
-            y: splitLayer.topH + 20
+            y: splitLayer.topH + 22
             width: parent.width
-            height: parent.height - splitLayer.topH - 20
+            height: parent.height - splitLayer.topH - 22
             color: "#0d0d0d"; clip: true
             Column {
-                anchors.centerIn: parent
-                visible: root.splitBottomApp === ""
-                spacing: 10
-                DotIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "grid_view"; p: 2.2; color: Theme.amber; accent: Theme.amber }
-                Text {
+                anchors.fill: parent
+                anchors.margins: 20
+                anchors.topMargin: 28
+                visible: splitLayer.pickingSecond
+                spacing: 18
+                Column {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: Lang.t("ВЫБЕРИТЕ 2-Е ПРИЛОЖЕНИЕ", "PICK 2ND APP")
-                    font.family: Theme.term; font.pixelSize: 10; font.letterSpacing: 1; color: Theme.muted
-                }
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 10
-                    Rectangle {
-                        width: 96; height: 34; radius: 12; color: "#1c1c1c"; border.width: 1; border.color: "#2e2e2e"
-                        Text { anchors.centerIn: parent; text: Lang.t("НАСТР.", "SET."); font.family: Theme.term; font.pixelSize: 10; color: Theme.text }
-                        MouseArea { anchors.fill: parent; onClicked: root.splitBottomApp = "settings" }
+                    spacing: 6
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: Lang.t("ВЫБЕРИТЕ 2-Е ПРИЛОЖЕНИЕ", "PICK 2ND APP")
+                        font.family: Theme.term; font.pixelSize: 11; font.letterSpacing: 1.4; color: Theme.amber
                     }
-                    Rectangle {
-                        width: 96; height: 34; radius: 12; color: "#1c1c1c"; border.width: 1; border.color: "#2e2e2e"
-                        Text { anchors.centerIn: parent; text: "OPENCALC"; font.family: Theme.term; font.pixelSize: 10; color: Theme.text }
-                        MouseArea { anchors.fill: parent; onClicked: root.splitBottomApp = "sandbox:com.darkempire78.opencalculator" }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: Lang.t("откроется под разделительной полосой", "opens below the divider bar")
+                        font.family: Theme.soft; font.pixelSize: 12; color: Theme.dim
+                    }
+                }
+                Grid {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    columns: 3; columnSpacing: 14; rowSpacing: 16
+                    Repeater {
+                        model: {
+                            const out = []
+                            const base = [
+                                { id: "settings", label: Lang.t("НАСТР.", "SET."), icon: "settings" },
+                                { id: "gallery", label: Lang.t("ГАЛЕРЕЯ", "GALLERY"), icon: "gallery" },
+                                { id: "camera", label: Lang.t("КАМЕРА", "CAMERA"), icon: "camera" }
+                            ]
+                            for (let i = 0; i < base.length; ++i)
+                                if (base[i].id !== root.splitTopApp) out.push(base[i])
+                            const sbxs = naomiSandbox.apps ?? []
+                            for (let j = 0; j < sbxs.length; ++j) {
+                                const sid = "sandbox:" + sbxs[j].pkg
+                                if (sid === root.splitTopApp) continue
+                                out.push({ id: sid, label: (sbxs[j].name || sbxs[j].pkg).toUpperCase(), icon: sbxs[j].icon || "shield" })
+                            }
+                            return out
+                        }
+                        delegate: Item {
+                            required property var modelData
+                            width: 100; height: 96
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 62; height: 62; radius: 31
+                                color: pickMa.pressed ? "#262014" : "#151515"
+                                border.width: 1
+                                border.color: pickMa.pressed ? Theme.amber : "#2e2e2e"
+                                DotIcon {
+                                    anchors.centerIn: parent
+                                    name: modelData.icon; p: 2.0
+                                    color: pickMa.pressed ? Theme.amber : Theme.text
+                                    accent: Theme.amber
+                                }
+                            }
+                            Text {
+                                anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter
+                                width: parent.width; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
+                                text: modelData.label
+                                font.family: Theme.term; font.pixelSize: 9; font.letterSpacing: 0.8
+                                color: Theme.muted
+                            }
+                            MouseArea {
+                                id: pickMa; anchors.fill: parent
+                                onClicked: {
+                                    root.haptic(30)
+                                    root.splitBottomApp = modelData.id
+                                    root.splitRatio = 0.5
+                                }
+                            }
+                        }
                     }
                 }
             }
             Loader {
                 anchors.fill: parent
-                active: root.splitBottomApp === "settings" || root.splitBottomApp.startsWith("sandbox:")
+                visible: !splitLayer.pickingSecond
+                active: !splitLayer.pickingSecond && (root.splitBottomApp === "settings" || root.splitBottomApp.startsWith("sandbox:"))
                 sourceComponent: root.splitBottomApp === "settings" ? splitBotSet : splitBotSbx
             }
-            Component { id: splitBotSet; SettingsPage { open: root.splitBottomApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
+            Component { id: splitBotSet; SettingsPage { open: !splitLayer.pickingSecond && root.splitBottomApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
             Component { id: splitBotSbx; SandboxAppPage { pkg: root.splitBottomApp.startsWith("sandbox:") ? root.splitBottomApp.substring(8) : ""; onBackRequested: root.splitBottomApp = "" } }
         }
     }

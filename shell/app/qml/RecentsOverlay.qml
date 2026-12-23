@@ -228,21 +228,26 @@ Item {
             }
         }
 
-        // Горизонтальная карусель карточек (чистые рамки без кнопок «Сплит»/«Окно»)
+        // Горизонтальная карусель карточек (чистые рамки без кнопок «Сплит»/«Окно», плавное пролистывание)
         ListView {
             id: carousel
             visible: recents.items.length > 0
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: 8
+            anchors.verticalCenterOffset: 2
             height: 450
             orientation: ListView.Horizontal
-            spacing: 18
-            leftMargin: Math.max(24, (width - 246) / 2)
-            rightMargin: Math.max(24, (width - 246) / 2)
+            spacing: 14
+            leftMargin: Math.max(20, (width - 236) / 2)
+            rightMargin: Math.max(20, (width - 236) / 2)
             snapMode: ListView.SnapToItem
+            highlightRangeMode: ListView.StrictlyEnforceRange
+            preferredHighlightBegin: Math.max(20, (width - 236) / 2)
+            preferredHighlightEnd: Math.max(20, (width + 236) / 2)
+            highlightMoveDuration: 220
             boundsBehavior: Flickable.DragAndOvershootBounds
+            flickDeceleration: 1800
             interactive: !recents.draggingCard
             model: recents.items
 
@@ -250,8 +255,8 @@ Item {
                 id: cardWrap
                 required property var modelData
                 required property int index
-                width: 246
-                height: 420
+                width: 236
+                height: 416
                 property real dragX: 0
                 property real dragY: 0
                 property bool closing: false
@@ -371,7 +376,7 @@ Item {
                     id: cardDrag
                     target: null
                     xAxis.enabled: false
-                    dragThreshold: 8
+                    dragThreshold: 14
                     property real tx0: 0
                     property real ty0: 0
                     property real vy: 0
@@ -417,8 +422,8 @@ Item {
                         const dy = sy - ty0
                         vy = centroid.velocity.y
 
-                        // Верхние зоны появляются только когда действительно потянули рамку
-                        if (!recents.draggingCard && (dy < -14 || Math.hypot(dx, dy) > 18))
+                        // Верхние зоны появляются только когда действительно потянули рамку вверх
+                        if (!recents.draggingCard && dy < -18 && Math.abs(dy) > Math.abs(dx) * 0.9)
                             recents.draggingCard = true
 
                         if (recents.draggingCard) {
@@ -431,6 +436,33 @@ Item {
                                 recents.dropTarget = ""
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Индикатор страниц карусели открытых приложений
+        Row {
+            visible: recents.items.length > 1 && !recents.draggingCard
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 104
+            spacing: 7
+            Repeater {
+                model: recents.items.length
+                delegate: Rectangle {
+                    required property int index
+                    readonly property bool active: carousel.currentIndex === index
+                    width: active ? 18 : 6
+                    height: 6
+                    radius: 3
+                    color: active ? Theme.amber : "#3c3c3c"
+                    Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        onClicked: carousel.currentIndex = index
                     }
                 }
             }
