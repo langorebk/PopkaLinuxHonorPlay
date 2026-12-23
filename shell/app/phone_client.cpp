@@ -85,9 +85,14 @@ QDBusConnection BusMirror::conn() const
 
 void BusMirror::call(const QString &method, const QVariantList &args, const QJSValue &done)
 {
+    QDBusConnection c = conn();
+    if (!c.isConnected()) {
+        qCWarning(lcPhone, "%s.%s: D-Bus connection unavailable", qPrintable(m_iface), qPrintable(method));
+        return;
+    }
     QDBusMessage msg = QDBusMessage::createMethodCall(m_service, m_path, m_iface, method);
     msg.setArguments(busArgs(args));
-    auto *watcher = new QDBusPendingCallWatcher(conn().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(c.asyncCall(msg), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, done, method](QDBusPendingCallWatcher *) {
         watcher->deleteLater();
         const QDBusMessage reply = watcher->reply();
@@ -122,9 +127,12 @@ void BusMirror::setListening(bool on)
 
 void BusMirror::refresh()
 {
+    QDBusConnection c = conn();
+    if (!c.isConnected())
+        return;
     QDBusMessage msg = QDBusMessage::createMethodCall(m_service, m_path, PROPS, "GetAll");
     msg << m_iface;
-    auto *watcher = new QDBusPendingCallWatcher(conn().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(c.asyncCall(msg), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher](QDBusPendingCallWatcher *) {
         watcher->deleteLater();
         const QDBusMessage reply = watcher->reply();

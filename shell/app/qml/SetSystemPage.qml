@@ -26,10 +26,12 @@ SetPage {
         property bool threeFingerShot: false
         property bool hapticsEnabled: false
     }
+    readonly property var s: sys || ({})
     function confirm(what, method) {
         if (armed === what) {
             armed = ""
-            naomiPhone.system.call(method)
+            if (naomiPhone && naomiPhone.system)
+                naomiPhone.system.call(method)
         } else {
             armed = what
             rebootTimer.restart()
@@ -37,52 +39,53 @@ SetPage {
     }
     function num(v, digits) { return Lang.num(v, digits) }
     Timer { id: rebootTimer; interval: 4000; onTriggered: page.armed = "" }
+    Component.onDestruction: rebootTimer.stop()
     title: Lang.t("Система", "System")
     fromBottom: true
-    note: sys.model || ""
+    note: s.model || ""
 
     // о телефоне
-    SetInfo { key: Lang.t("Модель", "Model"); value: page.sys.model || "…" }
-    SetInfo { key: Lang.t("Чип", "Chip"); visible: page.sys.soc !== ""; value: page.sys.soc }
+    SetInfo { key: Lang.t("Модель", "Model"); value: page.s.model || "…" }
+    SetInfo { key: Lang.t("Чип", "Chip"); visible: !!page.s.soc; value: page.s.soc || "" }
     SetInfo {
         key: Lang.t("Экран", "Display")
-        value: page.sys.screen.width > 0 ? page.sys.screen.width + " × " + page.sys.screen.height + " · "
-                                           + Math.round(page.sys.screen.hz) + Lang.t(" Гц", " Hz") : "…"
+        value: (page.s.screen && page.s.screen.width > 0) ? page.s.screen.width + " × " + page.s.screen.height + " · "
+                                           + Math.round(page.s.screen.hz || 0) + Lang.t(" Гц", " Hz") : "…"
     }
-    SetInfo { key: Lang.t("Система", "System"); value: page.sys.os || "…" }
-    SetInfo { key: Lang.t("Ядро", "Kernel"); value: page.sys.kernel ? "Linux " + page.sys.kernel : "…" }
+    SetInfo { key: Lang.t("Система", "System"); value: page.s.os || "…" }
+    SetInfo { key: Lang.t("Ядро", "Kernel"); value: page.s.kernel ? "Linux " + page.s.kernel : "…" }
     SetInfo { key: Lang.t("Оболочка", "Shell"); value: "PopkaLinuxHonorPlay" }
     Item { width: 1; height: 24 }
 
     // нагрузка
     SetInfo {
         key: Lang.t("Память", "Memory")
-        value: page.sys.memTotal > 0 ? page.num(page.sys.memUsed / 1073741824, 1) + Lang.t(" из ", " of ")
-                                       + page.num(page.sys.memTotal / 1073741824, 1) + Lang.t(" ГБ", " GB") : "…"
+        value: page.s.memTotal > 0 ? page.num((page.s.memUsed || 0) / 1073741824, 1) + Lang.t(" из ", " of ")
+                                       + page.num(page.s.memTotal / 1073741824, 1) + Lang.t(" ГБ", " GB") : "…"
     }
-    SetInfo { key: Lang.t("Процессор", "Processor"); value: (page.sys.cpuLoad < 0 ? "…" : Math.round(page.sys.cpuLoad) + "%") + (page.sys.cores > 0 ? " · " + page.sys.cores + " " + Lang.n(page.sys.cores, "ядро", "ядра", "ядер", "core", "cores") : "") }
+    SetInfo { key: Lang.t("Процессор", "Processor"); value: (page.s.cpuLoad == null || page.s.cpuLoad < 0 ? "…" : Math.round(page.s.cpuLoad) + "%") + (page.s.cores > 0 ? " · " + page.s.cores + " " + Lang.n(page.s.cores, "ядро", "ядра", "ядер", "core", "cores") : "") }
     SetInfo {   // кластеры: малые ядра · большие · главное
         key: Lang.t("Частота", "Frequency")
-        value: page.sys.freqs.length ? page.sys.freqs.map(f => page.num(f, 2)).join(" · ") + Lang.t(" ГГц", " GHz") : "…"
+        value: (page.s.freqs && page.s.freqs.length) ? page.s.freqs.map(f => page.num(f, 2)).join(" · ") + Lang.t(" ГГц", " GHz") : "…"
     }
-    SetInfo { key: Lang.t("Видеочип", "GPU"); visible: page.sys.gpuMhz > 0; value: Math.round(page.sys.gpuMhz) + Lang.t(" МГц", " MHz") }
+    SetInfo { key: Lang.t("Видеочип", "GPU"); visible: (page.s.gpuMhz || 0) > 0; value: Math.round(page.s.gpuMhz || 0) + Lang.t(" МГц", " MHz") }
     SetInfo {
         key: Lang.t("Тепло", "Heat")
-        value: (page.sys.cpuC < 0 ? "…" : Lang.t("процессор ", "cpu ") + page.num(page.sys.cpuC, 1) + "°")
-               + (page.sys.skinC < 0 ? "" : Lang.t(" · корпус ", " · case ") + page.num(page.sys.skinC, 1) + "°")
+        value: (page.s.cpuC == null || page.s.cpuC < 0 ? "…" : Lang.t("процессор ", "cpu ") + page.num(page.s.cpuC, 1) + "°")
+               + (page.s.skinC == null || page.s.skinC < 0 ? "" : Lang.t(" · корпус ", " · case ") + page.num(page.s.skinC, 1) + "°")
     }
     Item { width: 1; height: 24 }
 
     // что нажимается — внизу, под пальцем
     SetRow {
         title: Lang.t("Песочницы Android", "Android Sandboxes")
-        value: naomiSandbox.apps.length > 0 ? Lang.t("приложений: ", "apps: ") + naomiSandbox.apps.length : Lang.t("пусто", "empty")
-        lit: naomiSandbox.apps.some(a => a.status && a.status.state === "running")
+        value: (naomiSandbox.apps && naomiSandbox.apps.length > 0) ? Lang.t("приложений: ", "apps: ") + naomiSandbox.apps.length : Lang.t("пусто", "empty")
+        lit: !!(naomiSandbox.apps && naomiSandbox.apps.some(a => a.status && a.status.state === "running"))
         onOpened: page.sandboxRequested()
     }
     SetRow {   // стол на внешних экранах (docs/SCREENS.md)
         title: Lang.t("Рабочий стол", "Desktop")
-        readonly property int live: naomiStream.screens.filter(s => s.state === "desk").length
+        readonly property int live: (naomiStream.screens || []).filter(s => s.state === "desk").length
         value: !naomiStream.enabled ? Lang.t("выкл", "off") : live ? Lang.t("экранов: ", "screens: ") + live : Lang.t("ждёт экран", "waiting for a screen")
         lit: naomiStream.enabled && live > 0
         onOpened: page.deskRequested()
@@ -112,9 +115,10 @@ SetPage {
     }
     SetRow {   // обновление системы без ядра (docs/UPDATE.md)
         title: Lang.t("Обновления", "Updates")
-        value: naomiPhone.update.state === "reboot" ? Lang.t("нужна перезагрузка", "reboot needed")
-             : naomiPhone.update.count > 0 ? Lang.t("есть: ", "available: ") + naomiPhone.update.count : Lang.t("свежая", "up to date")
-        lit: naomiPhone.update.state === "reboot" || naomiPhone.update.count > 0
+        readonly property var upd: naomiPhone.update || ({})
+        value: upd.state === "reboot" ? Lang.t("нужна перезагрузка", "reboot needed")
+             : (upd.count || 0) > 0 ? Lang.t("есть: ", "available: ") + upd.count : Lang.t("свежая", "up to date")
+        lit: upd.state === "reboot" || (upd.count || 0) > 0
         onOpened: page.updateRequested()
     }
     SetRow {   // язык оболочки: русский или английский (docs/LANG.md)
@@ -124,7 +128,7 @@ SetPage {
     }
     SetRow {   // место погоды на главном экране (Weather.qml)
         title: Lang.t("Погода", "Weather")
-        value: Weather.hasPlace ? Weather.place.name + (Weather.place.zip !== "" ? " " + Weather.place.zip : "") : Lang.t("не задано", "not set")
+        value: (Weather.hasPlace && Weather.place) ? (Weather.place.name || "") + (Weather.place.zip ? " " + Weather.place.zip : "") : Lang.t("не задано", "not set")
         onOpened: page.weatherRequested()
     }
     SetRow {   // загрузчик: на его экране вынуть и вставить кабель — тогда Mac видит телефон (docs/INSTALL.md)

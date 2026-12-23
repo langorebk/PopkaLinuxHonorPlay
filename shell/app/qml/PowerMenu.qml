@@ -83,7 +83,7 @@ Item {
                             if (k === "shot") menu.takeShot()
                             else if (k === "stop") menu.stopAllSandboxes()
                             else if (k === "reboot") naomiPhone.system.call("Reboot")
-                            else if (k === "fastboot") naomiPhone.system.call("Bootloader")
+                            else if (k === "fastboot") naomiPhone.system.call("RebootBootloader")
                         }
                     }
                 }

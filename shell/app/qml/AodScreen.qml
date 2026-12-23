@@ -46,6 +46,7 @@ Item {
 
     // вид перехода — в его начале; в AOD выход — с главного на месте (свой экран — через чёрный)
     property bool viaBlack: false
+    property bool coveredSent: false
     property real was: 0
     readonly property int step: (now.getHours() * 60 + now.getMinutes()) % 8
     property int step0: 0
@@ -53,10 +54,17 @@ Item {
     onAmountChanged: {
         if (was <= 0 && amount > 0) {
             viaBlack = screen !== null || !homeUnder
+            coveredSent = false
             step0 = step
         }
-        if (viaBlack && was < 0.35 && amount >= 0.35) covered()
-        if (amount >= 1 || amount <= 0) viaBlack = screen !== null && amount > 0
+        if (viaBlack && !coveredSent && was < 0.35 && amount >= 0.35) {
+            coveredSent = true
+            covered()
+        }
+        if (amount >= 1 || amount <= 0) {
+            viaBlack = screen !== null && amount > 0
+            coveredSent = false
+        }
         was = amount
     }
     readonly property bool clock: screen === null      // свои часы (нет экрана Always On у проекта)
@@ -77,7 +85,7 @@ Item {
         id: face
         readonly property var thin: ({ "ROND": 100, "wght": 100 })
         width: root.width; height: root.height
-        visible: root.clock && opacity > 0
+        visible: root.clock && root.amount > (root.viaBlack ? 0.35 : 0.4)
         // на выходе часы гаснут первыми (к 0,4 хода их уже нет), главный экран проявляется после — почти не
         // накладываются; на входе — в зеркале: сначала темнеет, потом проявляются часы
         opacity: root.viaBlack ? Math.max(0, (root.amount - 0.35) / 0.65) : Math.max(0, (root.amount - 0.4) / 0.6)
@@ -120,7 +128,7 @@ Item {
     }
     Item {   // свой экран Always On проекта
         width: root.width; height: root.height
-        visible: root.screen !== null && opacity > 0
+        visible: root.screen !== null && root.amount > 0.35
         opacity: Math.max(0, (root.amount - 0.35) / 0.65)
         x: Math.round(4 * Math.cos(root.step * Math.PI / 4))
         y: Math.round(4 * Math.sin(root.step * Math.PI / 4))

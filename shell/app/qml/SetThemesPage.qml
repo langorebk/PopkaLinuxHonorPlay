@@ -110,6 +110,9 @@ SetPage {
         Text {
             anchors.right: parent.right
             y: 2
+            width: Math.round(parent.width * 0.48)
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignRight
             text: naomiWallpaper.current.toString() !== "" ? Lang.sys(naomiWallpaper.info) : Lang.t("нет", "none")
             font.family: Theme.soft
             font.variableAxes: Theme.softAxes
@@ -158,6 +161,7 @@ SetPage {
                             anchors.fill: parent
                             anchors.margins: 4
                             source: tile.sel ? naomiWallpaper.current : naomiWallpaper.base + encodeURIComponent(tile.modelData)
+                            sourceSize.width: Math.round(70 * naomiDensity)
                             sourceSize.height: Math.round(160 * naomiDensity)
                             fillMode: Image.PreserveAspectCrop
                             autoTransform: true

@@ -28,12 +28,15 @@ SetPage {
             required property int index
             line: index > 0
             icon: "shield"
-            title: modelData.name || modelData.pkg
+            title: modelData.name || modelData.pkg || ""
             value: (modelData.status && modelData.status.state === "running")
                    ? Lang.t("активна", "active")
                    : (modelData.firewall && modelData.firewall.allow_internet ? Lang.t("интернет вкл", "net on") : "default-deny")
-            lit: modelData.status && modelData.status.state === "running"
-            onOpened: page.appRequested(modelData.pkg)
+            lit: !!(modelData.status && modelData.status.state === "running")
+            onOpened: {
+                const pkg = modelData && modelData.pkg
+                if (pkg) page.appRequested(pkg)
+            }
         }
     }
 }

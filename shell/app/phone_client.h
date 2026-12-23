@@ -12,9 +12,9 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QJSValue>
+#include <QPointer>
+#include <QQmlEngine>
 #include <QQmlPropertyMap>
-
-class QQmlEngine;
 
 class BusMirror : public QQmlPropertyMap
 {
@@ -48,7 +48,7 @@ private:
     QString m_service, m_path, m_iface;
     bool m_session = false;
     QStringList m_signals;
-    QQmlEngine *m_engine = nullptr;
+    QPointer<QQmlEngine> m_engine;
     bool m_listening = false;
 };
 

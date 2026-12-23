@@ -1,6 +1,7 @@
 #include "shell_touch.h"
 
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QTouchEvent>
 #include <QWaylandClient>
 #include <QWaylandSurface>
@@ -27,6 +28,8 @@ void ShellTouch::dump()
     if (!out.open(QIODevice::WriteOnly))
         return;
     QByteArray text;
+    if (ring.size() < size_t(kRing))
+        return;
     const quint64 have = qMin<quint64>(ringCount, kRing);
     for (quint64 i = have; i > 0; --i) {
         const Sent &s = ring[(ringCount - i) % kRing];
@@ -63,7 +66,9 @@ void ShellTouch::sendFullTouchEvent(QWaylandSurface *surface, QTouchEvent *event
     // С запасом он смотрит на 7 мс назад. Цена — страница на 2 мс дальше от пальца (docs/SMOOTH.md, раздел 8)
     static const qint64 leadUs = qEnvironmentVariableIsSet("NAOMI_TOUCH_LEAD_US")
             ? qBound(0, qEnvironmentVariableIntValue("NAOMI_TOUCH_LEAD_US"), 8000) : 2000;
-    m_eventTime = kernelUs ? quint64((kernelUs + leadUs + 500) / 1000) : event->timestamp();
+    QScopedValueRollback<quint64> eventTimeGuard(
+        m_eventTime,
+        kernelUs > 0 ? quint64((kernelUs + leadUs + 500) / 1000) : event->timestamp());
     if (recording) {
         if (ring.empty())
             ring.resize(kRing);
@@ -72,7 +77,6 @@ void ShellTouch::sendFullTouchEvent(QWaylandSurface *surface, QTouchEvent *event
         ring[ringCount++ % kRing] = {kernelUs, qint64(ts.tv_sec) * 1000000000 + ts.tv_nsec};
     }
     QWaylandTouch::sendFullTouchEvent(surface, event);   // зовёт sendTouchPointEvent на каждую точку
-    m_eventTime = 0;
     // Программе — сразу. Qt Wayland копит исходящее и отправляет, когда цикл событий оболочки собирается ждать; а
     // оболочка после касания часто уходит готовить кадр и ждёт поток отрисовки — касание лежало в буфере до 19 мс
     if (surface && surface->client())

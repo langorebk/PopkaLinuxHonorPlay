@@ -126,7 +126,8 @@ Audio::Audio(QObject *parent)
 void Audio::subscribe()
 {
     m_known.clear();   // новое подключение — PulseAudio мог перезапуститься: громкости выходов вернуть заново
-    m_events.start("pactl", {"subscribe"});
+    if (m_events.state() == QProcess::NotRunning)
+        m_events.start("pactl", {"subscribe"});
     // module-switch-on-connect (touch.pa) сам переводит звук на каждый новый выход — наушники перебивали выбор стола
     // («Динамики»), пока служба не вернёт. Куда звук — решает только служба (route)
     pactl({"unload-module", "module-switch-on-connect"}, [](const QByteArray &) {

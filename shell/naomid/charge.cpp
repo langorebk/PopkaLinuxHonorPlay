@@ -152,8 +152,10 @@ Charge::Charge(QObject *parent)
     if (mode != "daily" && mode != "dock" && mode != "custom" && mode != "off")
         mode = "daily";
     set("Mode", mode);
-    set("Upper", s.value("upper", 70).toInt());
-    set("Lower", s.value("lower", 60).toInt());
+    const int upper = qBound(50, s.value("upper", 70).toInt(), 100);
+    const int lower = qBound(20, s.value("lower", 60).toInt(), upper - 5);
+    set("Upper", upper);
+    set("Lower", lower);
     set("Heat", s.value("heat", true).toBool());
     set("LongPlug", s.value("longplug", true).toBool());
     set("LongPlugActive", false);

@@ -20,9 +20,12 @@ SetPage {
             height: 64
             icon: current ? "check" : "language"
             title: modelData.name
-            value: current ? Lang.t("выбран", "selected") : modelData.note
+            value: current ? Lang.t("выбран", "selected") : (modelData.note || "")
             lit: current
-            onOpened: Lang.set(modelData.code)
+            onOpened: {
+                const code = modelData && modelData.code
+                if (code && !current) Lang.set(code)
+            }
         }
     }
 }

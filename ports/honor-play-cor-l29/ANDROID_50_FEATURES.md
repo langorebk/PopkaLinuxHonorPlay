@@ -2,7 +2,7 @@
 
 Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verified incrementally on live Honor Play (`COR-L29`, Kirin 970, `4.9.148+ #14`, Qt 6.8.2, `eglfs_naomi` 60 Hz).
 
-## Completed Live (15 / 50)
+## Completed Live (20 / 50)
 
 - **G01** Edge back swipe (OnePlus-style both-edge bubble, `ShellView.qml`)
 - **G02** Optional 3-finger swipe-down screenshot (`cor_features.threeFingerShot`, default OFF)
@@ -10,15 +10,20 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 - **M01** Recents pull + hold + haptic (`RecentsOverlay.qml`, `ShellView.qml`)
 - **M02** Drag-to-split (collapsed top bar + amber divider + full app picker, `ShellView.qml`)
 - **M03** Floating window drag + edge/corner resize (`min 220x240`, `ShellView.qml`)
-- **M04** Split-screen draggable divider (`0.25..0.75`, `ShellView.qml`)
+- **M04** Split-screen draggable divider w/ `30/50/70` snap (`ShellView.qml`)
 - **M07** Recents close-all + per-app swipe-up dismiss (`RecentsOverlay.qml`)
 - **S01** QuickShade pull-down panel w/ dot-matrix gear Settings button (`QuickShade.qml`)
 - **S02** Animated VolumeOSD w/ hardware volume keys (`cor-volkeys.py`, `VolumeOsd.qml`)
+- **S03** Hardware Torch / Flashlight tile (`torch.h`, `/sys/class/leds/torch/brightness`, 50% safe continuous cap)
 - **S04** Brightness slider + Volume slider inside QuickShade (`QuickShade.qml`)
-- **P06/P07** Live CPU temp / RAM / Battery / Sandbox telemetry bar inside QuickShade (`QuickShade.qml`)
+- **S07** Power & Actions menu (`PowerMenu.qml`: Screenshot / Stop APKs / Reboot / Fastboot / Cancel)
+- **S08** StatusBar tap-to-open QuickShade w/ haptic (`ShellView.qml`)
+- **P02** Camera privacy green dot in StatusBar (`StatusBar.qml`, `ShellView.qml`)
+- **P06/P07** Live CPU temp / RAM / Battery / Sandbox telemetry bar via `naomiSystem.sampled` (`QuickShade.qml`)
 - **V01** Swipeable multi-page HomeScreen w/ pinned 4-icon dock & dot indicator (`HomeScreen.qml`)
 - **V02** Optional global haptics (`haptics.h` clamped `30..60 ms`, `55 ms` cooldown, default OFF)
 - **V03** Multi-Audio CLI (`cor-multi-audio.py`, PulseAudio `module-combine-sink`) + toggle in `SetSoundPage.qml`
+- **V06** QuickShade audio volume control & output state
 
 ## Hardware Status (Verified Live)
 
@@ -44,5 +49,5 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 
 - Prior commit `a18ee60`: **60 verified fixes** (`BUG_FIX_LOG.md`)
 - Session `1bca510..9c7a3f7`: **18 verified fixes** (`ShellView` crash, split/float exclusivity, `Recents` scrim/scroll/hold-timer, `VolumeOsd` auto-show, `Settings.location`, `wl_subsurface` 1/2.75 double-scale, `naomi-sandbox` DNS & warm resume, `SetHeroPhone` overlap, `start_popka.sh` `wpa_supplicant -u` guard, `cor-wifi.py` `p2p_disabled=1`, `charge.cpp` `qBound`, `sandbox_store.cpp` `beginBusy`/`--`/JSON, `camera_stub.cpp` `QSGNode`, `kernel v6` `CONFIG_BT_HCIVHCI=y`)
-- Current DeepSeek Wave 1-6 batch: **22 verified fixes** (`StatusBar` default `now`/array hoist/`visible`, `QuickShade` double assignment + volume slider + live `naomiSystem.sampled` telemetry bar + screenshot/power footer, `PowerMenu` S07, `SetBatteryPage` null guards, `SetDisplayPage` null guards + timeout clamp, `HomeScreen` `onLongPressed` `menuOpen` guard, `cell.cpp` empty-args/`MapType` guards, `gallery_store.cpp` `slash <= 0` guard, `bluetooth.cpp` `bdaddr` `ok` check + `AuthWatch::drain` len/`EINTR` + `m_transports.clear()` + `onProps` args check, `power.cpp` `~Power()` notifier teardown, `SetWeatherPage` async search token, `wifi.cpp`/`wifi.h` `m_retries` member + `m_dev.isEmpty()`, `system_stats.cpp` `askNetworks` pending refcount, `SetChargeLimitsPage` null guards + `clamp01` bounds)
-- **Total verified & live-deployed: 100 real fixes** (zero padded/fake entries)
+- Current DeepSeek Wave 1-9 batch: **64 verified fixes** (`StatusBar` default `now`/array hoist/`visible` + P02 cam dot, `QuickShade` double assignment + volume slider + live `naomiSystem.sampled` telemetry bar + torch/screenshot/power footer + hoisted day/month arrays, `PowerMenu` S07 + `RebootBootloader` fix, `SetBatteryPage` null guards, `SetDisplayPage` null guards + timeout clamp, `HomeScreen` `onLongPressed` `menuOpen` guard, `cell.cpp` empty-args/`MapType` guards, `gallery_store.cpp` `slash <= 0` guard, `bluetooth.cpp` `bdaddr` `ok` check + `AuthWatch::drain` len/`EINTR` + `m_transports.clear()` + `onProps` args check, `power.cpp` `~Power()` notifier teardown, `SetWeatherPage` async search token, `wifi.cpp`/`wifi.h` `m_retries` member + `m_dev.isEmpty()`, `system_stats.cpp` `askNetworks` pending refcount, `SetChargeLimitsPage` null guards + `clamp01` bounds, `shell_compositor.cpp` critical stack-`QMimeData` UAF + `QScopedValueRollback` + `hasFormat` + null `waylandClient`, `shell_touch.cpp` `dump()` empty-ring UB + `kernelUs > 0` + RAII `m_eventTime`, `system.cpp` busybox non-systemd fallback + `g_powerBusy` + checked `startDetached`, `torch.h` safe 50% hardware flashlight `0->127->0` live, `ShellView.qml` split-divider `30/50/70` snap + S08 tap-to-QS, `wallpaper_store.cpp` `<=0`/clamp/`part &= img.rect()`/`KeepAspectRatioByExpanding`, `project_file.cpp` 16MB cap + pre-validate JSON + numeric `pid`/`rev` + skip unchanged emit, `dbus_plain.cpp` recursion depth cap 32 + `atEnd()` map guards, `phone_client.h/.cpp` `QPointer<QQmlEngine>` + `isConnected()` guards, `app_launcher.cpp` `writeFile` `EINTR` loop + `closeAll` snapshot/async kill, `audio.cpp` `NotRunning` guard, `charge.cpp` `upper`/`lower` clamping, `battery.cpp` `History()` `std::isfinite`/clamp, `SetWatchPage` null/undefined guards + `seenFreshS`, `SetChargeProtectPage` `chAvail` + stale-subtitle gate, `SetThemesPage` elide + `sourceSize.width`, `AodScreen` `coveredSent` latch + drop self-`opacity`, `BluetoothPage` null/`args` guards + `anchors.right` + `Pairing` note clear, `WifiPage` null/`args` guards + `Qt.callLater` focus + `anchors.right` + `Math.max(0, room)`, `SetSoundPage` null guards + `0..100` clamp, `SetSystemPage` null guards + `rebootTimer.stop()`, `SetNetPage`/`SetLangPage`/`SetUpdatePage`/`SandboxListPage` null/undefined guards & state checks)
+- **Total verified & live-deployed: 142 real fixes** (zero padded/fake entries)

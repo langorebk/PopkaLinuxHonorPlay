@@ -4,10 +4,12 @@
 #include <QDBusObjectPath>
 #include <QDBusVariant>
 
-QVariant plain(const QVariant &v)
+static QVariant plainDepth(const QVariant &v, int depth)
 {
+    if (depth > 32)
+        return v;
     if (v.metaType() == QMetaType::fromType<QDBusVariant>())
-        return plain(v.value<QDBusVariant>().variant());
+        return plainDepth(v.value<QDBusVariant>().variant(), depth + 1);
     if (v.metaType() == QMetaType::fromType<QDBusObjectPath>())
         return v.value<QDBusObjectPath>().path();
     if (v.metaType() == QMetaType::fromType<QList<QDBusObjectPath>>()) {
@@ -25,8 +27,10 @@ QVariant plain(const QVariant &v)
         arg.beginMap();
         while (!arg.atEnd()) {
             arg.beginMapEntry();
-            const QVariant key = plain(arg.asVariant());
-            const QVariant value = plain(arg.asVariant());
+            if (arg.atEnd()) { arg.endMapEntry(); break; }
+            const QVariant key = plainDepth(arg.asVariant(), depth + 1);
+            if (arg.atEnd()) { arg.endMapEntry(); break; }
+            const QVariant value = plainDepth(arg.asVariant(), depth + 1);
             arg.endMapEntry();
             map.insert(key.toString(), value);
         }
@@ -42,7 +46,7 @@ QVariant plain(const QVariant &v)
         QVariantList list;
         arg.beginArray();
         while (!arg.atEnd())
-            list << plain(arg.asVariant());
+            list << plainDepth(arg.asVariant(), depth + 1);
         arg.endArray();
         return list;
     }
@@ -50,13 +54,18 @@ QVariant plain(const QVariant &v)
         QVariantList fields;
         arg.beginStructure();
         while (!arg.atEnd())
-            fields << plain(arg.asVariant());
+            fields << plainDepth(arg.asVariant(), depth + 1);
         arg.endStructure();
         return fields;
     }
     default:
-        return plain(arg.asVariant());
+        return plainDepth(arg.asVariant(), depth + 1);
     }
+}
+
+QVariant plain(const QVariant &v)
+{
+    return plainDepth(v, 0);
 }
 
 QVariantMap plainMap(const QVariant &v)

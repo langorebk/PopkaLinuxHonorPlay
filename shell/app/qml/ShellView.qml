@@ -1065,6 +1065,7 @@ Item {
     StatusBar {
         width: parent.width
         now: root.now
+        camActive: root.app === "camera" || root.floatingApp === "camera" || root.splitTopApp === "camera" || root.splitBottomApp === "camera"
         // на своём главном (не проекта студии) вместо времени — дата и место: время там крупно, в панели погоды
         home: root.projectHome === null ? Math.max(0, Math.min(1, root.homeOpacity)) * (root.app === "" || !appAx.atRest || appAx.progress < 1 ? 1 : 0) : 0
         visible: !root.app.startsWith("screen:") && !root.underCutout.includes(root.app) && !root.appFull
@@ -1404,7 +1405,18 @@ Item {
                 enabled: !splitLayer.pickingSecond
                 xAxis.enabled: false
                 property real r0: 0.5
-                onActiveChanged: if (active) r0 = root.splitRatio
+                onActiveChanged: {
+                    if (active) { r0 = root.splitRatio; return }
+                    // Прилипание разделителя к 30/70, 50/50, 70/30 (Android 14/15 snap)
+                    const snaps = [0.30, 0.50, 0.70]
+                    let best = root.splitRatio
+                    for (let i = 0; i < snaps.length; ++i)
+                        if (Math.abs(root.splitRatio - snaps[i]) < 0.08) best = snaps[i]
+                    if (best !== root.splitRatio) {
+                        root.splitRatio = best
+                        root.haptic(30)
+                    }
+                }
                 onTranslationChanged: if (active) root.splitRatio = Math.max(0.25, Math.min(0.75, r0 + translation.y / splitLayer.height))
             }
         }
@@ -1609,6 +1621,13 @@ Item {
         height: Theme.statusBarHeight
         z: 59
         visible: !quickShade.open && naomiPower.displayOn && root.aodAmount === 0
+        TapHandler {   // S08: тап по строке состояния открывает шторку быстрых настроек
+            onTapped: {
+                root.haptic(25)
+                quickShade.open = true
+                quickShade.progress = 1
+            }
+        }
         DragHandler {
             id: topShadePull
             target: null

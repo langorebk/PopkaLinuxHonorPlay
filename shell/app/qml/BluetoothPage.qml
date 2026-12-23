@@ -14,20 +14,20 @@ Item {
     signal backRequested()
 
     readonly property var bt: naomiPhone.bluetooth
-    readonly property var mine: bt.devices.filter(d => d.paired)
-    readonly property var nearby: bt.devices.filter(d => !d.paired)
+    readonly property var mine: bt && bt.devices ? bt.devices.filter(d => d.paired) : []
+    readonly property var nearby: bt && bt.devices ? bt.devices.filter(d => !d.paired) : []
     property string sheetAddress: ""
     property string sheetName: ""
     property string sheetMode: ""       // "" — листа нет; actions; confirm (сверить код); display (ввести код)
     property string sheetCode: ""
-    readonly property var sheetDev: bt.devices.find(d => d.address === sheetAddress) ?? ({})
+    readonly property var sheetDev: (bt && bt.devices ? bt.devices.find(d => d.address === sheetAddress) : null) ?? ({})
     property string note: ""
     property string noteName: ""
 
     function back() {
         if (sheetMode === "")
             return false
-        if (sheetMode === "confirm")
+        if (sheetMode === "confirm" && bt)
             bt.call("ConfirmPairing", [false])
         sheetMode = ""
         return true
@@ -53,7 +53,7 @@ Item {
     }
     function failText(reason) {
         return ({ pairing: Lang.t("не спарилось", "pairing failed"), connect: Lang.t("не подключилось", "connection failed"), notfound: Lang.t("нет рядом", "not nearby"),
-                  error: Lang.t("не вышло", "failed") })[reason] ?? reason
+                  error: Lang.t("не вышло", "failed") })[reason] ?? String(reason ?? "")
     }
 
     Timer {
@@ -66,18 +66,20 @@ Item {
     Connections {
         target: root.bt
         function onBusSignal(name, args) {
-            if (name === "Failed") {
-                const d = root.bt.devices.find(x => x.address === args[0])
-                root.noteName = d ? d.name : args[0]
+            if (!args) return
+            if (name === "Failed" && args.length >= 2) {
+                const d = (root.bt && root.bt.devices) ? root.bt.devices.find(x => x.address === args[0]) : null
+                root.noteName = d ? d.name : String(args[0] ?? "")
                 root.note = root.failText(args[1])
                 if (root.sheetMode === "confirm" || root.sheetMode === "display")
                     root.sheetMode = ""
-            } else if (name === "Pairing") {
+            } else if (name === "Pairing" && args.length >= 4) {
                 if (args[3] === "cancel") {
                     if (root.sheetMode === "confirm" || root.sheetMode === "display")
                         root.sheetMode = ""
                     return
                 }
+                root.note = ""
                 root.sheetAddress = args[0]
                 root.sheetName = args[1]
                 root.sheetCode = args[2]
@@ -100,8 +102,10 @@ Item {
             Rectangle { width: parent.width; height: 1; color: Theme.surfaceHigh }
             readonly property string kind: Theme.deviceKind(modelData.icon)
             Text {
+                anchors.left: parent.left
+                anchors.right: status.left
+                anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - status.width - 12
                 elide: Text.ElideRight
                 text: row.modelData.name
                 font.family: Theme.soft
@@ -132,15 +136,19 @@ Item {
         width: root.width - 2 * Theme.pageMargin
         back: Lang.t("сеть", "network")
         title: "Bluetooth"
-        note: root.note !== "" ? root.noteName + " · " + root.note
-              : !root.bt.powered ? Lang.t("выключен", "off") : root.mine.some(d => d.connected) ? root.mine.find(d => d.connected).name : Lang.t("включён", "on")
+        note: {
+            if (root.note !== "") return root.noteName + " · " + root.note
+            if (!root.bt || !root.bt.powered) return Lang.t("выключен", "off")
+            const c = root.mine.find(d => d.connected)
+            return c ? c.name : Lang.t("включён", "on")
+        }
         noteColor: root.note !== "" ? Theme.bad : Theme.muted
         onBackRequested: root.backRequested()
     }
     // Выключатель и списки прижаты к низу; страница стоит, прокручиваются только списки, когда не помещаются
     Item {
         id: block
-        readonly property real room: root.height - (head.y + head.height + 20) - 34
+        readonly property real room: Math.max(0, root.height - (head.y + head.height + 20) - 34)
         x: Theme.pageMargin
         width: root.width - 2 * Theme.pageMargin
         height: Math.min(room, power.height + (root.bt.powered ? lists.height : 0))
@@ -214,6 +222,8 @@ Item {
             }
             Text {   // код спаривания крупно: 123 456
                 visible: root.sheetMode === "confirm" || root.sheetMode === "display"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
                 text: root.sheetCode.length === 6 ? root.sheetCode.slice(0, 3) + " " + root.sheetCode.slice(3)
                                                   : root.sheetCode
                 font.family: Theme.mono
@@ -234,13 +244,13 @@ Item {
                 SetButton {
                     visible: root.sheetMode === "confirm"
                     text: Lang.t("нет", "no")
-                    onClicked: { root.bt.call("ConfirmPairing", [false]); root.sheetMode = "" }
+                    onClicked: { if (root.bt) root.bt.call("ConfirmPairing", [false]); root.sheetMode = "" }
                 }
                 SetButton {
                     visible: root.sheetMode === "confirm"
                     text: Lang.t("да, совпадает", "yes, it matches")
                     accent: true
-                    onClicked: { root.bt.call("ConfirmPairing", [true]); root.sheetMode = "" }
+                    onClicked: { if (root.bt) root.bt.call("ConfirmPairing", [true]); root.sheetMode = "" }
                 }
                 SetButton {
                     visible: root.sheetMode === "display"
@@ -254,15 +264,15 @@ Item {
                     onClicked: root.sheetMode = ""
                 }
                 SetButton {
-                    visible: root.sheetMode === "actions" && !root.sheetDev.connected
+                    visible: root.sheetMode === "actions" && !!root.sheetDev.address && !root.sheetDev.connected
                     text: Lang.t("подключить", "connect")
                     accent: true
-                    onClicked: { root.bt.call("Connect", [root.sheetAddress]); root.sheetMode = "" }
+                    onClicked: { if (root.bt) root.bt.call("Connect", [root.sheetAddress]); root.sheetMode = "" }
                 }
                 SetButton {
                     visible: root.sheetMode === "actions" && root.sheetDev.connected === true
                     text: Lang.t("отключить", "disconnect")
-                    onClicked: { root.bt.call("Disconnect", [root.sheetAddress]); root.sheetMode = "" }
+                    onClicked: { if (root.bt) root.bt.call("Disconnect", [root.sheetAddress]); root.sheetMode = "" }
                 }
                 SetButton {
                     visible: root.sheetMode === "actions" && root.sheetDev.paired === true

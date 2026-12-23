@@ -27,6 +27,7 @@ Item {
     readonly property bool cellOn: naomiPhone.cell.state === "registered" || naomiPhone.cell.state === "roaming"
     readonly property real signal: cellOn ? Math.max(0.15, Math.min(1, naomiPhone.cell.strength / 100)) : 0
     readonly property real charge: Math.max(0, Math.min(1, naomiPhone.battery.percent / 100))
+    property bool camActive: false
     property real home: 0           // 0 — время, 1 — дата и место (главный экран)
 
     // Вырез (чёлка) Honor Play COR-L29 по центру (~108..285 dp): время/дата строго в левом «ухе»,
@@ -70,6 +71,12 @@ Item {
         anchors.rightMargin: Theme.pageMargin
         anchors.verticalCenter: parent.verticalCenter
         spacing: 11
+        Rectangle {   // P02: индикатор приватности камеры (зелёная точка)
+            visible: bar.camActive
+            width: 7; height: 7; radius: 3.5
+            color: "#3dd68c"
+            anchors.verticalCenter: parent.verticalCenter
+        }
         Canvas {   // кольцо Wi-Fi с прозрачными разрывами (не чёрные заплатки поверх обоев)
             width: 19; height: 19
             anchors.verticalCenter: parent.verticalCenter

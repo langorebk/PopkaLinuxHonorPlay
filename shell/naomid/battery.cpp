@@ -216,7 +216,8 @@ const QVector<Battery::Point> &Battery::records(const QString &kind, Cache &c) c
 QVariantMap Battery::History(double seconds, double bins) const
 {
     const int n = qBound(1, int(bins), 1000);
-    const qint64 step = qMax<qint64>(60, qint64(seconds) / n);
+    const double safeSec = qBound(60.0, std::isfinite(seconds) ? seconds : 86400.0, 3650.0 * 86400.0);
+    const qint64 step = qMax<qint64>(60, qint64(safeSec) / n);
     const qint64 now = QDateTime::currentSecsSinceEpoch();
     const qint64 start = (now / step + 1) * step - step * n;
     const QVector<Point> &charge = records("charge", m_charge);

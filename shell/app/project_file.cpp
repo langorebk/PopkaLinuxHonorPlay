@@ -38,33 +38,45 @@ void ProjectFile::watch()
 void ProjectFile::read()
 {
     watch();
+    static constexpr qint64 kMaxProjectBytes = 16 * 1024 * 1024;
     QFile f(m_path);
     QByteArray raw;
-    if (f.open(QIODevice::ReadOnly))
+    if (f.open(QIODevice::ReadOnly)) {
+        if (f.size() > kMaxProjectBytes) {
+            qWarning("naomi: проект студии %s слишком большой (%lld байт) — пропуск", qPrintable(m_path), static_cast<long long>(f.size()));
+            return;
+        }
         raw = f.readAll();
+    }
     if (raw == m_raw)
         return;
-    m_raw = raw;
     QVariant next;
+    bool valid = true;
     if (!raw.isEmpty()) {
         QJsonParseError err{};
         const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
         if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-            qWarning("naomi: проект студии %s не читается: %s — свои экраны", qPrintable(m_path), qPrintable(err.errorString()));
+            qWarning("naomi: проект студии %s не читается: %s — свои экраны", qPrintable(m_path),
+                     err.error != QJsonParseError::NoError ? qPrintable(err.errorString()) : "корневой элемент не объект");
+            valid = false;
         } else {
             next = doc.toVariant();
             // кто его положил: проект студии и как (Load, Live) — в журнал при смене, не на каждую правку Live
             const QJsonObject studio = doc["studio"].toObject();
-            const QString who = studio["pid"].toString() + (studio["live"].toBool() ? " live" : "");
+            const QString who = studio["pid"].toVariant().toString() + (studio["live"].toBool() ? " live" : "");
             if (who != m_who)
-                qInfo("naomi: проект студии «%s» (%s, правка %d)", qPrintable(doc["name"].toString()),
-                      qPrintable(who), studio["rev"].toInt());
+                qInfo("naomi: проект студии «%s» (%s, правка %lld)", qPrintable(doc["name"].toString()),
+                      qPrintable(who), studio["rev"].toVariant().toLongLong());
             m_who = who;
         }
     } else if (m_data.isValid()) {
         qInfo("naomi: проекта студии нет — свои экраны");
         m_who.clear();
     }
+    if (valid)
+        m_raw = raw;
+    if (next == m_data)
+        return;
     m_data = next;
     emit dataChanged();
 }

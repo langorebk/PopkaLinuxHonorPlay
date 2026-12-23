@@ -17,7 +17,7 @@ Item {
     readonly property var wifi: naomiPhone.wifi
     property string sheetSsid: ""
     property string sheetMode: ""       // "" — листа нет; password; actions
-    readonly property var sheetNet: wifi.networks.find(n => n.ssid === sheetSsid) ?? ({})
+    readonly property var sheetNet: (wifi && wifi.networks ? wifi.networks.find(n => n.ssid === sheetSsid) : null) ?? ({})
     property string note: ""            // последняя неудача словом
     property string noteSsid: ""
 
@@ -33,16 +33,19 @@ Item {
         if (mode === "password") {
             password.text = ""
             show.on = false
-            password.forceActiveFocus()
-            Qt.inputMethod.show()
+            Qt.callLater(() => { password.forceActiveFocus(); Qt.inputMethod.show() })
+        } else {
+            Qt.inputMethod.hide()
         }
     }
     function closeSheet() {
         sheetMode = ""
         Qt.inputMethod.hide()
-        root.forceActiveFocus()
+        if (root.active)
+            root.forceActiveFocus()
     }
     function connectTo(ssid, pass) {
+        if (!wifi || !ssid) return
         note = ""
         wifi.call("Connect", [ssid, pass])
         closeSheet()
@@ -61,25 +64,25 @@ Item {
     }
     function failText(reason) {
         return ({ password: Lang.t("пароль не подошёл", "wrong password"), notfound: Lang.t("сети нет рядом", "network not nearby"), unsupported: Lang.t("такую защиту не умею", "unsupported security"),
-                  timeout: Lang.t("сеть не ответила", "network did not respond"), error: Lang.t("не вышло", "failed") })[reason] ?? reason
+                  timeout: Lang.t("сеть не ответила", "network did not respond"), error: Lang.t("не вышло", "failed") })[reason] ?? String(reason ?? "")
     }
 
     Timer {
         interval: 30000
         repeat: true
         triggeredOnStart: true
-        running: root.active && naomiPower.displayOn && root.wifi.enabled
-        onTriggered: root.wifi.call("Scan")
+        running: root.active && naomiPower.displayOn && !!(root.wifi && root.wifi.enabled)
+        onTriggered: if (root.wifi) root.wifi.call("Scan")
     }
     Connections {
         target: root.wifi
         function onBusSignal(name, args) {
-            if (name !== "Failed")
+            if (name !== "Failed" || !args || args.length < 2)
                 return
-            root.noteSsid = args[0]
+            root.noteSsid = String(args[0] ?? "")
             root.note = root.failText(args[1])
             if (args[1] === "password" && root.active)
-                root.openSheet(args[0], "password")
+                root.openSheet(root.noteSsid, "password")
         }
     }
     onActiveChanged: if (!active && sheetMode !== "") closeSheet()
@@ -93,8 +96,8 @@ Item {
         width: root.width - 2 * Theme.pageMargin
         back: Lang.t("сеть", "network")
         title: "Wi-Fi"
-        note: root.note !== "" ? root.noteSsid + " · " + root.note
-              : root.wifi.state === "connected" ? root.wifi.ssid : Theme.wifiLabel(root.wifi)
+        note: root.note !== "" ? (root.noteSsid !== "" ? root.noteSsid + " · " : "") + root.note
+              : (root.wifi && root.wifi.state === "connected") ? root.wifi.ssid : (root.wifi ? Theme.wifiLabel(root.wifi) : "")
         noteColor: root.note !== "" ? Theme.bad : Theme.muted
         onBackRequested: root.backRequested()
     }
@@ -102,40 +105,40 @@ Item {
     // и только когда сетей больше, чем помещается (Naomi.Ui Scroll)
     Item {
         id: block
-        readonly property real room: root.height - (head.y + head.height + 20) - 34
+        readonly property real room: Math.max(0, root.height - (head.y + head.height + 20) - 34)
         x: Theme.pageMargin
         width: root.width - 2 * Theme.pageMargin
-        height: Math.min(room, power.height + (root.wifi.enabled ? nets.height : 0))
+        height: Math.min(room, power.height + (root.wifi && root.wifi.enabled ? nets.height : 0))
         y: root.height - 34 - height
         SetSwitchRow {
             id: power
             title: "Wi-Fi"
-            sub: !root.wifi.enabled ? Lang.t("выключен", "off") : root.wifi.networks.length > 0 ? Lang.t("сетей рядом: ", "networks nearby: ") + root.wifi.networks.length : Lang.t("ищу сети…", "searching…")
-            on: root.wifi.enabled
-            onToggled: root.wifi.call("SetEnabled", [!root.wifi.enabled])
+            sub: !(root.wifi && root.wifi.enabled) ? Lang.t("выключен", "off") : (root.wifi.networks && root.wifi.networks.length > 0) ? Lang.t("сетей рядом: ", "networks nearby: ") + root.wifi.networks.length : Lang.t("ищу сети…", "searching…")
+            on: !!(root.wifi && root.wifi.enabled)
+            onToggled: if (root.wifi) root.wifi.call("SetEnabled", [!root.wifi.enabled])
         }
         Scroll {
             y: power.height
             width: parent.width
             height: parent.height - power.height
             clip: true
-            contentHeight: nets.height
+            contentHeight: (root.wifi && root.wifi.enabled) ? nets.height : 0
             Column {
                 id: nets
                 width: parent.width
-                visible: root.wifi.enabled
+                visible: !!(root.wifi && root.wifi.enabled)
                 Repeater {
                     // Строки живут постоянно и только меняют данные: модель — число сетей, строка берёт свою сеть по
                     // номеру. Раньше моделью был сам список, собиравшийся при открытии раздела: 18 строк — это
                     // 40–70 мс в потоке интерфейса, замирание в начале перехода и на каждом обновлении списка
                     // (замер 2 декабря 2026, docs/SMOOTH.md)
-                    model: root.wifi.networks.length
+                    model: (root.wifi && root.wifi.networks) ? root.wifi.networks.length : 0
                     delegate: Item {
                         id: row
                         required property int index
-                        readonly property var modelData: root.wifi.networks[index]
+                        readonly property var modelData: (root.wifi && root.wifi.networks ? root.wifi.networks[index] : null)
                                                          ?? ({ ssid: "", strength: 0, active: false, known: false, secure: false })
-                        readonly property bool connecting: modelData.active && root.wifi.state === "connecting"
+                        readonly property bool connecting: modelData.active && root.wifi && root.wifi.state === "connecting"
                         width: parent.width
                         height: 58
                         Rectangle { width: parent.width; height: 1; color: Theme.surfaceHigh }
@@ -148,8 +151,10 @@ Item {
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            x: 34
-                            width: parent.width - x - status.width - 12
+                            anchors.left: parent.left
+                            anchors.leftMargin: 34
+                            anchors.right: status.left
+                            anchors.rightMargin: 12
                             elide: Text.ElideRight
                             text: row.modelData.ssid
                             font.family: Theme.soft

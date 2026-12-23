@@ -105,10 +105,30 @@ void AppLauncher::setDeskBoost(bool on)
 
 bool AppLauncher::writeFile(const QByteArray &path, const char *value)
 {
+    if (!value)
+        return false;
+    const size_t len = strlen(value);
+    if (len == 0)
+        return false;
     const int fd = ::open(path.constData(), O_WRONLY | O_CLOEXEC);
     if (fd < 0)
         return false;
-    const bool ok = ::write(fd, value, strlen(value)) == ssize_t(strlen(value));
+    size_t done = 0;
+    bool ok = true;
+    while (done < len) {
+        const ssize_t n = ::write(fd, value + done, len - done);
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            ok = false;
+            break;
+        }
+        if (n == 0) {
+            ok = false;
+            break;
+        }
+        done += size_t(n);
+    }
     ::close(fd);
     return ok;
 }
@@ -195,15 +215,20 @@ void AppLauncher::closeAll()
         finishClosing();
         return;
     }
-    for (QProcess *proc : std::as_const(m_running))
+    const QList<QProcess *> initial = m_running.values();
+    for (QProcess *proc : initial)
         proc->terminate();
     QTimer::singleShot(2000, this, [this] {
-        for (QProcess *proc : std::as_const(m_running)) {
+        const QList<QProcess *> remaining = m_running.values();
+        if (remaining.isEmpty()) {
+            finishClosing();
+            return;
+        }
+        for (QProcess *proc : remaining) {
             qCWarning(lcApps, "pid %lld не закрылась за 2 с — SIGKILL", proc->processId());
             proc->kill();
-            proc->waitForFinished(500);
         }
-        finishClosing();
+        QTimer::singleShot(300, this, &AppLauncher::finishClosing);
     });
 }
 

@@ -6,6 +6,9 @@ import Naomi.Ui
 SetPage {
     id: page
     readonly property var audio: naomiPhone.audio
+    readonly property int vol: audio && audio.volume !== undefined ? audio.volume : 0
+    readonly property bool isMuted: !!(audio && audio.muted)
+    readonly property string outName: audio && audio.output ? audio.output : "other"
     Settings {
         id: corAudio
         location: "file:///var/lib/naomi/state/cor_features.conf"
@@ -13,21 +16,21 @@ SetPage {
         property bool multiAudio: false
     }
     title: Lang.t("Звук", "Sound")
-    note: (audio.muted ? Lang.t("без звука", "muted") : audio.volume + "%")
-          + " · " + (corAudio.multiAudio ? Lang.t("мульти-аудио", "multi-audio") : Theme.outputLabel(audio.output))
+    note: (isMuted ? Lang.t("без звука", "muted") : vol + "%")
+          + " · " + (corAudio.multiAudio ? Lang.t("мульти-аудио", "multi-audio") : Theme.outputLabel(outName))
 
     SetFat {
-        icon: page.audio.muted ? "volume_off" : "volume_up"
+        icon: page.isMuted ? "volume_off" : "volume_up"
         label: Lang.t("Громкость", "Volume")
-        note: page.audio.volume + "%"
-        value: page.audio.volume / 100
-        onMoved: (v) => page.audio.call("SetVolume", [v * 100])
+        note: page.vol + "%"
+        value: page.vol / 100
+        onMoved: (v) => { if (page.audio) page.audio.call("SetVolume", [Math.max(0, Math.min(100, v * 100))]) }
     }
     Item { width: 1; height: 10 }
     SetSwitchRow {
         title: Lang.t("Без звука", "Mute")
-        on: page.audio.muted
-        onToggled: page.audio.call("SetMuted", [!page.audio.muted])
+        on: page.isMuted
+        onToggled: if (page.audio) page.audio.call("SetMuted", [!page.isMuted])
     }
     SetSwitchRow {
         title: Lang.t("Мульти-аудио", "Multi-Audio")
@@ -37,6 +40,6 @@ SetPage {
     }
     SetInfo {
         key: Lang.t("Выход", "Output")
-        value: corAudio.multiAudio ? Lang.t("все выходы (combine-sink)", "all sinks (combine-sink)") : Theme.outputLabel(page.audio.output)
+        value: corAudio.multiAudio ? Lang.t("все выходы (combine-sink)", "all sinks (combine-sink)") : Theme.outputLabel(page.outName)
     }
 }

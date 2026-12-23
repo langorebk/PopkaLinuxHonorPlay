@@ -11,19 +11,20 @@ SetPage {
     signal newsRequested()
     back: Lang.t("система", "system")
 
-    readonly property var u: naomiPhone.update
+    readonly property var u: naomiPhone.update || ({})
     readonly property bool busy: u.state === "checking" || u.state === "installing"
     readonly property bool installing: u.state === "installing"
     readonly property bool reboot: u.state === "reboot"
-    readonly property bool has: u.count > 0 && !reboot
+    readonly property bool has: (u.count || 0) > 0 && !reboot
     readonly property int groups: {
         const seen = {}
-        for (const p of u.packages) seen[p.origin] = true
+        for (const p of (u.packages || [])) seen[p.origin] = true
         return Object.keys(seen).length
     }
-    readonly property int freshNews: u.news.filter(n => n.fresh).length
-    function day(sec) { return Lang.day(sec) }
+    readonly property int freshNews: (u.news || []).filter(n => n.fresh).length
+    function day(sec) { return sec ? Lang.day(sec) : "—" }
     function clock(sec) {
+        if (!sec) return "—"
         const d = new Date(sec * 1000), today = new Date()
         return d.toDateString() === today.toDateString() ? Qt.formatTime(d, "HH:mm") : day(sec)
     }
@@ -47,24 +48,24 @@ SetPage {
     SetHeroCount {
         width: parent.width
         word: !(page.has || (page.installing && page.u.total > 0))
-        big: page.installing && page.u.total > 0 ? page.u.done
-           : page.has ? page.u.count
-           : page.reboot ? Lang.t("Готово", "Done") : page.busy ? "…" : page.u.checked > 0 ? Lang.t("Свежая", "Up to date") : Lang.t("Проверьте", "Check")
-        small: page.installing && page.u.total > 0 ? Lang.t("из ", "of ") + page.u.total : Lang.n(page.u.count, "пакет", "пакета", "пакетов", "package", "packages")
-        bars: page.reboot ? [] : page.u.packages.map((p, i) => ({
+        big: page.installing && (page.u.total || 0) > 0 ? Math.min(page.u.done || 0, page.u.total)
+           : page.has ? (page.u.count || 0)
+           : page.reboot ? Lang.t("Готово", "Done") : page.busy ? "…" : (page.u.checked || 0) > 0 ? Lang.t("Свежая", "Up to date") : Lang.t("Проверьте", "Check")
+        small: page.installing && (page.u.total || 0) > 0 ? Lang.t("из ", "of ") + page.u.total : Lang.n(page.u.count || 0, "пакет", "пакета", "пакетов", "package", "packages")
+        bars: page.reboot ? [] : (page.u.packages || []).map((p, i) => ({
             tall: p.important || p.pre,
-            color: page.installing ? (i < page.u.done ? Theme.text : i === page.u.done ? Theme.amber : "#34322d")
+            color: page.installing ? (i < (page.u.done || 0) ? Theme.text : i === (page.u.done || 0) ? Theme.amber : "#34322d")
                                    : p.important || p.pre ? Theme.amber : Theme.muted }))
-        caption: page.u.state === "failed" ? Lang.sys(page.u.error)
+        caption: page.u.state === "failed" ? Lang.sys(page.u.error || "")
                : page.has || page.installing ? Lang.t("высокие — важные: загрузка, сеть, пробные версии", "tall bars are the important ones: boot, network, preview versions")
-               : Lang.sys(page.u.result)
+               : Lang.sys(page.u.result || "")
         stats: page.has || page.installing
-               ? [[page.u.important, Lang.t("важных", "important")], [page.groups, Lang.n(page.groups, "программа", "программы", "программ", "app", "apps")],
-                  [page.u.kernelNew !== "" ? page.u.kernelNew : Lang.t("наше", "ours"), Lang.t("ядро", "kernel")]]
-               : [[page.u.checked > 0 ? page.clock(page.u.checked) : "—", Lang.t("проверено", "checked")],
-                  [page.u.rollbackAt > 0 ? Lang.t("есть", "yes") : Lang.t("нет", "no"), Lang.t("копия", "backup")],
-                  [page.u.kernelNew !== "" ? page.u.kernelNew : page.u.kernelOurs ? Lang.t("наше", "ours") : Lang.t("чужое", "not ours"),
-                   page.u.kernelNew !== "" ? Lang.t("вышло ядро", "new kernel") : Lang.t("ядро", "kernel"), !page.u.kernelOurs]]
+               ? [[page.u.important || 0, Lang.t("важных", "important")], [page.groups, Lang.n(page.groups, "программа", "программы", "программ", "app", "apps")],
+                  [page.u.kernelNew ? page.u.kernelNew : Lang.t("наше", "ours"), Lang.t("ядро", "kernel")]]
+               : [[(page.u.checked || 0) > 0 ? page.clock(page.u.checked) : "—", Lang.t("проверено", "checked")],
+                  [(page.u.rollbackAt || 0) > 0 ? Lang.t("есть", "yes") : Lang.t("нет", "no"), Lang.t("копия", "backup")],
+                  [page.u.kernelNew ? page.u.kernelNew : page.u.kernelOurs ? Lang.t("наше", "ours") : Lang.t("чужое", "not ours"),
+                   page.u.kernelNew ? Lang.t("вышло ядро", "new kernel") : Lang.t("ядро", "kernel"), page.u.kernelOurs === false]]
     }
     Item { width: 1; height: 18 }
     SetRow {
@@ -84,16 +85,16 @@ SetPage {
     SetRow {   // ядро отсюда не обновляется: tools/kernel на Mac
         chevron: false
         title: Lang.t("Ядро", "Kernel")
-        warn: !page.u.kernelOurs || !page.u.kernelPinned
+        warn: page.u.kernelOurs === false || page.u.kernelPinned === false
         value: !page.u.kernelOurs ? Lang.t("правки заряда нет", "no charge patch") : !page.u.kernelPinned ? Lang.t("не закреплено", "not pinned")
-             : page.u.kernelNew !== "" ? page.u.kernelNew + Lang.t(" · пересборка на mac", " · rebuild on mac") : Lang.t("наше · правка есть", "ours · patched")
-        lit: page.u.kernelNew !== ""
+             : page.u.kernelNew ? page.u.kernelNew + Lang.t(" · пересборка на mac", " · rebuild on mac") : Lang.t("наше · правка есть", "ours · patched")
+        lit: !!page.u.kernelNew
     }
     SetRow {   // Qt отсюда не обновляется: под него на Mac собираются движок браузера и оболочка
-        visible: page.u.qtNew !== ""
+        visible: !!page.u.qtNew
         chevron: false
         title: "Qt"
-        value: page.u.qtNew + Lang.t(" · сборка на mac", " · build on mac")
+        value: (page.u.qtNew || "") + Lang.t(" · сборка на mac", " · build on mac")
         lit: true
     }
     Item { width: 1; height: 12 }
@@ -105,20 +106,20 @@ SetPage {
             : page.armed === "reboot" || page.armed === "install" ? Lang.t("Нажми ещё раз", "Tap again")
             : page.reboot ? Lang.t("Перезагрузить", "Reboot") : page.has ? Lang.t("Установить", "Install") : Lang.t("Проверить", "Check")
         onClicked: {
-            if (page.reboot) page.confirm("reboot", () => naomiPhone.system.call("Reboot"))
-            else if (page.has) page.confirm("install", () => page.u.call("Install"))
-            else page.u.call("Check")
+            if (page.reboot) page.confirm("reboot", () => { if (naomiPhone.system) naomiPhone.system.call("Reboot") })
+            else if (page.has) page.confirm("install", () => { if (naomiPhone.update) naomiPhone.update.call("Install") })
+            else if (naomiPhone.update) naomiPhone.update.call("Check")
         }
     }
     Item { width: 1; height: 2 }
     SetRow {
         line: false
         chevron: false
-        enabled: page.u.rollbackAt > 0 && !page.busy
+        enabled: (page.u.rollbackAt || 0) > 0 && !page.busy && !page.reboot
         opacity: enabled ? 1 : 0.45
         warn: enabled
         title: page.armed === "rollback" ? Lang.t("Нажми ещё раз", "Tap again") : Lang.t("Вернуть как было", "Roll back")
-        value: page.u.rollbackAt > 0 ? Lang.t("до ", "to ") + page.day(page.u.rollbackAt) : Lang.t("копии нет", "no backup")
-        onOpened: page.confirm("rollback", () => page.u.call("Rollback"))
+        value: (page.u.rollbackAt || 0) > 0 ? Lang.t("до ", "to ") + page.day(page.u.rollbackAt) : Lang.t("копии нет", "no backup")
+        onOpened: page.confirm("rollback", () => { if (naomiPhone.update) naomiPhone.update.call("Rollback") })
     }
 }

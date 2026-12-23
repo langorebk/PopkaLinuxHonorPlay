@@ -16,6 +16,7 @@
 #include "phone_client.h"
 #include "power.h"
 #include "haptics.h"
+#include "torch.h"
 #include "project_file.h"
 #include "sandbox_store.h"
 #include "wallpaper_store.h"
@@ -95,6 +96,7 @@ int main(int argc, char **argv)
     SystemStats system;
     Power power;
     Haptics haptics;
+    Torch torch;
     if (!QDBusConnection::sessionBus().registerObject(QStringLiteral("/power"), &power,
                                                       QDBusConnection::ExportScriptableSlots)
         || !QDBusConnection::sessionBus().registerService(QStringLiteral("org.naomi.Shell")))
@@ -145,6 +147,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("naomiDisplay", &stats);
     ctx->setContextProperty("naomiPower", &power);
     ctx->setContextProperty("naomiHaptics", &haptics);
+    ctx->setContextProperty("naomiTorch", &torch);
     ctx->setContextProperty("naomiPhone", &phone);
     ctx->setContextProperty("naomiSystem", &system);
     ctx->setContextProperty("naomiApps", &apps);

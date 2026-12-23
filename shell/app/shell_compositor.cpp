@@ -5,6 +5,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMimeData>
+#include <QScopedValueRollback>
 #include <QWaylandSeat>
 #include <QWaylandSurface>
 
@@ -35,11 +36,13 @@ void ShellCompositor::retainedSelectionReceived(QMimeData *mime)
         return;
     m_shellOwns = false;
     auto *copy = new QMimeData;
-    for (const QString &format : mime->formats())
+    for (const QString &format : mime->formats()) {
+        if (!mime->hasFormat(format))
+            continue;
         copy->setData(format, mime->data(format));
-    m_fromClient = true;
+    }
+    QScopedValueRollback<bool> guard(m_fromClient, true);
     QGuiApplication::clipboard()->setMimeData(copy);   // dataChanged — сразу, внутри
-    m_fromClient = false;
 }
 
 // оболочка положила в буфер — программам
@@ -58,16 +61,23 @@ void ShellCompositor::offerShellClipboard()
     // при следующей смене фокуса
     if (!mime || mime->formats().isEmpty() || !focusHasDataDevice())
         return;
-    QMimeData offer;
-    for (const QString &format : mime->formats())
-        offer.setData(format, mime->data(format));
+    static QMimeData *activeOffer = nullptr;
+    auto *offer = new QMimeData;
+    offer->setParent(this);
+    for (const QString &format : mime->formats()) {
+        if (!mime->hasFormat(format))
+            continue;
+        offer->setData(format, mime->data(format));
+    }
     // текст — и с кодировкой: её ждут программы не на Qt (GTK, SDL); Qt понимает оба вида
     const QString utf8 = QStringLiteral("text/plain;charset=utf-8");
-    if (offer.hasFormat(QStringLiteral("text/plain")) && !offer.hasFormat(utf8))
-        offer.setData(utf8, mime->data(QStringLiteral("text/plain")));
-    m_offering = true;
-    overrideSelection(&offer);
-    m_offering = false;
+    if (offer->hasFormat(QStringLiteral("text/plain")) && !offer->hasFormat(utf8))
+        offer->setData(utf8, mime->data(QStringLiteral("text/plain")));
+    QScopedValueRollback<bool> guard(m_offering, true);
+    overrideSelection(offer);
+    if (activeOffer && activeOffer != offer)
+        activeOffer->deleteLater();
+    activeOffer = offer;
 }
 
 bool ShellCompositor::focusHasDataDevice() const
@@ -77,7 +87,7 @@ bool ShellCompositor::focusHasDataDevice() const
     if (!focus)
         return true;
     QtWayland::DataDevice *device = QWaylandSeatPrivate::get(seat)->dataDevice();
-    return device && device->resourceMap().value(focus->waylandClient());
+    return device && focus->waylandClient() && device->resourceMap().value(focus->waylandClient());
 }
 
 QWaylandTouch *ShellCompositor::createTouchDevice(QWaylandSeat *seat)

@@ -11,7 +11,8 @@ SetPage {
     readonly property bool paired: w.address !== ""
     property real nowS: Date.now() / 1000
     property bool confirmForget: false
-    onVisibleChanged: { nowS = Date.now() / 1000; confirmForget = false; if (!visible && w.state === "searching") w.call("StopSearch") }
+    readonly property int seenFreshS: 4200
+    onVisibleChanged: { nowS = Date.now() / 1000; confirmForget = false; if (!visible && w && w.state === "searching") w.call("StopSearch") }
     Connections { target: page.w; function onLastSeenChanged() { page.nowS = Date.now() / 1000 } }
     Timer {   // «N мин назад» — раз в минуту, пока страница на экране
         interval: 60000
@@ -33,7 +34,7 @@ SetPage {
     }
 
     // заряд, как его считает приложение для iPhone: на батарее — с какого времени и сколько осталось
-    readonly property bool onBattery: w.since > 0 && w.plugged === 0 && !w.usb
+    readonly property bool onBattery: w && w.since > 0 && !(w.plugged > 0) && !w.usb
     readonly property real leftH: onBattery && w.rate > 0 && w.percent >= 0
                                   ? Math.max(0, w.percent / w.rate - (nowS - w.lastSeen) / 3600) : -1
     readonly property string stateLine: {
@@ -42,7 +43,7 @@ SetPage {
         case "searching": return Lang.t("ищу часы рядом…", "looking for a watch…")
         case "pairing": return Lang.t("привязываюсь…", "pairing…")
         case "exchanging": return Lang.t("● на связи · сейчас", "● connected · now")
-        case "waiting": return w.lastSeen > 0 ? (nowS - w.lastSeen < 3600 + 600 ? "● " : "") + Lang.t("на связи · ", "seen · ") + ago(w.lastSeen)
+        case "waiting": return w.lastSeen > 0 ? (nowS - w.lastSeen < seenFreshS ? "● " : "") + Lang.t("на связи · ", "seen · ") + ago(w.lastSeen)
                                               : Lang.t("ждёт визита часов", "waiting for the watch")
         default: return Lang.t("часы не привязаны", "no watch paired")
         }
@@ -60,7 +61,7 @@ SetPage {
 
     title: paired ? w.name || "PopkaWatch" : Lang.t("Часы", "Watch")
     note: stateLine
-    noteColor: w.state === "exchanging" || (w.state === "waiting" && w.lastSeen > 0 && nowS - w.lastSeen < 4200) ? Theme.amber : Theme.muted
+    noteColor: w.state === "exchanging" || (w.state === "waiting" && w.lastSeen > 0 && nowS - w.lastSeen < seenFreshS) ? Theme.amber : Theme.muted
 
     SetHeroWatch {
         visible: page.paired

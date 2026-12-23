@@ -8,6 +8,7 @@ add_executable(naomi-shell main_mainline.cpp mainline_stubs.h
     thread_boost.cpp thread_boost.h
     power.cpp power.h
     haptics.h
+    torch.h
     project_file.cpp project_file.h
     wallpaper_store.cpp wallpaper_store.h
     gallery_store.cpp gallery_store.h
@@ -60,6 +61,7 @@ add_executable(naomi-shell main.cpp
     frame_meter.cpp frame_meter.h
     power.cpp power.h
     haptics.h
+    torch.h
     project_file.cpp project_file.h
     wallpaper_store.cpp wallpaper_store.h
     system_stats.cpp system_stats.h

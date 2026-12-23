@@ -46,18 +46,22 @@ Cut cut(const QString &file, double cx, double cy, double scale, int screenW, in
         }
     }
     QImage img = reader.read();
-    if (img.isNull()) {
+    if (img.isNull() || img.width() <= 0 || img.height() <= 0) {
         qWarning("naomi: обои: %s не читается: %s", qPrintable(file), qPrintable(reader.errorString()));
         return {};
     }
     const double k = std::max(double(screenW) / img.width(), double(screenH) / img.height()) * std::max(1.0, scale);
-    const double w = screenW / k, h = screenH / k;   // видимая часть в пикселях прочитанной картинки
-    const double x = std::clamp(cx * img.width() - w / 2, 0.0, img.width() - w);
-    const double y = std::clamp(cy * img.height() - h / 2, 0.0, img.height() - h);
-    const QRect part(qRound(x), qRound(y), std::min(qRound(w), img.width()), std::min(qRound(h), img.height()));
+    const double w = std::min(double(img.width()), screenW / k);
+    const double h = std::min(double(img.height()), screenH / k);   // видимая часть в пикселях прочитанной картинки
+    const double x = std::clamp(cx * img.width() - w / 2, 0.0, std::max(0.0, img.width() - w));
+    const double y = std::clamp(cy * img.height() - h / 2, 0.0, std::max(0.0, img.height() - h));
+    QRect part(qRound(x), qRound(y), std::min(qRound(w), img.width()), std::min(qRound(h), img.height()));
+    part &= img.rect();
+    if (part.isEmpty())
+        return {};
     QImage out = img.copy(part);
-    if (out.width() > screenW)
-        out = out.scaled(screenW, screenH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (out.width() > screenW || out.height() > screenH)
+        out = out.scaled(screenW, screenH, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
     out = out.convertToFormat(QImage::Format_RGB888);
 
     QDir().mkpath(cropDir());

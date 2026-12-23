@@ -31,6 +31,10 @@ Item {
         onTriggered: if (typeof naomiSystem !== "undefined" && naomiSystem) naomiSystem.refresh()
     }
 
+    readonly property var daysEn: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+    readonly property var daysRu: ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"]
+    readonly property var monsEn: ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+    readonly property var monsRu: ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЯ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"]
     readonly property bool wifiOn: naomiPhone.wifi.enabled ?? false
     readonly property bool btOn: naomiPhone.bluetooth.powered ?? false
     readonly property bool muted: naomiPhone.audio.muted ?? false
@@ -105,10 +109,8 @@ Item {
                 Text {
                     text: {
                         const d = shade.now
-                        const day = Lang.en ? ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getDay()]
-                                            : ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"][d.getDay()]
-                        const mon = Lang.en ? ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][d.getMonth()]
-                                            : ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЯ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"][d.getMonth()]
+                        const day = (Lang.en ? shade.daysEn : shade.daysRu)[d.getDay()]
+                        const mon = (Lang.en ? shade.monsEn : shade.monsRu)[d.getMonth()]
                         return day + " " + d.getDate() + " " + mon
                     }
                     font.family: Theme.term
@@ -326,12 +328,37 @@ Item {
                 }
             }
 
-            // Нижний ряд быстрых действий: Скриншот и Меню питания
+            // Нижний ряд быстрых действий: Фонарик, Скриншот и Меню питания
             Row {
                 width: parent.width
-                spacing: 10
+                spacing: 8
                 Rectangle {
-                    width: (parent.width - 10) / 2
+                    width: (parent.width - 16) / 3
+                    height: 36
+                    radius: 12
+                    readonly property bool lit: (typeof naomiTorch !== "undefined" && naomiTorch) ? naomiTorch.on : false
+                    color: lit ? Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.22) : (torchQsMa.pressed ? "#262014" : "#161616")
+                    border.width: 1
+                    border.color: lit || torchQsMa.pressed ? Theme.amber : "#2b2b2b"
+                    Text {
+                        anchors.centerIn: parent
+                        text: Lang.t("СВЕТ", "TORCH")
+                        font.family: Theme.term
+                        font.pixelSize: 10
+                        font.letterSpacing: 1
+                        color: parent.lit ? Theme.amber : Theme.text
+                    }
+                    MouseArea {
+                        id: torchQsMa
+                        anchors.fill: parent
+                        onClicked: {
+                            if (typeof naomiTorch !== "undefined" && naomiTorch)
+                                naomiTorch.toggle()
+                        }
+                    }
+                }
+                Rectangle {
+                    width: (parent.width - 16) / 3
                     height: 36
                     radius: 12
                     color: shotQsMa.pressed ? "#262014" : "#161616"
@@ -339,7 +366,7 @@ Item {
                     border.color: shotQsMa.pressed ? Theme.amber : "#2b2b2b"
                     Text {
                         anchors.centerIn: parent
-                        text: Lang.t("СКРИНШОТ", "SCREENSHOT")
+                        text: Lang.t("СКРИН", "SHOT")
                         font.family: Theme.term
                         font.pixelSize: 10
                         font.letterSpacing: 1
@@ -352,7 +379,7 @@ Item {
                     }
                 }
                 Rectangle {
-                    width: (parent.width - 10) / 2
+                    width: (parent.width - 16) / 3
                     height: 36
                     radius: 12
                     color: pwrQsMa.pressed ? "#2b1616" : "#161616"
