@@ -4,6 +4,7 @@
 // и перезагрузка в загрузчик (FASTBOOT MODE — для прошивки с Mac; просьба владельца, 2 декабря 2026).
 // Обе — со второго касания: первое меняет надпись и ждёт 4 с (как раньше плитка, docs/NAOMID.md «Система»).
 import QtQuick
+import QtCore
 import Naomi.Ui
 
 SetPage {
@@ -18,6 +19,13 @@ SetPage {
     signal browserRequested()
     signal sandboxRequested()
     property string armed: ""        // какая строка ждёт второго касания: "reboot", "fastboot"
+    Settings {
+        id: corFeatures
+        location: "file:///var/lib/naomi/state/cor_features.conf"
+        category: "cor_features"
+        property bool threeFingerShot: false
+        property bool hapticsEnabled: false
+    }
     function confirm(what, method) {
         if (armed === what) {
             armed = ""
@@ -89,6 +97,18 @@ SetPage {
         sub: Lang.t("счётчик кадров поверх экрана", "frame counter on top of the screen")
         on: page.hudOn
         onToggled: page.hudToggled()
+    }
+    SetSwitchRow {
+        title: Lang.t("Скриншот тремя пальцами", "3-finger screenshot")
+        sub: Lang.t("свайп тремя пальцами вниз", "swipe down with three fingers")
+        on: corFeatures.threeFingerShot
+        onToggled: corFeatures.threeFingerShot = !corFeatures.threeFingerShot
+    }
+    SetSwitchRow {
+        title: Lang.t("Глобальный хаптик", "Global haptics")
+        sub: Lang.t("виброотклик нажатий и жестов", "haptic feedback for taps and gestures")
+        on: corFeatures.hapticsEnabled
+        onToggled: corFeatures.hapticsEnabled = !corFeatures.hapticsEnabled
     }
     SetRow {   // обновление системы без ядра (docs/UPDATE.md)
         title: Lang.t("Обновления", "Updates")

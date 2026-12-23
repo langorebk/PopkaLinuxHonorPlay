@@ -22,6 +22,39 @@ Item {
     id: root
 
     property string app: ""                 // открытая программа; "" — главный экран
+    property var recentApps: []             // история открытых программ (для Recents / переключения по нижней полоске)
+    property bool recentsOpen: false
+    property string splitTopApp: ""
+    property string splitBottomApp: ""
+    property real splitRatio: 0.5
+    property string floatingApp: ""
+    property real floatX: 24
+    property real floatY: 110
+    property real floatW: 320
+    property real floatH: 480
+    Settings {
+        id: corFeatures
+        location: "file:///var/lib/naomi/state/cor_features.conf"
+        category: "cor_features"
+        property bool threeFingerShot: false
+        property bool hapticsEnabled: false
+    }
+    property real shotFlash: 0
+    function haptic(ms) {
+        if (!corFeatures.hapticsEnabled) return
+        if (typeof naomiHaptics !== "undefined" && naomiHaptics)
+            naomiHaptics.pulse(ms || 35)
+    }
+    function takeScreenshot() {
+        root.shotFlash = 0.85
+        shotFlashAnim.restart()
+        root.grabToImage(function(result) {
+            if (!result) return
+            const ts = Math.floor(Date.now() / 1000)
+            const dir = "/home/droidian/Pictures/Screenshots"
+            result.saveToFile(dir + "/shot_" + ts + ".png")
+        })
+    }
     property string settingsSection: ""     // раздел «Настроек» ("wifi", "bluetooth"), пока их страница ещё создаётся
     // Программа над главным — Naomi.Ui Axis (переходы Попка Студио для 7″, docs/SHELL.md «Переходы»):
     // 0 — главный, 1 — программа. Открыть — вбок, так же, как раздел внутри «Настроек» (0,30 с: главный уезжает
@@ -276,7 +309,48 @@ Item {
     // делается один раз, в фоне после запуска оболочки, — дальше она живёт, как процесс); страница экрана
     // проекта или заставка программы, которая только запускается, загрузилась (appLoader, в фоне: создание
     // прямо во время анимации стоило пропущенного кадра на каждое открытие).
+    function pushRecent(name) {
+        if (!name || name === "" || name.startsWith("screen:")) return
+        const next = recentApps.filter(x => x !== name)
+        next.unshift(name)
+        recentApps = next.slice(0, 12)
+    }
+    function buildRecentsModel() {
+        const out = []
+        const sbxs = naomiSandbox.apps ?? []
+        const seen = {}
+        const labelFor = (id) => {
+            if (id === "settings") return { title: Lang.t("Настройки", "Settings"), icon: "settings", isSandbox: false, pkg: "" }
+            if (id === "gallery") return { title: Lang.t("Галерея", "Gallery"), icon: "gallery", isSandbox: false, pkg: "" }
+            if (id === "camera") return { title: Lang.t("Камера", "Camera"), icon: "camera", isSandbox: false, pkg: "" }
+            if (id === "web") return { title: Lang.t("Браузер", "Browser"), icon: "web", isSandbox: false, pkg: "" }
+            if (id.startsWith("sandbox:")) {
+                const pkg = id.substring(8)
+                const s = sbxs.find(x => x.pkg === pkg)
+                return { title: (s && s.name) ? s.name : pkg, icon: (s && s.icon) ? s.icon : "shield", isSandbox: true, pkg: pkg }
+            }
+            return { title: id, icon: "shield", isSandbox: false, pkg: "" }
+        }
+        // Include open history + any running sandboxes
+        const ids = recentApps.slice()
+        for (let i = 0; i < sbxs.length; ++i) {
+            if (sbxs[i].status && sbxs[i].status.state === "running") {
+                const sid = "sandbox:" + sbxs[i].pkg
+                if (!ids.includes(sid)) ids.push(sid)
+            }
+        }
+        for (let i = 0; i < ids.length; ++i) {
+            const id = ids[i]
+            if (seen[id]) continue
+            seen[id] = true
+            const meta = labelFor(id)
+            out.push({ id: id, title: meta.title, icon: meta.icon, isSandbox: meta.isSandbox, pkg: meta.pkg, active: id === root.app })
+        }
+        return out
+    }
     function openApp(name, section = "") {
+        recentsOpen = false
+        pushRecent(name)
         if (app.startsWith("screen:") && name !== app && appAx.atRest)
             appAx.jump(0)                   // с экрана проекта в программу: переход открытия заново, от главного
         if (name === "settings") {
@@ -593,6 +667,21 @@ Item {
                       : 1)
                    : 1 / naomiDensity
             transformOrigin: Item.TopLeft
+            // Compensate QtWayland double-scaling (outputScale=1 / dpr=2.75) on GLSurfaceView wl_subsurface children
+            onChildrenChanged: {
+                if (!root.app.startsWith("sandbox:")) return
+                for (let i = 0; i < children.length; ++i) {
+                    const ch = children[i]
+                    if (ch && ch.surface !== undefined && ch !== appSurface) {
+                        ch.scale = naomiDensity
+                        ch.transformOrigin = Item.TopLeft
+                        if (ch.surface && ch.surface.subsurfacePosition) {
+                            ch.x = ch.surface.subsurfacePosition.x
+                            ch.y = ch.surface.subsurfacePosition.y
+                        }
+                    }
+                }
+            }
             onSurfaceDestroyed: root.removeWindow(root.app)
             onVisibleChanged: {
                 if (visible) {
@@ -653,42 +742,103 @@ Item {
         }
     }
 
-    // жест «домой»: снизу вверх (скрываем при открытой клавиатуре)
+    // Android-стиль нижней полоски (всегда видна, кроме открытой клавиатуры):
+    //   • быстрый свайп вверх  → Домой (приложение остаётся тёплым в фоне)
+    //   • свайп вверх + пауза  → Менеджер открытых приложений (Recents)
+    //   • свайп влево/вправо   → быстрое переключение между последними приложениями
     Item {
+        id: navPillArea
         anchors.bottom: parent.bottom
-        width: parent.width; height: 30
-        visible: root.app !== "" && !root.keyboardUp
+        width: parent.width; height: 34
+        z: 56
+        visible: !root.keyboardUp && naomiPower.displayOn && root.aodAmount === 0
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom; anchors.bottomMargin: 9
-            // шире (108 → 140) и не мигает: гаснет и проявляется вместе с переходом на главный экран и обратно,
-            // в том числе за пальцем (просьба владельца, 2 декабря 2026). appAx.progress: 0 — главный, 1 — программа
-            width: 140; height: 4; radius: 2
-            color: Theme.muted
-            opacity: 0.7 * appAx.progress
+            width: homeDrag.active || pillSwipe.active ? 156 : 136
+            height: 4; radius: 2
+            color: root.recentsOpen ? Theme.amber : Theme.text
+            opacity: root.app === "" && !root.recentsOpen ? 0.35 : 0.78
+            Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 160 } }
         }
-        // палец ведёт переход (путь 260 dp от места, где жест его подхватил); смахнул вверх — домой.
-        // Путь — от положения пальца при подхвате (centroid.scenePosition), не translation: в Qt 6.10 она в
-        // момент подхвата 0, а со следующим движением сразу считается от точки касания — переход прыгал на
-        // весь порог жеста (10 dp) за кадр. Так во всех жестах оболочки
-        PointHandler { id: homeTouch }   // палец лёг в полосу — готовим слои размытия (homePrep)
+        Timer {
+            id: recentsHoldTimer
+            interval: 230
+            onTriggered: {
+                if (homeDrag.active && homeDrag.dy < -24) {
+                    homeDrag.heldRecents = true
+                    homeDrag.on = false
+                    root.recentsOpen = true
+                    root.goHome()
+                }
+            }
+        }
+        PointHandler { id: homeTouch }
         DragHandler {
             id: homeDrag
             target: null
             xAxis.enabled: false
             property bool on: false
+            property bool heldRecents: false
             property real ty0: 0
-            property real vy: 0       // последняя на ходу: к концу жеста Qt её обнуляет
+            property real dy: 0
+            property real vy: 0
             onActiveChanged: {
                 if (active) {
-                    on = root.appGestureBegin(true)
-                    ty0 = centroid.scenePosition.y; vy = 0
-                } else if (on) {
+                    heldRecents = false
+                    ty0 = centroid.scenePosition.y; dy = 0; vy = 0
+                    on = root.app !== "" ? root.appGestureBegin(true) : false
+                    recentsHoldTimer.restart()
+                    return
+                }
+                recentsHoldTimer.stop()
+                if (heldRecents) {
+                    heldRecents = false
+                    return
+                }
+                if (dy < -75 && Math.abs(vy) < 420) {
+                    root.recentsOpen = true
+                    if (root.app !== "") root.goHome()
+                    on = false
+                    return
+                }
+                if (root.app === "" && dy < -32) {
+                    root.recentsOpen = true
+                    return
+                }
+                if (on) {
                     on = false
                     root.appGestureEnd(true, vy)
                 }
             }
-            onTranslationChanged: if (active && on) { vy = centroid.velocity.y; appAx.dragMove(centroid.scenePosition.y - ty0) }
+            onTranslationChanged: {
+                if (!active) return
+                dy = centroid.scenePosition.y - ty0
+                vy = centroid.velocity.y
+                if (Math.abs(vy) > 550) recentsHoldTimer.stop()
+                if (on && !heldRecents) appAx.dragMove(dy)
+            }
+        }
+        DragHandler {
+            id: pillSwipe
+            target: null
+            yAxis.enabled: false
+            property real tx0: 0
+            property real dx: 0
+            onActiveChanged: {
+                if (active) { tx0 = centroid.scenePosition.x; dx = 0; return }
+                if (Math.abs(dx) < 38 || root.recentApps.length === 0) return
+                const cur = root.recentApps.indexOf(root.app)
+                if (dx < 0) {
+                    const nextIdx = cur < 0 ? 0 : (cur + 1) % root.recentApps.length
+                    root.openApp(root.recentApps[nextIdx])
+                } else {
+                    const prevIdx = cur < 0 ? 0 : (cur - 1 + root.recentApps.length) % root.recentApps.length
+                    root.openApp(root.recentApps[prevIdx])
+                }
+            }
+            onTranslationChanged: if (active) dx = centroid.scenePosition.x - tx0
         }
     }
 
@@ -898,6 +1048,212 @@ Item {
             naomiPhone.audio.call("VolumeKeyDark", [direction])
         }
     }
+    // Плавающее окно (Floating Window) — перетаскиваемое окно поверх рабочего стола / приложения
+    Rectangle {
+        id: floatWin
+        visible: root.floatingApp !== "" && !root.recentsOpen
+        z: 36
+        x: Math.max(8, Math.min(root.width - width - 8, root.floatX))
+        y: Math.max(Theme.statusBarHeight + 6, Math.min(root.height - height - 40, root.floatY))
+        width: root.floatW
+        height: root.floatH
+        radius: 20
+        color: "#0e0e0e"
+        border.width: 1.5
+        border.color: Theme.amberEdge
+
+        // Заголовок для перетаскивания + кнопки развернуть/закрыть
+        Rectangle {
+            id: floatHead
+            width: parent.width
+            height: 36
+            radius: 20
+            color: "#161616"
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 14; color: "#161616" }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#2b2b2b" }
+            Text {
+                x: 14
+                width: parent.width - 90
+                elide: Text.ElideRight
+                anchors.verticalCenter: parent.verticalCenter
+                text: (root.floatingApp.startsWith("sandbox:") ? root.floatingApp.substring(8) : root.floatingApp).toUpperCase()
+                font.family: Theme.term; font.pixelSize: 10; font.letterSpacing: 1
+                color: Theme.amber
+            }
+            Row {
+                anchors.right: parent.right; anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                Rectangle {
+                    width: 22; height: 22; radius: 11; color: "#252525"
+                    Text { anchors.centerIn: parent; text: "⤢"; font.pixelSize: 11; color: Theme.text }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            const id = root.floatingApp
+                            root.floatingApp = ""
+                            root.openApp(id)
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 22; height: 22; radius: 11; color: "#2d1a1a"
+                    Text { anchors.centerIn: parent; text: "×"; font.pixelSize: 13; color: "#d96b6b" }
+                    MouseArea { anchors.fill: parent; onClicked: root.floatingApp = "" }
+                }
+            }
+            DragHandler {
+                target: null
+                property real ox: 0
+                property real oy: 0
+                onActiveChanged: if (active) { ox = root.floatX; oy = root.floatY }
+                onTranslationChanged: if (active) {
+                    root.floatX = ox + translation.x
+                    root.floatY = oy + translation.y
+                }
+            }
+        }
+        Loader {
+            anchors.left: parent.left; anchors.right: parent.right
+            anchors.top: floatHead.bottom; anchors.bottom: parent.bottom
+            anchors.margins: 4
+            clip: true
+            active: root.floatingApp === "settings" || root.floatingApp.startsWith("sandbox:")
+            sourceComponent: root.floatingApp === "settings" ? floatSettingsComp : floatSbxComp
+        }
+        Component { id: floatSettingsComp; SettingsPage { open: root.floatingApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
+        Component { id: floatSbxComp; SandboxAppPage { pkg: root.floatingApp.startsWith("sandbox:") ? root.floatingApp.substring(8) : ""; onBackRequested: root.floatingApp = "" } }
+    }
+
+    // Режим разделённого экрана (Split-Screen) с перетаскиваемым разделителем
+    Item {
+        id: splitLayer
+        visible: root.splitTopApp !== "" && !root.recentsOpen
+        z: 35
+        x: 0; y: Theme.statusBarHeight
+        width: parent.width
+        height: parent.height - Theme.statusBarHeight - 36
+        readonly property real topH: Math.max(140, Math.min(height - 160, height * root.splitRatio - 10))
+
+        Rectangle {
+            width: parent.width; height: splitLayer.topH
+            color: "#0b0b0b"; clip: true
+            Loader {
+                anchors.fill: parent
+                active: root.splitTopApp === "settings" || root.splitTopApp.startsWith("sandbox:")
+                sourceComponent: root.splitTopApp === "settings" ? splitTopSet : splitTopSbx
+            }
+            Component { id: splitTopSet; SettingsPage { open: root.splitTopApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
+            Component { id: splitTopSbx; SandboxAppPage { pkg: root.splitTopApp.startsWith("sandbox:") ? root.splitTopApp.substring(8) : ""; onBackRequested: root.splitTopApp = "" } }
+        }
+
+        // Разделитель с кнопкой выхода из сплита
+        Rectangle {
+            y: splitLayer.topH
+            width: parent.width; height: 20
+            color: "#161616"
+            Rectangle { anchors.centerIn: parent; width: 56; height: 4; radius: 2; color: Theme.amber }
+            Text {
+                anchors.right: parent.right; anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                text: "×"
+                font.pixelSize: 15; color: Theme.muted
+                MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { root.splitTopApp = ""; root.splitBottomApp = "" } }
+            }
+            DragHandler {
+                target: null
+                xAxis.enabled: false
+                property real r0: 0.5
+                onActiveChanged: if (active) r0 = root.splitRatio
+                onTranslationChanged: if (active) root.splitRatio = Math.max(0.25, Math.min(0.75, r0 + translation.y / splitLayer.height))
+            }
+        }
+
+        Rectangle {
+            y: splitLayer.topH + 20
+            width: parent.width
+            height: parent.height - splitLayer.topH - 20
+            color: "#0d0d0d"; clip: true
+            Column {
+                anchors.centerIn: parent
+                visible: root.splitBottomApp === ""
+                spacing: 10
+                DotIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "grid_view"; p: 2.2; color: Theme.amber; accent: Theme.amber }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: Lang.t("ВЫБЕРИТЕ 2-Е ПРИЛОЖЕНИЕ", "PICK 2ND APP")
+                    font.family: Theme.term; font.pixelSize: 10; font.letterSpacing: 1; color: Theme.muted
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 10
+                    Rectangle {
+                        width: 96; height: 34; radius: 12; color: "#1c1c1c"; border.width: 1; border.color: "#2e2e2e"
+                        Text { anchors.centerIn: parent; text: Lang.t("НАСТР.", "SET."); font.family: Theme.term; font.pixelSize: 10; color: Theme.text }
+                        MouseArea { anchors.fill: parent; onClicked: root.splitBottomApp = "settings" }
+                    }
+                    Rectangle {
+                        width: 96; height: 34; radius: 12; color: "#1c1c1c"; border.width: 1; border.color: "#2e2e2e"
+                        Text { anchors.centerIn: parent; text: "OPENCALC"; font.family: Theme.term; font.pixelSize: 10; color: Theme.text }
+                        MouseArea { anchors.fill: parent; onClicked: root.splitBottomApp = "sandbox:com.darkempire78.opencalculator" }
+                    }
+                }
+            }
+            Loader {
+                anchors.fill: parent
+                active: root.splitBottomApp === "settings" || root.splitBottomApp.startsWith("sandbox:")
+                sourceComponent: root.splitBottomApp === "settings" ? splitBotSet : splitBotSbx
+            }
+            Component { id: splitBotSet; SettingsPage { open: root.splitBottomApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
+            Component { id: splitBotSbx; SandboxAppPage { pkg: root.splitBottomApp.startsWith("sandbox:") ? root.splitBottomApp.substring(8) : ""; onBackRequested: root.splitBottomApp = "" } }
+        }
+    }
+
+    // Менеджер открытых приложений (Recents)
+    RecentsOverlay {
+        id: recentsOverlay
+        z: 54
+        open: root.recentsOpen
+        items: root.recentsOpen ? root.buildRecentsModel() : []
+        onDismissed: root.recentsOpen = false
+        onPickApp: (id) => root.openApp(id)
+        onSplitApp: (id) => {
+            root.recentsOpen = false
+            root.floatingApp = ""
+            root.splitTopApp = id
+            root.splitBottomApp = ""
+            root.goHome()
+        }
+        onFloatApp: (id) => {
+            root.recentsOpen = false
+            root.splitTopApp = ""
+            root.splitBottomApp = ""
+            root.floatingApp = id
+            root.goHome()
+        }
+        onCloseAppItem: (id, isSandbox, pkg) => {
+            root.recentApps = root.recentApps.filter(x => x !== id)
+            if (isSandbox && pkg) naomiSandbox.stop(pkg)
+            if (root.app === id) root.goHome()
+            if (root.splitTopApp === id) root.splitTopApp = ""
+            if (root.splitBottomApp === id) root.splitBottomApp = ""
+            if (root.floatingApp === id) root.floatingApp = ""
+            recentsOverlay.items = root.buildRecentsModel()
+        }
+        onCloseAll: () => {
+            const sbxs = naomiSandbox.apps ?? []
+            for (let i = 0; i < sbxs.length; ++i)
+                if (sbxs[i].status && sbxs[i].status.state === "running")
+                    naomiSandbox.stop(sbxs[i].pkg)
+            root.recentApps = []
+            root.splitTopApp = ""
+            root.splitBottomApp = ""
+            root.floatingApp = ""
+            root.recentsOpen = false
+            root.goHome()
+        }
+    }
+
     VolumeOsd {
         id: volumeOsd
         z: 55
@@ -968,6 +1324,50 @@ Item {
         color: "#000000"
         opacity: naomiPower.blackout
         visible: opacity > 0
+    }
+
+    // Вспышка при скриншоте тремя пальцами
+    Rectangle {
+        z: 72
+        anchors.fill: parent
+        color: "#ffffff"
+        opacity: root.shotFlash
+        visible: opacity > 0
+        NumberAnimation {
+            id: shotFlashAnim
+            target: root
+            property: "shotFlash"
+            from: 0.85
+            to: 0
+            duration: 240
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    // Опциональный свайп тремя пальцами вниз -> скриншот (включается в Настройки -> Система)
+    MultiPointTouchArea {
+        z: 75
+        anchors.fill: parent
+        enabled: corFeatures.threeFingerShot && naomiPower.displayOn && root.aodAmount === 0
+        mouseEnabled: false
+        minimumTouchPoints: 3
+        maximumTouchPoints: 3
+        property bool fired: false
+        property real startAvgY: 0
+        onPressed: (touchPoints) => {
+            if (touchPoints.length < 3) return
+            fired = false
+            startAvgY = (touchPoints[0].y + touchPoints[1].y + touchPoints[2].y) / 3
+        }
+        onUpdated: (touchPoints) => {
+            if (fired || touchPoints.length < 3) return
+            const avgY = (touchPoints[0].y + touchPoints[1].y + touchPoints[2].y) / 3
+            if (avgY - startAvgY > 90) {
+                fired = true
+                root.haptic(40)
+                root.takeScreenshot()
+            }
+        }
     }
 
     // замер плавности «строго» (tools/phone bench, frame_meter.h): невидимая точка вертится — кадр каждый период панели

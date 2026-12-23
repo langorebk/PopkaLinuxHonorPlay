@@ -21,6 +21,31 @@ if [ ! -S /run/dbus/system_bus_socket ]; then
     dbus-daemon --system --fork 2>/dev/null || true
 fi
 
+# 2b. Ensure vendor & kernel firmware symlinks (hi1102 Wi-Fi / BT / shared cfg).
+# Note: start_popka.sh runs inside the Droidian chroot (/mnt/r), where vendor firmware
+# lives at /android/vendor/firmware. The kernel firmware loader runs in the HOST root
+# namespace and reads HOST /vendor/firmware, so host /init (outside chroot) should also
+# keep /vendor/firmware -> /mnt/r/android/vendor/firmware.
+FW_SRC=""
+if [ -d /android/vendor/firmware ]; then
+    FW_SRC=/android/vendor/firmware
+elif [ -d /mnt/r/android/vendor/firmware ]; then
+    FW_SRC=/mnt/r/android/vendor/firmware
+fi
+if [ -n "$FW_SRC" ]; then
+    mkdir -p /vendor /lib/firmware 2>/dev/null || true
+    if [ ! -e /vendor/firmware ] || [ -L /vendor/firmware ]; then
+        [ "$(readlink /vendor/firmware 2>/dev/null || true)" = "$FW_SRC" ] || \
+            ln -sfn "$FW_SRC" /vendor/firmware 2>/dev/null || true
+    fi
+    for fw in wifi_cfg bfgx_and_wifi_cfg cr4_asic.bin CPU_RAM_SCHED.bin CPU_RAM_WBS.bin; do
+        if [ -e "$FW_SRC/$fw" ] && { [ ! -e "/lib/firmware/$fw" ] || [ -L "/lib/firmware/$fw" ]; }; then
+            [ "$(readlink "/lib/firmware/$fw" 2>/dev/null || true)" = "$FW_SRC/$fw" ] || \
+                ln -sfn "$FW_SRC/$fw" "/lib/firmware/$fw" 2>/dev/null || true
+        fi
+    done
+fi
+
 # 3. Ensure Android LXC container is running
 if ! lxc-info -n android 2>/dev/null | grep -q RUNNING; then
     lxc-start -n android -l INFO -o /tmp/lxc-android.log 2>/dev/null || true
@@ -92,11 +117,60 @@ if [ -x /usr/bin/pulseaudio ] && [ -f /etc/pulse/cor-alsa.pa ] && ! ps -ef | gre
     [ -f /root/.config/pulse/cookie ] && cp -f /root/.config/pulse/cookie /run/naomid/pulse-cookie
 fi
 
+# 6e. Modem / Telephony: ofonod (real IRadio/slot1 binder bridge)
+OFONO_BIN=$(command -v ofonod 2>/dev/null || true)
+if [ -n "$OFONO_BIN" ] && [ -x "$OFONO_BIN" ] && ! ps -ef | grep -q '[o]fonod'; then
+    "$OFONO_BIN" -n >/tmp/ofonod.log 2>&1 &
+fi
+
+# 6f. Wi-Fi (Hi1102): bring interface up safely without starting wpa_supplicant -u!
+# On Kirin 970 4.9.148+, wpa_supplicant -u (D-Bus mode, spawned by NetworkManager) hits an
+# unkillable kernel R-state spinloop holding nl80211 mutex. Keep wlan0 up for direct iw/wpa_cli;
+# opt into NetworkManager only explicitly via COR_ENABLE_NM=1.
+NM_BAD=/etc/NetworkManager/conf.d/99-droidian-backend.conf
+if [ -L "$NM_BAD" ] && [ ! -e "$NM_BAD" ]; then
+    rm -f "$NM_BAD" 2>/dev/null || true
+fi
+if [ -e /sys/class/net/wlan0 ]; then
+    ip link set wlan0 up >/dev/null 2>&1 || true
+    if [ "${COR_ENABLE_NM:-0}" = "1" ]; then
+        IFIDX=$(cat /sys/class/net/wlan0/ifindex 2>/dev/null || true)
+        if [ -n "$IFIDX" ]; then
+            mkdir -p /run/udev/data 2>/dev/null || true
+            printf "I:1000\nE:ID_NET_DRIVER=hisilicon_hisi_1102\nE:NM_UNMANAGED=0\n" > "/run/udev/data/n$IFIDX" 2>/dev/null || true
+        fi
+        NM_BIN=$(command -v NetworkManager 2>/dev/null || true)
+        if [ -n "$NM_BIN" ] && [ -x "$NM_BIN" ] && ! ps -ef | grep -q '[N]etworkManager'; then
+            "$NM_BIN" --no-daemon >/tmp/NetworkManager.log 2>&1 &
+        fi
+    fi
+fi
+
 # 7. Start naomid on system D-Bus
 BLD=/opt/naomi
 if [ -x "$BLD/naomid/naomid" ] && ! ps -ef | grep -q '[n]aomid'; then
     "$BLD/naomid/naomid" >/tmp/naomid.log 2>&1 &
     sleep 1
+fi
+
+# 7b. Hardware volume buttons (/dev/input/event1, hisi_gpio_key) -> org.naomi.Phone.Audio
+VOLKEYS=""
+for cand in "$BLD/cor-volkeys.py" /usr/local/bin/cor-volkeys.py; do
+    if [ -f "$cand" ]; then
+        VOLKEYS="$cand"
+        break
+    fi
+done
+if [ -n "$VOLKEYS" ] && command -v python3 >/dev/null 2>&1; then
+    VOLKEYS_RUNNING=0
+    if command -v pgrep >/dev/null 2>&1; then
+        pgrep -f '[c]or-volkeys\.py' >/dev/null 2>&1 && VOLKEYS_RUNNING=1
+    else
+        ps -ef | grep -q '[c]or-volkeys\.py' && VOLKEYS_RUNNING=1
+    fi
+    if [ "$VOLKEYS_RUNNING" -eq 0 ]; then
+        python3 "$VOLKEYS" >/tmp/cor-volkeys.log 2>&1 &
+    fi
 fi
 
 # 8. Launch PopkaLinux naomi-shell via libhybris HWC2 (eglfs_naomi)

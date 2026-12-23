@@ -1,0 +1,54 @@
+#!/bin/sh
+# POSIX shell shim for PopkaLinuxNothingPhone Browser icon (/opt/naomi/apps/web/naomi-web).
+# Launches the first installed desktop browser with Wayland environment cleanly set.
+set -u
+
+export PATH="${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/xdg}"
+
+# Preserve WAYLAND_DISPLAY if passed by naomi-shell AppLauncher; otherwise pick active socket.
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    for sock in "$XDG_RUNTIME_DIR"/wayland-*; do
+        if [ -S "$sock" ]; then
+            export WAYLAND_DISPLAY="${sock##*/}"
+            break
+        fi
+    done
+fi
+
+# Prefer native Wayland backends for GTK/Gecko/Chromium browsers.
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    export GDK_BACKEND="${GDK_BACKEND:-wayland}"
+    export MOZ_ENABLE_WAYLAND="${MOZ_ENABLE_WAYLAND:-1}"
+    export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland}"
+    export EGL_PLATFORM="${EGL_PLATFORM:-wayland}"
+    export OZONE_PLATFORM="${OZONE_PLATFORM:-wayland}"
+    export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-wayland}"
+fi
+
+# 1. Epiphany (GNOME Web)
+for bin in epiphany epiphany-browser; do
+    if command -v "$bin" >/dev/null 2>&1; then
+        exec "$bin" "$@"
+    fi
+done
+
+# 2. Firefox
+for bin in firefox firefox-esr; do
+    if command -v "$bin" >/dev/null 2>&1; then
+        exec "$bin" "$@"
+    fi
+done
+
+# 3. Chromium fallback
+for bin in chromium chromium-browser; do
+    if command -v "$bin" >/dev/null 2>&1; then
+        if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+            exec "$bin" --ozone-platform=wayland "$@"
+        fi
+        exec "$bin" "$@"
+    fi
+done
+
+echo "naomi-web: no supported browser found (tried: epiphany, firefox, chromium)" >&2
+exit 127

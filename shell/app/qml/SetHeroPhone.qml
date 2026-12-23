@@ -16,7 +16,7 @@ Item {
     property real charge: 0          // 0…1
     property var manualGlyph: null    // уровни 0…100: камеры, штрих, кольцо, точка, сегменты снизу вверх
     property int recordingLevel: -1   // отдельная красная точка; -1 скрывает её на главной
-    height: 272
+    height: 278
 
     readonly property color body: "#0c0c0b"
     readonly property color edge: "#34322d"
@@ -41,26 +41,43 @@ Item {
         property string value
         property string label
         property bool showEndpoint: true
+        readonly property real maxLabelW: Math.max(60, c.flip ? hero.width - Theme.pageMargin - (hero.px + 120 + 10) : hero.px - Theme.pageMargin - 10)
+        readonly property string displayLabel: labelMetrics.width > c.maxLabelW && c.label.indexOf(" · ") >= 0
+                                               ? c.label.replace(/\s*·\s*/, "\n")
+                                               : c.label
+        TextMetrics {
+            id: labelMetrics
+            font.family: Theme.sans
+            font.weight: Font.Medium
+            font.pixelSize: 10
+            font.letterSpacing: 1.0
+            font.capitalization: Font.AllUppercase
+            text: c.label
+        }
         Rectangle {
             x: c.flip ? c.toX : Theme.pageMargin
             y: c.lineY
-            width: c.flip ? c.parent.width - Theme.pageMargin - c.toX : c.toX - Theme.pageMargin
+            width: c.flip ? hero.width - Theme.pageMargin - c.toX : c.toX - Theme.pageMargin
             height: 1
             color: Theme.dim
         }
         Rectangle { visible: c.showEndpoint; x: c.toX - 2.5; y: c.lineY - 2; width: 5; height: 5; radius: 2.5; color: Theme.text }
         Caps {
             id: lab
-            x: c.flip ? c.parent.width - Theme.pageMargin - width : Theme.pageMargin
-            y: c.lineY - height - 4
-            text: c.label
+            x: c.flip ? hero.width - Theme.pageMargin - width : Theme.pageMargin
+            y: c.lineY - height - 5
+            width: c.maxLabelW
+            wrapMode: Text.WordWrap
+            horizontalAlignment: c.flip ? Text.AlignRight : Text.AlignLeft
+            lineHeight: 1.08
+            text: c.displayLabel
             color: Theme.muted
-            font.pixelSize: 11
-            font.letterSpacing: 1.3
+            font.pixelSize: 10
+            font.letterSpacing: 1.0
         }
         Text {
-            x: c.flip ? c.parent.width - Theme.pageMargin - width : Theme.pageMargin
-            y: lab.y - height
+            x: c.flip ? hero.width - Theme.pageMargin - width : Theme.pageMargin
+            y: lab.y - height - 1
             text: c.value
             font.family: Theme.soft
             font.variableAxes: Theme.softAxes

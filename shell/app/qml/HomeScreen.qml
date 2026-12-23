@@ -28,14 +28,21 @@ Item {
     property real menuX: 0
     property real menuY: 0
 
+    readonly property int cols: 4
+    readonly property int page0Cap: 4          // первый экран: до 4 Android-иконок в ряд над доком
+    readonly property int pageOverflowCap: 16  // следующие экраны: сетка 4 × 4
+    readonly property real btnD: 70
+    readonly property real rowH: btnD + 12 + 14   // круг и подпись
+    readonly property real rowGap: 22
+
     readonly property var baseApps: [
         { app: "camera",   title: Lang.t("Камера", "Camera"),      sub: "",            icon: "photo_camera" },
         { app: "gallery",  title: Lang.t("Галерея", "Gallery"),    sub: "",            icon: "photo_library" },
         { app: "web",      title: Lang.t("Браузер", "Browser"),    sub: "",            icon: "language" },
         { app: "settings", title: Lang.t("Настройки", "Settings"), sub: "",            icon: "settings" }
     ]
-    readonly property var apps: {
-        const list = baseApps.slice()
+    readonly property var sandboxApps: {
+        const list = []
         const sbxs = naomiSandbox.apps ?? []
         for (let i = 0; i < sbxs.length; ++i) {
             const s = sbxs[i]
@@ -51,6 +58,89 @@ Item {
             })
         }
         return list
+    }
+    readonly property var pages: {
+        const out = [{ kind: "home", pageNum: 0, items: sandboxApps.slice(0, page0Cap) }]
+        let offset = page0Cap
+        let p = 1
+        while (offset < sandboxApps.length) {
+            out.push({ kind: "grid", pageNum: p, items: sandboxApps.slice(offset, offset + pageOverflowCap) })
+            offset += pageOverflowCap
+            p += 1
+        }
+        return out
+    }
+    property int savedPage: 0
+    readonly property int pageCount: pages.length
+
+    component AppCircle: Item {
+        id: btn
+        property var itemData
+        property real diameter: root.btnD
+        signal activated(string app)
+        signal contextRequested(var target, var data)
+
+        width: diameter
+        height: root.rowH
+        opacity: 1 - 0.45 * flash.level
+        TapFlash { id: flash }
+        Rectangle {
+            width: btn.diameter; height: btn.diameter; radius: btn.diameter / 2
+            color: Qt.rgba(0.055, 0.055, 0.055, 0.62 + 0.25 * flash.level)
+            border.width: btn.itemData.isSandbox ? 1.5 : 1
+            border.color: btn.itemData.isSandbox ? (btn.itemData.active ? "#63b682" : Theme.amber) : "#2e2e2e"
+            DotIcon {
+                anchors.centerIn: parent
+                name: btn.itemData.isSandbox ? (btn.itemData.icon || "shield") : btn.itemData.app
+                p: 2.4
+                color: btn.itemData.active ? Theme.good : Theme.text
+                accent: btn.itemData.active ? Theme.good : Theme.amber
+            }
+            Rectangle {
+                visible: !!btn.itemData.isSandbox
+                width: 10; height: 10; radius: 5
+                anchors.right: parent.right; anchors.top: parent.top
+                anchors.margins: 3
+                color: btn.itemData.active ? "#63b682" : Theme.amber
+                border.width: 1.5; border.color: "#000000"
+            }
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: btn.diameter + 16
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            y: btn.diameter + 12
+            text: (btn.itemData.title || "").toUpperCase()
+            font.family: Theme.term; font.pixelSize: 10; font.letterSpacing: 1
+            color: Theme.muted
+        }
+        TapHandler {
+            gesturePolicy: TapHandler.DragThreshold
+            onTapped: {
+                if (root.menuOpen) {
+                    root.menuOpen = false
+                    return
+                }
+                flash.go()
+                btn.activated(btn.itemData.app)
+            }
+            onLongPressed: {
+                if (btn.itemData.isSandbox) {
+                    flash.go()
+                    btn.contextRequested(btn, btn.itemData)
+                }
+            }
+        }
+    }
+
+    function openContextMenu(target, data) {
+        const p = target.mapToItem(root, target.width / 2, 0)
+        root.menuPkg = data.pkg
+        root.menuTitle = data.title || data.pkg
+        root.menuX = Math.max(Theme.margin, Math.min(root.width - Theme.margin - 196, p.x - 98))
+        root.menuY = Math.max(Theme.statusBarHeight + 16, Math.min(root.height - 150, p.y - 140))
+        root.menuOpen = true
     }
 
     Rectangle { anchors.fill: parent; color: root.glass }
@@ -73,92 +163,143 @@ Item {
         }
     }
 
-    // время, погода и шесть часов вперёд — под полосой камеры (дата и место — в самой полосе, StatusBar)
-    WeatherPanel {
+    // Многостраничная карусель над доком: стр. 0 — часы/погода + первый ряд песочниц, стр. 1+ — сетка 4 × 4
+    ListView {
+        id: pager
         visible: root.screen === null
-        now: root.now
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: pageDots.top
+        orientation: ListView.Horizontal
+        snapMode: ListView.SnapOneItem
+        highlightRangeMode: ListView.StrictlyEnforceRange
+        preferredHighlightBegin: 0
+        preferredHighlightEnd: 0
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: !root.menuOpen && root.pageCount > 1
+        clip: true
+        cacheBuffer: width
+        model: root.pages
+        onMovementEnded: root.savedPage = currentIndex
+        onModelChanged: {
+            if (count > 0)
+                currentIndex = Math.max(0, Math.min(root.savedPage, count - 1))
+        }
         transform: Translate { x: root.shiftX; y: root.shiftY }
+
+        delegate: Item {
+            id: pageItem
+            required property var modelData
+            required property int index
+            width: pager.width
+            height: pager.height
+            readonly property var items: modelData.items || []
+            readonly property bool isHomePage: modelData.kind === "home"
+            readonly property real gap: (width - 2 * Theme.margin - root.cols * root.btnD) / (root.cols - 1)
+            readonly property int rows: Math.max(1, Math.ceil(items.length / root.cols))
+            readonly property real gridH: rows * root.rowH + (rows - 1) * root.rowGap
+
+            // стр. 0: время, погода и шесть часов вперёд — под полосой камеры (с учётом чёлки Honor Play)
+            WeatherPanel {
+                visible: pageItem.isHomePage
+                now: root.now
+            }
+
+            // стр. 1+: заголовок ниже строки состояния / чёлки Honor Play
+            Text {
+                visible: !pageItem.isHomePage
+                x: Theme.margin
+                y: Theme.statusBarHeight + 18
+                text: Lang.t("ПРИЛОЖЕНИЯ", "APPS") + (root.pageCount > 2 ? " · " + pageItem.modelData.pageNum : "")
+                font.family: Theme.term
+                font.pixelSize: 11
+                font.letterSpacing: 1.4
+                color: Theme.muted
+            }
+
+            Item {
+                visible: pageItem.items.length > 0
+                anchors.left: parent.left
+                anchors.right: parent.right
+                y: pageItem.isHomePage
+                   ? pageItem.height - pageItem.gridH - 12
+                   : Theme.statusBarHeight + 48
+                height: pageItem.gridH
+                Repeater {
+                    model: pageItem.items
+                    AppCircle {
+                        required property var modelData
+                        required property int index
+                        itemData: modelData
+                        x: Theme.margin + (index % root.cols) * (root.btnD + pageItem.gap)
+                        y: pageItem.isHomePage
+                           ? pageItem.gridH - root.rowH - Math.floor(index / root.cols) * (root.rowH + root.rowGap)
+                           : Math.floor(index / root.cols) * (root.rowH + root.rowGap)
+                        onActivated: (app) => root.open(app)
+                        onContextRequested: (target, data) => root.openContextMenu(target, data)
+                    }
+                }
+            }
+        }
     }
 
-    // кнопки программ — ряд из четырёх кругов внизу: значок точками (DotIcon), подпись капсом шрифтом погоды под
-    // кругом. Макет №5 «Ряд кругов» (shots/home-dock-variants; выбор владельца 7 декабря 2026). Поля слева и справа —
-    // Theme.margin, как у погоды над ними; круги — без размытия под собой (тёмная заливка): размытие стоило бы кадров.
+    // Индикатор страниц над доком (показывается, когда страниц больше одной)
+    Item {
+        id: pageDots
+        visible: root.screen === null
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: dock.top
+        height: root.pageCount > 1 ? 26 : 12
+        transform: Translate { x: root.shiftX; y: root.shiftY }
+        Row {
+            anchors.centerIn: parent
+            visible: root.pageCount > 1
+            spacing: 7
+            Repeater {
+                model: root.pageCount
+                Rectangle {
+                    required property int index
+                    readonly property bool active: pager.currentIndex === index
+                    width: active ? 16 : 5
+                    height: 5
+                    radius: 2.5
+                    color: active ? Theme.amber : Theme.dim
+                    Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: 160 } }
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        onClicked: {
+                            root.savedPage = index
+                            pager.currentIndex = index
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Закреплённый нижний док из четырёх базовых кнопок программ (значки точками DotIcon)
     Item {
         id: dock
         visible: root.screen === null
-        // по четыре в ряд: первые четыре — нижний ряд, следующие — ряд над ним, слева направо
-        readonly property real d: 70
-        readonly property real gap: (width - 2 * Theme.margin - 4 * d) / 3
-        readonly property real rowH: d + 12 + 14         // круг и подпись
-        readonly property real rowGap: 22
-        readonly property int rows: Math.ceil(root.apps.length / 4)
+        readonly property real gap: (width - 2 * Theme.margin - root.cols * root.btnD) / (root.cols - 1)
         anchors.left: parent.left; anchors.right: parent.right
-        anchors.bottom: parent.bottom; anchors.bottomMargin: 36
-        height: rows * rowH + (rows - 1) * rowGap
+        anchors.bottom: parent.bottom; anchors.bottomMargin: 32
+        height: root.rowH
         transform: Translate { x: root.shiftX; y: root.shiftY }
         Repeater {
-            model: root.apps
-            Item {
-                id: btn
+            model: root.baseApps
+            AppCircle {
                 required property var modelData
                 required property int index
-                x: Theme.margin + (index % 4) * (dock.d + dock.gap)
-                y: dock.height - dock.rowH - Math.floor(index / 4) * (dock.rowH + dock.rowGap)
-                width: dock.d; height: dock.rowH
-                opacity: 1 - 0.45 * flash.level
-                TapFlash { id: flash }
-                Rectangle {
-                    width: dock.d; height: dock.d; radius: dock.d / 2
-                    color: Qt.rgba(0.055, 0.055, 0.055, 0.62 + 0.25 * flash.level)
-                    border.width: btn.modelData.isSandbox ? 1.5 : 1
-                    border.color: btn.modelData.isSandbox ? (btn.modelData.active ? "#63b682" : Theme.amber) : "#2e2e2e"
-                    DotIcon {
-                        anchors.centerIn: parent
-                        name: btn.modelData.isSandbox ? (btn.modelData.icon || "shield") : btn.modelData.app
-                        p: 2.4
-                        color: btn.modelData.active ? Theme.good : Theme.text
-                        accent: btn.modelData.active ? Theme.good : Theme.amber
-                    }
-                    Rectangle {
-                        visible: !!btn.modelData.isSandbox
-                        width: 10; height: 10; radius: 5
-                        anchors.right: parent.right; anchors.top: parent.top
-                        anchors.margins: 3
-                        color: btn.modelData.active ? "#63b682" : Theme.amber
-                        border.width: 1.5; border.color: "#000000"
-                    }
-                }
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: dock.d + 16
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    y: dock.d + 12
-                    text: btn.modelData.title.toUpperCase()
-                    font.family: Theme.term; font.pixelSize: 10; font.letterSpacing: 1
-                    color: Theme.muted
-                }
-                TapHandler {
-                    onTapped: {
-                        if (root.menuOpen) {
-                            root.menuOpen = false
-                            return
-                        }
-                        flash.go()
-                        root.open(btn.modelData.app)
-                    }
-                    onLongPressed: {
-                        if (btn.modelData.isSandbox) {
-                            flash.go()
-                            const p = btn.mapToItem(root, btn.width / 2, 0)
-                            root.menuPkg = btn.modelData.pkg
-                            root.menuTitle = btn.modelData.title || btn.modelData.pkg
-                            root.menuX = Math.max(Theme.margin, Math.min(root.width - Theme.margin - 196, p.x - 98))
-                            root.menuY = Math.max(Theme.statusBarHeight + 16, p.y - 140)
-                            root.menuOpen = true
-                        }
-                    }
-                }
+                itemData: modelData
+                x: Theme.margin + index * (root.btnD + dock.gap)
+                y: 0
+                onActivated: (app) => root.open(app)
+                onContextRequested: (target, data) => root.openContextMenu(target, data)
             }
         }
     }

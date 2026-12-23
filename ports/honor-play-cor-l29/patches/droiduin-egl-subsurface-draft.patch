@@ -1,0 +1,46 @@
+# Draft patch (NOT yet applied to live binary / phone).
+# Companion to patches/droiduin-arm64-linux49.patch.
+#
+# 1. framework/src/javax/microedition/khronos/egl/EglImpl.java:
+#    Null-guard num_config in eglGetConfigs() to match the existing eglChooseConfig() fix.
+# 2. crates/droiduin/src/display/subsurface.rs:
+#    Avoid truncating fractional scale_120 (e.g. 330/120 = 2.75 -> 2) in the no-wp_viewporter
+#    fallback path by rounding to the nearest integer buffer scale.
+#    NOTE: The primary cause of Shattered PD rendering at 1/2.75 scale (392x796) under
+#    naomi-shell is double-scaling in QtWaylandCompositor (ShellView.qml appSurface sets
+#    scale=0.363677 while child QWaylandQuickItem auto-scales by output.scaleFactor/dpr=1/2.75).
+#    See ports/honor-play-cor-l29/APK_GLOBAL_FIXES.md for the compositor-side fix.
+
+diff --git a/framework/src/javax/microedition/khronos/egl/EglImpl.java b/framework/src/javax/microedition/khronos/egl/EglImpl.java
+index c3d3542..0000000 100644
+--- a/framework/src/javax/microedition/khronos/egl/EglImpl.java
++++ b/framework/src/javax/microedition/khronos/egl/EglImpl.java
+@@ -200,8 +200,9 @@ final class EglImpl implements EGL11 {
+             int config_size, int[] num_config) {
+         android.opengl.EGLConfig[] in = configs == null ? null
+                 : new android.opengl.EGLConfig[Math.min(config_size, configs.length)];
++        int[] n = num_config != null ? num_config : new int[1];
+         return configs(EGL14.eglGetConfigs(d(display), in, 0, in == null ? 0 : in.length,
+-                num_config, 0), in, configs, num_config);
++                n, 0), in, configs, n);
+     }
+ 
+     @Override
+diff --git a/crates/droiduin/src/display/subsurface.rs b/crates/droiduin/src/display/subsurface.rs
+index 0000000..0000000 100644
+--- a/crates/droiduin/src/display/subsurface.rs
++++ b/crates/droiduin/src/display/subsurface.rs
+@@ -1701,9 +1701,10 @@ impl Display {
+                     .unwrap_or((place.buffer.0 as i32, place.buffer.1 as i32));
+                 io.crop.apply(Some(v), size);
+             }
+-            None => wl
+-                .surface
+-                .set_buffer_scale((scale / SCALE_DENOM).max(1) as i32),
++            None => {
++                let int_scale = ((scale + SCALE_DENOM / 2) / SCALE_DENOM).max(1) as i32;
++                wl.surface.set_buffer_scale(int_scale);
++            }
+         }
+         // A frame is up: show the new geometry with it now, not at the producer's next frame
+         // (a paused video, a GL view drawn on demand). Vulkan commits for itself.
