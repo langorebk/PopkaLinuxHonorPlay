@@ -72,7 +72,8 @@ void Sensors::Watch(const QStringList &sensors)
     }
     if (want.isEmpty()) {
         m_wants.remove(who);
-        m_clients.removeWatchedService(who);
+        if (!who.isEmpty())
+            m_clients.removeWatchedService(who);
     } else {
         m_wants[who] = want;
         if (!who.isEmpty() && !m_clients.watchedServices().contains(who))
@@ -140,7 +141,7 @@ void Sensors::syncAccel(bool timerFired)
         return;
     }
     if (m_accelReleased.isValid() && m_accelReleased.elapsed() < ACCEL_GAP_MS) {
-        m_accelLater.start(int(ACCEL_GAP_MS - m_accelReleased.elapsed()));
+        m_accelLater.start(qMax(0, int(ACCEL_GAP_MS - m_accelReleased.elapsed())));
         return;
     }
     m_accelLater.stop();

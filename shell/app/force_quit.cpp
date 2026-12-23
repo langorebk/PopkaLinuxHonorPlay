@@ -98,6 +98,8 @@ QWaylandXdgShell *ForceQuit::shell()
 
 qint64 ForceQuit::owner(qint64 pid) const
 {
+    if (!m_apps)
+        return pid;
     qint64 who = -1;
     m_apps->groupOf(pid, &who);
     return who > 0 ? who : pid;
@@ -113,7 +115,7 @@ ForceQuit::Target ForceQuit::resolve(const QVariantMap &item) const
         return t;
     }
     if (item.value(QStringLiteral("term")).toBool()) {   // «Терминал»: вся группа его службы (systemd --user)
-        t.pid = m_term->servicePid();
+        t.pid = m_term ? m_term->servicePid() : -1;
         const QByteArray group = t.pid > 0 ? AppLauncher::cgroupOf(t.pid) : QByteArray();
         if (group.endsWith("/naomi-term.service"))
             t.groups << group;
@@ -123,7 +125,7 @@ ForceQuit::Target ForceQuit::resolve(const QVariantMap &item) const
     if (pid <= 1 || pid == getpid())
         return t;
     qint64 who = -1;
-    const QByteArray own = m_apps->groupOf(pid, &who);
+    const QByteArray own = m_apps ? m_apps->groupOf(pid, &who) : QByteArray();
     t.pid = who > 0 ? who : pid;
     if (!own.isEmpty())
         t.groups << own;

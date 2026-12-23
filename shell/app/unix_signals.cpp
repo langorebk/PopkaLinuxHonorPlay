@@ -39,6 +39,8 @@ void onCrash(int sig)
 
 void onSignal(int sig)
 {
+    if (g_pipe[1] < 0)
+        return;
     const char c = char(sig);
     [[maybe_unused]] ssize_t n = write(g_pipe[1], &c, 1);
 }
@@ -52,13 +54,20 @@ UnixSignals::UnixSignals(QObject *parent)
     m_notifier = new QSocketNotifier(g_pipe[0], QSocketNotifier::Read, this);
     connect(m_notifier, &QSocketNotifier::activated, this, [this] {
         char sig;
-        while (read(g_pipe[0], &sig, 1) == 1) {
-            if (sig == SIGUSR2)
-                emit screenshot();
-            else if (sig == SIGUSR1)
-                emit pauseRequested();
-            else
-                emit terminate();
+        for (;;) {
+            const ssize_t r = read(g_pipe[0], &sig, 1);
+            if (r == 1) {
+                if (sig == SIGUSR2)
+                    emit screenshot();
+                else if (sig == SIGUSR1)
+                    emit pauseRequested();
+                else
+                    emit terminate();
+            } else if (r < 0 && errno == EINTR) {
+                continue;
+            } else {
+                break;
+            }
         }
     });
     struct sigaction sa = {};

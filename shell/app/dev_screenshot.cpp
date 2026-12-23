@@ -13,19 +13,22 @@ Q_LOGGING_CATEGORY(lcShot, "naomi.shot")
 // сжатие PNG — своим потоком: кадр стола 2400 × 1350 жмётся ~2 с, поток интерфейса (и стол у зрителя) столько не ждёт
 void saveImage(const QImage &image, const char *path)
 {
-    if (image.isNull())
+    if (image.isNull() || !path || !*path)
         return;
-    std::thread([image, path] {
+    const QString pathStr = QString::fromUtf8(path);
+    std::thread([image, pathStr] {
         QElapsedTimer t;
         t.start();
-        QSaveFile file(QString::fromUtf8(path));
+        QSaveFile file(pathStr);
         const bool ok = file.open(QIODevice::WriteOnly) && image.save(&file, "PNG") && file.commit();
-        qCInfo(lcShot, "снимок %s: %dx%d за %lld мс", ok ? path : "не сохранён", image.width(), image.height(),
+        qCInfo(lcShot, "снимок %s: %dx%d за %lld мс", ok ? qPrintable(pathStr) : "не сохранён", image.width(), image.height(),
                t.elapsed());
     }).detach();
 }
 
 void takeScreenshot(QQuickWindow *window)
 {
+    if (!window)
+        return;
     saveImage(window->grabWindow(), "/tmp/naomi-shot.png");
 }

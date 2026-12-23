@@ -94,7 +94,7 @@ SetPage {
     Rectangle {
         visible: page.testResult !== null
         width: parent.width
-        height: testCol.height + 20
+        height: visible ? testCol.height + 20 : 0
         radius: 14
         color: Theme.surface
         border.width: 1
@@ -121,9 +121,9 @@ SetPage {
                 color: Theme.muted
                 text: {
                     const pr = page.testResult ? (page.testResult.probe ?? ({})) : ({})
-                    return "LAN: " + (pr.lan_blocked || "?")
-                         + " · X-SBX: " + (pr.cross_sandbox_blocked || "?")
-                         + " · NET: " + (pr.internet_default || "?")
+                    return "LAN: " + (pr.lan_blocked ?? "?")
+                         + " · X-SBX: " + (pr.cross_sandbox_blocked ?? "?")
+                         + " · NET: " + (pr.internet_default ?? "?")
                          + "\nPID: " + (pr.pid ?? "?")
                          + " · HOST: " + (pr.hostname || "?")
                          + " · /root: " + (pr.host_root_entries ?? "?")
@@ -219,17 +219,20 @@ SetPage {
                 color: Theme.text
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 onAccepted: {
-                    naomiSandbox.addRule(page.pkg, text)
+                    const v = text.trim()
+                    if (v !== "") naomiSandbox.addRule(page.pkg, v)
                     text = ""
                 }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: ruleField.text === ""
-                    text: Lang.t("домен или IP:порт", "domain or IP:port")
-                    font.family: Theme.soft
-                    font.pixelSize: 13
-                    color: Theme.dim
-                }
+            }
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                visible: ruleField.text === ""
+                text: Lang.t("домен или IP:порт", "domain or IP:port")
+                font.family: Theme.soft
+                font.pixelSize: 13
+                color: Theme.dim
             }
             TapHandler { onTapped: { ruleField.forceActiveFocus(); Qt.inputMethod.show() } }
         }
@@ -238,7 +241,8 @@ SetPage {
             text: "+"
             accent: true
             onClicked: {
-                naomiSandbox.addRule(page.pkg, ruleField.text)
+                const v = ruleField.text.trim()
+                if (v !== "") naomiSandbox.addRule(page.pkg, v)
                 ruleField.text = ""
                 Qt.inputMethod.hide()
             }

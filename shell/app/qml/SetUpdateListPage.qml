@@ -8,10 +8,10 @@ SetPage {
     id: page
     property string mode: "list"
     back: Lang.t("обновления", "updates")
-    readonly property var u: naomiPhone.update
+    readonly property var u: naomiPhone.update || ({ packages: [], news: [], count: 0, autoCheck: false })
     readonly property var groups: {
         const by = {}, out = []
-        for (const p of u.packages) {
+        for (const p of (u.packages || [])) {
             let g = by[p.origin]
             if (!g) { g = by[p.origin] = { name: p.origin, from: "", to: "", n: 0, important: false, pre: false }; out.push(g) }
             g.n++
@@ -46,7 +46,9 @@ SetPage {
                 height: name.height
                 Text {
                     id: name
-                    width: parent.width - tagText.width - 12
+                    anchors.left: parent.left
+                    anchors.right: tagText.left
+                    anchors.rightMargin: 12
                     wrapMode: Text.Wrap
                     text: e.head
                     font.family: Theme.soft
@@ -89,7 +91,7 @@ SetPage {
         }
     }
     Repeater {
-        model: page.mode === "news" ? page.u.news : []
+        model: page.mode === "news" ? (page.u.news || []) : []
         delegate: Entry {
             required property var modelData
             head: modelData.title
@@ -98,7 +100,7 @@ SetPage {
         }
     }
     Entry {
-        visible: page.mode === "news" && page.u.news.length === 0
+        visible: page.mode === "news" && (!page.u.news || page.u.news.length === 0)
         head: Lang.t("Известий нет", "No news")
         sub: Lang.t("Появятся после проверки обновлений.", "They will appear after an update check.")
     }
@@ -106,7 +108,7 @@ SetPage {
         visible: page.mode === "news"
         title: Lang.t("Проверять раз в сутки", "Check once a day")
         sub: Lang.t("только смотрит, ничего не ставит", "only looks, installs nothing")
-        on: page.u.autoCheck
-        onToggled: page.u.call("SetAutoCheck", [!page.u.autoCheck])
+        on: !!page.u.autoCheck
+        onToggled: if (naomiPhone.update) naomiPhone.update.call("SetAutoCheck", [!page.u.autoCheck])
     }
 }

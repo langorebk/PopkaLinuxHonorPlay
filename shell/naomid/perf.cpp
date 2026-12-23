@@ -125,7 +125,8 @@ void Perf::HoldDesk(bool on)
         m_holders.insert(who);
         if (!m_watch.watchedServices().contains(who))
             m_watch.addWatchedService(who);
-        m_shellPid = bus().interface()->servicePid(who).value();
+        if (auto *iface = bus().interface())
+            m_shellPid = iface->servicePid(who).value();
     } else {
         m_holders.remove(who);
         if (!m_smoothHolders.contains(who) && !m_awakeHolders.contains(who))
@@ -215,7 +216,8 @@ void Perf::applySmooth()
         if (!value.isEmpty())
             write(dir + "/scaling_min_freq", value);
     }
-    m_gpu->holdSmooth(on);
+    if (m_gpu)
+        m_gpu->holdSmooth(on);
     set("Smooth", on);
     qCInfo(lcPerf, "экран плавно: %s", on ? "да — пол частот ядер, видеочип не ниже 450 МГц" : "нет — частоты свои");
 }
@@ -229,7 +231,8 @@ void Perf::apply()
     awake(on || !m_awakeHolders.isEmpty());
     boostShell(on);
     boostApps(on);
-    m_gpu->holdTop(on);
+    if (m_gpu)
+        m_gpu->holdTop(on);
     skin(on);
     set("Desk", on);
     qCInfo(lcPerf, "стол на полную: %s", on ? "да — пол частот ядер, ядра без глубокого сна, оболочка и Android "

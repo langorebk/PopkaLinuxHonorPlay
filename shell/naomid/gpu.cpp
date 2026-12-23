@@ -59,11 +59,12 @@ void Gpu::HoldFast(bool on)
     const QString who = calledFromDBus() ? message().service() : QStringLiteral("naomid");
     if (on) {
         m_holders.insert(who);
-        if (calledFromDBus() && !m_watch.watchedServices().contains(who))
+        if (calledFromDBus() && !who.isEmpty() && !m_watch.watchedServices().contains(who))
             m_watch.addWatchedService(who);
     } else {
         m_holders.remove(who);
-        m_watch.removeWatchedService(who);
+        if (!who.isEmpty() && m_watch.watchedServices().contains(who))
+            m_watch.removeWatchedService(who);
     }
     apply();
 }

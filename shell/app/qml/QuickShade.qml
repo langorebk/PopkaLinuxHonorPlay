@@ -232,7 +232,7 @@ Item {
                     height: parent.height - 2
                     y: 1; x: 1
                     radius: 13
-                    width: Math.max(26, (parent.width - 2) * Math.max(0, Math.min(1, naomiPower.brightness)))
+                    width: Math.max(44, (parent.width - 2) * Math.max(0, Math.min(1, naomiPower.brightness)))
                     color: Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.28)
                 }
                 DotIcon {
@@ -272,13 +272,15 @@ Item {
                     height: parent.height - 2
                     y: 1; x: 1
                     radius: 13
-                    width: Math.max(26, (parent.width - 2) * (shade.muted ? 0 : Math.max(0, Math.min(1, naomiPhone.audio.volume / 100))))
+                    width: (shade.muted || !naomiPhone.audio || naomiPhone.audio.volume <= 0)
+                           ? 0
+                           : Math.max(44, (parent.width - 2) * Math.max(0, Math.min(1, naomiPhone.audio.volume / 100)))
                     color: Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.24)
                 }
                 DotIcon {
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    name: shade.muted || naomiPhone.audio.volume <= 0 ? "volume_off" : "volume_up"
+                    name: shade.muted || !naomiPhone.audio || naomiPhone.audio.volume <= 0 ? "volume_off" : "volume_up"
                     p: 1.7
                     color: shade.muted ? Theme.muted : Theme.amber
                     accent: Theme.amber
@@ -287,15 +289,15 @@ Item {
                     anchors.right: parent.right
                     anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    text: shade.muted ? "MUTE" : naomiPhone.audio.volume + "%"
+                    text: shade.muted ? "MUTE" : (naomiPhone.audio ? naomiPhone.audio.volume : 0) + "%"
                     font.family: Theme.term
                     font.pixelSize: 11
                     color: shade.muted ? Theme.dim : Theme.text
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onPressed: (m) => naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))])
-                    onPositionChanged: (m) => { if (pressed) naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))]) }
+                    onPressed: (m) => { if (naomiPhone.audio) naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))]) }
+                    onPositionChanged: (m) => { if (pressed && naomiPhone.audio) naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))]) }
                 }
             }
 
