@@ -13,13 +13,13 @@ SetPage {
     signal healthRequested()
     signal limitsRequested()
 
-    readonly property var b: sys.battery
-    readonly property var ch: naomiPhone.charge
-    readonly property int level: b.present ? b.percent : naomiPhone.battery.percent
+    readonly property var b: (sys && sys.battery) ? sys.battery : ({ present: false, percent: 0, status: "", currentMa: 0, tempC: 0, cycles: 0 })
+    readonly property var ch: (naomiPhone && naomiPhone.charge) ? naomiPhone.charge : ({ available: false, stop: 100, start: 0, state: "battery", mode: "off", longPlugActive: false, heat: false, longPlug: false, calibrate: false, slow: false, lowOff: false })
+    readonly property int level: b.present ? b.percent : ((naomiPhone && naomiPhone.battery) ? naomiPhone.battery.percent : 0)
     readonly property var modeIds: ["daily", "dock", "custom", "off"]
     readonly property var modeNames: ({ daily: Lang.t("каждый день", "daily"), dock: Lang.t("на кабеле", "docked"), custom: Lang.t("своё", "custom"), off: Lang.t("без предела", "no limit") })
-    readonly property bool limited: ch.available && ch.stop < 100
-    readonly property string bandText: ch.stop >= 100 ? Lang.t("до 100 %", "to 100%") : ch.start + "–" + ch.stop + Lang.t(" %", "%")
+    readonly property bool limited: !!ch.available && (ch.stop ?? 100) < 100
+    readonly property string bandText: (ch.stop ?? 100) >= 100 ? Lang.t("до 100 %", "to 100%") : (ch.start ?? 0) + "–" + (ch.stop ?? 100) + Lang.t(" %", "%")
     function num(v, digits) { return Lang.num(v, digits) }
     function cycles(n) { return n + " " + Lang.n(n, "цикл", "цикла", "циклов", "cycle", "cycles") }
 
@@ -39,14 +39,14 @@ SetPage {
         default: return Lang.t("разряд", "discharging")
         }
     }
-    readonly property bool onCable: ch.available ? ch.state !== "battery" : b.status === "charging" || b.status === "full"
+    readonly property bool onCable: ch.available ? (!!ch.state && ch.state !== "battery") : (b.status === "charging" || b.status === "full")
     title: b.present ? level + "%" : Lang.t("Батарея", "Battery")
     note: b.present ? Lang.t("батарея · ", "battery · ") + word : Lang.t("нет данных", "no data")
     noteColor: ch.available && ch.state === "hot" ? Theme.bad : onCable ? Theme.amber : Theme.muted
 
     // здоровье — для строки внизу; спрашиваем, когда страницу открыли
     property var health: ({})
-    onVisibleChanged: if (visible) ch.call("Health", [], h => page.health = h)
+    onVisibleChanged: if (visible && ch && typeof ch.call === "function") ch.call("Health", [], h => page.health = h)
     readonly property string protectWord: {
         const on = []
         if (ch.heat) on.push(Lang.t("жара", "heat"))

@@ -46,7 +46,7 @@ Item {
             anchors.fill: parent
             enabled: shade.progress > 0.05
             preventStealing: true
-            onClicked: { shade.open = false; shade.progress = 0 }
+            onClicked: shade.open = false
         }
     }
 
@@ -237,6 +237,67 @@ Item {
                     anchors.fill: parent
                     onPressed: (m) => naomiPower.brightness = Math.max(0.05, Math.min(1.0, m.x / width))
                     onPositionChanged: (m) => { if (pressed) naomiPower.brightness = Math.max(0.05, Math.min(1.0, m.x / width)) }
+                }
+            }
+
+            // Ползунок громкости (Android QS media/volume slider)
+            Rectangle {
+                width: parent.width
+                height: 44
+                radius: 14
+                color: "#161616"
+                border.width: 1
+                border.color: "#2b2b2b"
+
+                Rectangle {
+                    height: parent.height - 2
+                    y: 1; x: 1
+                    radius: 13
+                    width: Math.max(26, (parent.width - 2) * (shade.muted ? 0 : Math.max(0, Math.min(1, naomiPhone.audio.volume / 100))))
+                    color: Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.24)
+                }
+                DotIcon {
+                    x: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: shade.muted || naomiPhone.audio.volume <= 0 ? "volume_off" : "volume_up"
+                    p: 1.7
+                    color: shade.muted ? Theme.muted : Theme.amber
+                    accent: Theme.amber
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: shade.muted ? "MUTE" : naomiPhone.audio.volume + "%"
+                    font.family: Theme.term
+                    font.pixelSize: 11
+                    color: shade.muted ? Theme.dim : Theme.text
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: (m) => naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))])
+                    onPositionChanged: (m) => { if (pressed) naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))]) }
+                }
+            }
+
+            // Живая строка телеметрии: CPU / RAM / Батарея / Песочницы
+            Rectangle {
+                width: parent.width
+                height: 30
+                radius: 10
+                color: "#121212"
+                border.width: 1
+                border.color: "#232323"
+                Text {
+                    anchors.centerIn: parent
+                    readonly property var sysd: naomiSystem.data ?? ({})
+                    readonly property string tempTxt: sysd.cpuC > 0 ? Math.round(sysd.cpuC) + "°C" : "--°C"
+                    readonly property string ramTxt: sysd.memTotal > 0 ? (sysd.memUsed / 1073741824).toFixed(1) + "/" + (sysd.memTotal / 1073741824).toFixed(1) + "G" : "--"
+                    text: "CPU " + tempTxt + "  ·  RAM " + ramTxt + "  ·  BAT " + shade.batPct + "%" + (shade.activeSbx > 0 ? "  ·  SBX " + shade.activeSbx : "")
+                    font.family: Theme.term
+                    font.pixelSize: 10
+                    font.letterSpacing: 0.7
+                    color: Theme.muted
                 }
             }
 

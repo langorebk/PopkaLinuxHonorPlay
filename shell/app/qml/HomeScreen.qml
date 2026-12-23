@@ -126,6 +126,7 @@ Item {
                 btn.activated(btn.itemData.app)
             }
             onLongPressed: {
+                if (root.menuOpen) return
                 if (btn.itemData.isSandbox) {
                     flash.go()
                     btn.contextRequested(btn, btn.itemData)

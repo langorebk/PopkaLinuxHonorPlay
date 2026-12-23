@@ -8,9 +8,9 @@ import Naomi.Ui
 SetPage {
     id: page
     readonly property var timeouts: [10, 30, 60, 300, 600, 0]   // с; 0 — не гасить (30 с вместо 3 мин — просьба владельца, 2 декабря 2026)
-    property var sys
+    property var sys: ({ screen: { width: 0, height: 0 } })
     readonly property bool driver: naomiDisplay.renderSize.width > 0     // свой драйвер экрана: разрешение можно менять
-    readonly property int pixels: driver ? naomiDisplay.renderSize.width : sys.screen.width
+    readonly property int pixels: driver ? naomiDisplay.renderSize.width : ((sys && sys.screen) ? sys.screen.width : 0)
     readonly property bool full: naomiDisplay.renderSize.width >= naomiDisplay.panelSize.width
     title: Lang.t("Экран", "Display")
     note: Math.round(naomiDisplay.refreshHz) + Lang.t(" Гц", " Hz") + (pixels > 0 ? " · " + pixels + "p" : "")
@@ -40,14 +40,14 @@ SetPage {
     SetInfo {
         visible: !page.driver
         key: Lang.t("Панель", "Panel")
-        value: (page.sys.screen.width > 0 ? page.sys.screen.width + " × " + page.sys.screen.height + " · " : "")
+        value: ((page.sys && page.sys.screen && page.sys.screen.width > 0) ? page.sys.screen.width + " × " + page.sys.screen.height + " · " : "")
                + Math.round(naomiDisplay.refreshHz) + Lang.t(" Гц", " Hz")
     }
     SetChoice {
         title: naomiPower.aod ? Lang.t("AOD через", "AOD after") : Lang.t("Гасить экран", "Screen timeout")
         options: Lang.en ? ["10 s", "30 s", "1 m", "5 m", "10 m", "never"] : ["10 с", "30 с", "1 м", "5 м", "10 м", "нет"]
-        current: page.timeouts.indexOf(naomiPower.screenTimeout)
-        onPicked: (i) => naomiPower.screenTimeout = page.timeouts[i]
+        current: Math.max(0, page.timeouts.indexOf(naomiPower.screenTimeout))
+        onPicked: (i) => { if (i >= 0 && i < page.timeouts.length) naomiPower.screenTimeout = page.timeouts[i] }
     }
     SetChoice {   // вкл — через 20 минут без движения панель уходит в малое питание; «без экономии» — не уходит
         title: "Always On"

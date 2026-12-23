@@ -128,7 +128,19 @@ if [ -n "$OFONO_BIN" ] && [ -x "$OFONO_BIN" ] && ! ps -ef | grep -q '[o]fonod'; 
     "$OFONO_BIN" -n >/tmp/ofonod.log 2>&1 &
 fi
 
-# 6f. Wi-Fi (Hi1102): bring interface up safely without starting wpa_supplicant -u!
+# 6f. Bluetooth (kernel v6 CONFIG_BT_HCIVHCI=y): bluebinder -> hci0 -> BlueZ bluetoothd
+if [ -e /dev/vhci ] && [ -x /usr/sbin/bluebinder ]; then
+    if ! ps -ef | grep -q '[b]luebinder'; then
+        /usr/sbin/bluebinder >/tmp/bluebinder.log 2>&1 &
+        sleep 2
+    fi
+    command -v hciconfig >/dev/null 2>&1 && hciconfig hci0 up >/dev/null 2>&1 || true
+    if [ -x /usr/libexec/bluetooth/bluetoothd ] && ! ps -ef | grep -q '[b]luetoothd'; then
+        /usr/libexec/bluetooth/bluetoothd --compat >/tmp/bluetoothd.log 2>&1 &
+    fi
+fi
+
+# 6g. Wi-Fi (Hi1102): bring interface up safely without starting wpa_supplicant -u!
 # On Kirin 970 4.9.148+, wpa_supplicant -u (D-Bus mode, spawned by NetworkManager) hits an
 # unkillable kernel R-state spinloop holding nl80211 mutex. Keep wlan0 up for direct iw/wpa_cli;
 # opt into NetworkManager only explicitly via COR_ENABLE_NM=1.

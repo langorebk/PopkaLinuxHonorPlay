@@ -14,8 +14,13 @@ import Naomi.Ui
 
 Item {
     id: bar
-    property date now
+    property date now: new Date()
     height: Theme.statusBarHeight
+
+    readonly property var daysEn: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+    readonly property var daysRu: ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"]
+    readonly property var monsEn: ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+    readonly property var monsRu: ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЯ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"]
 
     readonly property color off: "#34322d"
     readonly property bool wifiOn: naomiPhone.wifi.state === "connected"
@@ -31,14 +36,13 @@ Item {
         width: 90
         elide: Text.ElideRight
         anchors.verticalCenter: parent.verticalCenter
-        visible: bar.home > 0
+        visible: opacity > 0.001
         opacity: bar.home
         text: {
             const d = bar.now
-            const day = Lang.en ? ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getDay()]
-                                : ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"][d.getDay()]
-            const mon = Lang.en ? ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][d.getMonth()]
-                                : ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЯ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"][d.getMonth()]
+            if (!d) return ""
+            const day = (Lang.en ? bar.daysEn : bar.daysRu)[d.getDay()]
+            const mon = (Lang.en ? bar.monsEn : bar.monsRu)[d.getMonth()]
             return day + " " + d.getDate() + " " + mon
         }
         font.family: Theme.term
@@ -50,10 +54,10 @@ Item {
     Text {
         x: Theme.pageMargin
         width: 90
-        visible: bar.home < 1
+        visible: opacity > 0.001
         opacity: 1 - bar.home
         anchors.verticalCenter: parent.verticalCenter
-        text: Qt.formatTime(bar.now, "HH:mm")
+        text: bar.now ? Qt.formatTime(bar.now, "HH:mm") : ""
         font.family: Theme.soft
         font.variableAxes: Theme.softAxes
         font.pixelSize: 16
