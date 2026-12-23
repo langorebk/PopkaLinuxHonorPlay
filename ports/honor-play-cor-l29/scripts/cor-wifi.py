@@ -102,7 +102,17 @@ def connect(ssid: str, psk: str = ""):
         esc = ssid.replace("\\", "\\\\").replace('"', '\\"')
         net_cfg = f'network={{\n\tssid="{esc}"\n\tkey_mgmt=NONE\n}}'
     with open(CONF, "w", encoding="utf-8") as f:
-        f.write(f"ctrl_interface={CTRL_DIR}\nupdate_config=1\n\n{net_cfg}\n")
+        f.write(
+            f"ctrl_interface={CTRL_DIR}\n"
+            "update_config=1\n"
+            "p2p_disabled=1\n"
+            "disable_scan_offload=1\n"
+            "eapol_version=1\n"
+            "fast_reauth=1\n"
+            "pmf=1\n"
+            "ap_scan=1\n\n"
+            f"{net_cfg}\n"
+        )
     os.chmod(CONF, 0o600)
     rc, _, err = run(
         ["wpa_supplicant", "-B", "-Dnl80211", f"-i{IFACE}", "-c", CONF, "-f", LOG],
@@ -115,12 +125,14 @@ def connect(ssid: str, psk: str = ""):
         st = status()
         if st["connected"]:
             break
-    # Request IPv4 lease via udhcpc/dhclient if installed
+    # Request IPv4 lease via dhclient / udhcpc / busybox udhcpc
     if status()["connected"]:
         if run(["which", "dhclient"], timeout=3)[0] == 0:
             run(["dhclient", "-1", IFACE], timeout=15)
         elif run(["which", "udhcpc"], timeout=3)[0] == 0:
             run(["udhcpc", "-n", "-q", "-i", IFACE], timeout=15)
+        elif run(["which", "busybox"], timeout=3)[0] == 0:
+            run(["busybox", "udhcpc", "-n", "-q", "-i", IFACE], timeout=15)
     return {"ok": status()["connected"], "status": status()}
 
 
