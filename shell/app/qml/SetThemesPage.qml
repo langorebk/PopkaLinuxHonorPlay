@@ -300,7 +300,13 @@ SetPage {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 10
             Repeater {
-                model: [{ id: "amber", color: "#d8b25a" }, { id: "teal", color: "#63b6b0" }, { id: "white", color: "#ece9e3" }]
+                model: [
+                    { id: "amber", color: "#d8b25a" },
+                    { id: "teal", color: "#63b6b0" },
+                    { id: "coral", color: "#e06c65" },
+                    { id: "sage", color: "#63b682" },
+                    { id: "white", color: "#ece9e3" }
+                ]
                 delegate: Rectangle {
                     id: dot
                     required property var modelData

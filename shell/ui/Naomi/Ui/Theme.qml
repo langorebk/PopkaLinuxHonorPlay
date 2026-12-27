@@ -27,7 +27,11 @@ QtObject {
         property real wallBright: 1
         property string lang: "ru"      // язык оболочки: ru | en (Lang.qml, docs/LANG.md)
     }
-    readonly property color amber: look.accent === "teal" ? "#63b6b0" : look.accent === "white" ? "#ece9e3" : "#d8b25a"
+    readonly property color amber: look.accent === "teal" ? "#63b6b0"
+                                 : look.accent === "coral" ? "#e06c65"
+                                 : look.accent === "sage" ? "#63b682"
+                                 : look.accent === "white" ? "#ece9e3"
+                                 : "#d8b25a"
     readonly property color amberEdge: Qt.rgba(amber.r, amber.g, amber.b, 0.36)
     readonly property color amberFaint: Qt.rgba(amber.r, amber.g, amber.b, 0.12)
     readonly property color teal: "#63b6b0"
@@ -57,13 +61,14 @@ QtObject {
     // состояние сотовой сети (naomiPhone.cell.state, служба naomid) — словом
     function cellLabel(state) {
         return ({ nosim: Lang.t("нет sim", "no sim"), searching: Lang.t("поиск", "searching"), unregistered: Lang.t("нет сети", "no service"), denied: Lang.t("отказ сети", "denied"),
-                  off: Lang.t("модем выкл", "modem off"), unknown: Lang.t("неизвестно", "unknown") })[state] ?? state
+                  off: Lang.t("модем выкл", "modem off"), unknown: Lang.t("неизвестно", "unknown") })[state] ?? String(state ?? "")
     }
 
     // столбики силы сигнала (Bars.level) по 0…100: 0 — ни одного, дальше по четверти
-    function signalLevel(strength) { return strength <= 0 ? 0 : Math.min(4, 1 + Math.floor(strength / 25)) }
+    function signalLevel(strength) { return !(strength > 0) ? 0 : Math.min(4, 1 + Math.floor(strength / 25)) }
     // Wi-Fi одним словом (naomiPhone.wifi)
     function wifiLabel(wifi) {
+        if (!wifi) return Lang.t("выкл", "off")
         return !wifi.enabled ? Lang.t("выкл", "off") : wifi.state === "connected" ? Lang.t("подключено", "connected")
              : wifi.state === "connecting" ? Lang.t("подключаюсь", "connecting") : Lang.t("нет сети", "no service")
     }

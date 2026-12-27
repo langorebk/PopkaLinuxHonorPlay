@@ -51,6 +51,8 @@ const char *const kFlags[] = {"open", "active", "maximized", "minimized", "shown
 // получатель события для трассы: тип (без QQuick и _QML), id или «<id» предка-элемента, файл:строка QML
 QByteArray describe(QObject *o)
 {
+    if (!o)
+        return {};
     QByteArray cls = o->metaObject()->className();
     if (const int q = cls.indexOf("_QML"); q > 0)
         cls.truncate(q);

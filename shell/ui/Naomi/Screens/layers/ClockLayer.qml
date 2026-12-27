@@ -15,7 +15,7 @@ Item {
     property bool live: false
     signal tapped(int row)
 
-    readonly property real size: d.size ?? 96
+    readonly property real size: Math.max(6, (d && d.size) ?? 96)
     readonly property real baseX: sw / 2
     readonly property real baseY: sh * 0.17 + probe.height / 2
     width: t.width; height: t.height

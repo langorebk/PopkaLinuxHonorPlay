@@ -16,14 +16,14 @@ Item {
     readonly property real size: d.size ?? 10
     readonly property real baseX: sw / 2
     readonly property real baseY: sh * 0.17 + clockProbe.height + 2 + dateProbe.height + 10 + probe.height / 2
-    visible: naomiPhone.battery.charging
+    visible: !!(naomiPhone && naomiPhone.battery && naomiPhone.battery.charging)
     width: t.width; height: t.height
     x: baseX + (d.dx ?? 0) - width / 2
     y: baseY + (d.dy ?? 0) - height / 2
 
     Caps {
         id: t
-        text: Lang.t("заряжается · ", "charging · ") + naomiPhone.battery.percent + "%"
+        text: Lang.t("заряжается · ", "charging · ") + ((naomiPhone && naomiPhone.battery) ? naomiPhone.battery.percent : 0) + "%"
         font.pixelSize: root.size
         font.letterSpacing: 1.2 * root.size / 11
         color: root.d.color ?? Theme.amber

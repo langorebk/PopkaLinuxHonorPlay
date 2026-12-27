@@ -25,6 +25,8 @@ Rectangle {
         id: label
         anchors.left: parent.left; anchors.leftMargin: 16
         anchors.verticalCenter: parent.verticalCenter
+        maximumLineCount: 1
+        wrapMode: Text.NoWrap
         text: root.label
         color: root.warn || root.on ? root.tint : Theme.muted
         font.pixelSize: 11
@@ -33,6 +35,8 @@ Rectangle {
         anchors.left: label.right; anchors.leftMargin: 12
         anchors.right: parent.right; anchors.rightMargin: 14
         anchors.verticalCenter: parent.verticalCenter
+        maximumLineCount: 1
+        wrapMode: Text.NoWrap
         horizontalAlignment: Text.AlignRight
         elide: Text.ElideRight
         text: root.value

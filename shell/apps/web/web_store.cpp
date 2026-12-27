@@ -275,7 +275,7 @@ void WebStore::forgetSite(const QString &site)
 QString WebStore::iconUrl(const QString &pageUrl) const
 {
     const QString host = QUrl(pageUrl).host();
-    if (host.isEmpty())
+    if (host.isEmpty() || host.contains('/') || host.contains('\\') || host.contains(QStringLiteral("..")))
         return QString();
     // значок сайта: свой файл, иначе — того же сайта с www или без
     const QString alt = host.startsWith("www.") ? host.mid(4) : "www." + host;
@@ -292,7 +292,8 @@ QString WebStore::iconUrl(const QString &pageUrl) const
 void WebStore::saveIcon(const QString &pageUrl, const QUrl &icon)
 {
     const QString host = QUrl(pageUrl).host();
-    if (host.isEmpty() || icon.isEmpty() || m_iconAsked.value(host) == icon)
+    if (host.isEmpty() || host.contains('/') || host.contains('\\') || host.contains(QStringLiteral(".."))
+        || icon.isEmpty() || !m_engine || m_iconAsked.value(host) == icon)
         return;
     auto *provider = dynamic_cast<QQuickAsyncImageProvider *>(m_engine->imageProvider("favicon"));
     if (!provider)
@@ -301,6 +302,8 @@ void WebStore::saveIcon(const QString &pageUrl, const QUrl &icon)
     // как QQuickPixmap: «image://favicon/<адрес>» → «<адрес>»
     const QString id = icon.toString(QUrl::RemoveScheme | QUrl::RemoveAuthority).mid(1);
     QQuickImageResponse *response = provider->requestImageResponse(id, QSize(32, 32));
+    if (!response)
+        return;
     connect(response, &QQuickImageResponse::finished, this, [this, response, host] {
         response->deleteLater();
         if (!response->errorString().isEmpty())

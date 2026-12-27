@@ -194,7 +194,7 @@ QByteArray answer(Status status, qint64 now, qint64 weatherAt, const QList<City>
     w.u8(status);
     w.u32(quint32(qMax<qint64>(0, now)));
     w.u32(quint32(qMax<qint64>(0, weatherAt)));
-    const int n = status == Ok ? qMin(int(qMin(cities.size(), weather.size())), MaxCities) : 0;
+    const int n = status == Ok ? qMin(int(qMin(cities.size(), weather.size())), qMin(MaxCities, 7)) : 0;
     w.u8(n); w.u8(Ahead); w.u8(Days);
     w.u8(fahrenheit ? 1 : 0);   // флаги: бит 0 °F (бит 1 — текст разработчика: не просим)
     for (int k = 0; k < n; ++k)
@@ -215,7 +215,7 @@ QByteArray answer(Status status, qint64 now, qint64 weatherAt, const QList<City>
 QList<QByteArray> split(const QByteArray &data, int size)
 {
     const int body = qMax(1, size - 2);
-    const int count = qMax(1, int((data.size() + body - 1) / body));
+    const int count = int(qBound(qint64(1), (qint64(data.size()) + body - 1) / body, qint64(255)));
     QList<QByteArray> out;
     for (int k = 0; k < count; ++k) {
         QByteArray p;
@@ -229,11 +229,17 @@ QList<QByteArray> split(const QByteArray &data, int size)
 
 bool Assembler::add(const QByteArray &piece, QByteArray *whole)
 {
-    if (piece.size() < 2)
+    if (!whole || piece.size() < 2)
         return false;
     const int index = quint8(piece[0]), count = quint8(piece[1]);
+    if (count == 0 || index >= count)
+        return false;
     if (index == 0)
         m_buf.clear();
+    if (m_buf.size() + (piece.size() - 2) > 65536) {
+        m_buf.clear();
+        return false;
+    }
     m_buf.append(piece.mid(2));
     if (index + 1 < count)
         return false;

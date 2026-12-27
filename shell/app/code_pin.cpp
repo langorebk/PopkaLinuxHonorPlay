@@ -39,7 +39,8 @@ long pinOnce(std::set<std::tuple<uint64_t, uint64_t, uint64_t>> &done)
         if (sscanf(line, "%" SCNx64 "-%" SCNx64 " %7s %*s %*s %" SCNu64 " %n", &from, &to, perms, &inode, &path) < 4)
             continue;
         // файл на диске: есть inode и путь от корня; общие отображения (буферы окон, память драйверов) — не наши
-        if (!inode || perms[3] != 'p' || line[path] != '/' || !strncmp(line + path, "/dev/", 5))
+        if (!inode || perms[3] != 'p' || to <= from || path <= 0 || size_t(path) >= sizeof line
+            || line[path] != '/' || !strncmp(line + path, "/dev/", 5))
             continue;
         if (!done.insert({from, to, inode}).second)
             continue;

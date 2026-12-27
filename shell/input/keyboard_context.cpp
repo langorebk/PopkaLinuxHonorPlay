@@ -92,6 +92,8 @@ void KeyboardContext::commit(const QString &text)
 // исправление слова: одно событие ввода с заменой (программе по Wayland — тем же протоколом text-input)
 void KeyboardContext::replaceBefore(int count, const QString &text)
 {
+    if (count < 0)
+        return;
     QObject *focus = QGuiApplication::focusObject();
     if (!focus)
         return;
@@ -178,8 +180,9 @@ void KeyboardContext::trackMove(qreal dx, qreal dy)
         return;
     // курсор чуть быстрее пальца (просьба пользователя: +10–14 %) — ровно, без разгона у краёв
     const qreal gain = 1.12;
-    const qreal h = qMax(item->property("height").toReal(), item->property("contentHeight").toReal());
-    m_trackPoint = QPointF(qBound<qreal>(0, m_trackPoint.x() + dx * gain, item->property("width").toReal()),
+    const qreal w = qMax<qreal>(0, item->property("width").toReal());
+    const qreal h = qMax<qreal>(0, qMax(item->property("height").toReal(), item->property("contentHeight").toReal()));
+    m_trackPoint = QPointF(qBound<qreal>(0, m_trackPoint.x() + dx * gain, w),
                            qBound<qreal>(0, m_trackPoint.y() + dy * gain, h));
     emit trackPointChanged();
     int pos = -1;

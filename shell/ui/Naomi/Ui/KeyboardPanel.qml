@@ -49,6 +49,7 @@ Item {
     Component.onCompleted: shown = open ? 1 : 0
 
     function dragTo(px) {
+        if (panel.height <= 0) return
         dragging = true
         anim.stop()
         settle.stop()
@@ -60,8 +61,8 @@ Item {
             return
         dragging = false
         const close = vy > 250 || shown < 0.6
-        // с последнего сдвига пальцем клавиатура уже «ехала» столько: шаг — в этом же кадре, без кадра на месте
-        settle.go(close ? 0 : 1, -vy / panel.height, Math.min(0.05, (Date.now() - draggedAt) / 1000))
+        if (panel.height > 0)
+            settle.go(close ? 0 : 1, -vy / panel.height, Math.min(0.05, (Date.now() - draggedAt) / 1000))
         if (close) {
             Qt.inputMethod.hide()
             dismissed()

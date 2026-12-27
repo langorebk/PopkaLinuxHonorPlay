@@ -77,7 +77,11 @@ public:
     float rarest() const { return lnMin - lnTotal; }
     int child(int node, int letter) const
     {
+        if (!nodes || node < 0 || quint32(node) >= count)
+            return -1;
         const Node &n = nodes[node];
+        if (n.first > count || n.kids > count - n.first)
+            return -1;
         for (quint32 k = n.first; k < n.first + n.kids; ++k)
             if (nodes[k].letter == letter)
                 return int(k);

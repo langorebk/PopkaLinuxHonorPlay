@@ -73,8 +73,9 @@ Flickable {
             dt = Math.min(dt, 0.05)   // провал кадров — не прыгать
             if (!spring) {
                 // v(t) = v₀·rᵗ (t в мс): путь за шаг — интеграл, не v·dt
-                const k = Math.pow(f.decelerationRate, dt * 1000)
-                let y = f.contentY + v * (k - 1) / (1000 * Math.log(f.decelerationRate))
+                const rate = Math.max(0.01, Math.min(0.9999, f.decelerationRate))
+                const k = Math.pow(rate, dt * 1000)
+                let y = f.contentY + v * (k - 1) / (1000 * Math.log(rate))
                 v *= k
                 if (y < f.minY || y > f.maxY) {
                     edge = y < f.minY ? f.minY : f.maxY
@@ -88,7 +89,7 @@ Flickable {
                 return
             }
             // x(t) = (x₀ + c·t)·e^(−ωt), c = v₀ + ω·x₀ — пружина без колебаний
-            const w = 2 * Math.PI / f.bounceResponse
+            const w = 2 * Math.PI / Math.max(0.05, f.bounceResponse)
             const x0 = f.contentY - edge
             const c = v + w * x0
             const e = Math.exp(-w * dt)

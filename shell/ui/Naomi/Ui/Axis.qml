@@ -56,7 +56,10 @@ QtObject {
         _start = progress
         dragging = true
     }
-    function dragMove(d) { progress = Math.max(0, Math.min(1, _start + d / travel)) }
+    function dragMove(d) {
+        if (travel <= 0) return
+        progress = Math.max(0, Math.min(1, _start + d / travel))
+    }
     function decide(v) {
         dragging = false
         const moved = progress - _start

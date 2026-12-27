@@ -124,7 +124,13 @@ NaomiHwcIntegration::NaomiHwcIntegration()
 NaomiHwcIntegration::~NaomiHwcIntegration()
 {
     s_instance = nullptr;
-    delete m_listener;
+    if (m_listener) {
+        if (m_device)
+            hwc2_compat_device_register_callback(m_device, nullptr, 0);
+        m_listener->self = nullptr;
+        delete m_listener;
+        m_listener = nullptr;
+    }
 }
 
 void NaomiHwcIntegration::platformInit()
@@ -139,7 +145,9 @@ void NaomiHwcIntegration::platformInit()
     m_listener->on_vsync_received = [](HWC2EventListener *, int32_t, hwc2_display_t, int64_t) {};
     m_listener->on_hotplug_received = [](HWC2EventListener *l, int32_t, hwc2_display_t display,
                                          bool connected, bool) {
-        hwc2_compat_device_on_hotplug(static_cast<Listener *>(l)->self->m_device, display, connected);
+        auto *self = l ? static_cast<Listener *>(l)->self : nullptr;
+        if (self && self->m_device)
+            hwc2_compat_device_on_hotplug(self->m_device, display, connected);
     };
     m_listener->on_refresh_received = [](HWC2EventListener *, int32_t, hwc2_display_t) {};
     m_listener->self = this;
@@ -165,10 +173,12 @@ void NaomiHwcIntegration::platformInit()
     // Частоту включает поток отрисовки, когда кадры уже идут (driveRefresh): режим, заданный до
     // первого кадра, composer запоминает, а панель остаётся на старом. Qt сразу знает целевую.
     const QByteArray hz = qgetenv("NAOMI_REFRESH");
+    bool hzOk = false;
+    const int parsedHz = hz.toInt(&hzOk);
 #ifdef NAOMI_DEVICE_COR_L29
-    const int initialHz = hz.isEmpty() ? 60 : hz.toInt();
+    const int initialHz = (hzOk && parsedHz > 0) ? parsedHz : 60;
 #else
-    const int initialHz = hz.isEmpty() ? 90 : hz.toInt();
+    const int initialHz = (hzOk && parsedHz > 0) ? parsedHz : 90;
 #endif
     m_refreshHz = initialHz;
     requestRefresh(initialHz);

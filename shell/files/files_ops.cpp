@@ -78,11 +78,12 @@ QString FilesOps::uniqueChild(const QString &dir, const QString &name)
         base = name.left(dot);
         ext = name.mid(dot);
     }
-    for (int n = 2;; ++n) {
+    for (int n = 2; n < 10000; ++n) {
         path = dir + "/" + base + " (" + QString::number(n) + ")" + ext;
         if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink())
             return path;
     }
+    return dir + "/" + base + " (" + QString::number(nowMs()) + ")" + ext;
 }
 
 QString FilesOps::sizeText(qint64 bytes)
@@ -108,11 +109,12 @@ QString FilesOps::trashFile(const QString &path, QString *error)
     QDir().mkpath(trash + "/info");
     const QString base = QFileInfo(path).fileName();
     QString name = base;
-    for (int n = 2; QFileInfo::exists(trash + "/files/" + name) || QFileInfo::exists(infoPath(name)); ++n)
+    for (int n = 2; n < 10000 && (QFileInfo::exists(trash + "/files/" + name) || QFileInfo::exists(infoPath(name))); ++n)
         name = base + "." + QString::number(n);
     QFile info(infoPath(name));
     if (!info.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-        *error = "нет места в корзине";
+        if (error)
+            *error = "нет места в корзине";
         return {};
     }
     const QString encoded = QString::fromUtf8(QUrl::toPercentEncoding(QFileInfo(path).absoluteFilePath(), "/"));

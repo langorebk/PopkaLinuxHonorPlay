@@ -25,8 +25,10 @@ namespace {
 
 bool has(int fd, int code)
 {
+    if (code < 0 || code > KEY_MAX)
+        return false;
     unsigned long bits[(KEY_MAX + 8 * sizeof(long)) / (8 * sizeof(long))] = {};
-    if (ioctl(fd, EVIOCGBIT(EV_KEY, KEY_MAX), bits) < 0)
+    if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(bits)), bits) < 0)
         return false;
     return bits[code / (8 * sizeof(long))] >> (code % (8 * sizeof(long))) & 1;
 }

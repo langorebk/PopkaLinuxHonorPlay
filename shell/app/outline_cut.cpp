@@ -62,6 +62,8 @@ struct FeatherShader : QSGMaterialShader {
     bool updateUniformData(RenderState &state, QSGMaterial *, QSGMaterial *) override
     {
         QByteArray *buf = state.uniformData();
+        if (!buf || buf->size() < 68)
+            return false;
         bool changed = false;
         if (state.isMatrixDirty()) {
             const QMatrix4x4 m = state.combinedMatrix();
@@ -78,6 +80,8 @@ struct FeatherShader : QSGMaterialShader {
     void updateSampledImage(RenderState &state, int, QSGTexture **texture, QSGMaterial *material, QSGMaterial *) override
     {
         auto *m = static_cast<FeatherMaterial *>(material);
+        if (!m || !m->texture)
+            return;
         m->texture->setFiltering(m->filtering);
         m->texture->setHorizontalWrapMode(QSGTexture::ClampToEdge);
         m->texture->setVerticalWrapMode(QSGTexture::ClampToEdge);

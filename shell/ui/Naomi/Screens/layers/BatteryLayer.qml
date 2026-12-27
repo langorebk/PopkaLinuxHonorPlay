@@ -19,10 +19,10 @@ Item {
     property bool live: false
     signal tapped(int row)
 
-    readonly property string look: d.look ?? "line"
-    readonly property real k: d.scale ?? 1
-    readonly property int percent: naomiPhone.battery.percent
-    readonly property bool charging: naomiPhone.battery.charging
+    readonly property string look: (d && d.look) ?? "line"
+    readonly property real k: Math.max(0.25, (d && d.scale) ?? 1)
+    readonly property int percent: Math.max(0, Math.min(100, (naomiPhone && naomiPhone.battery) ? naomiPhone.battery.percent : 0))
+    readonly property bool charging: !!(naomiPhone && naomiPhone.battery && naomiPhone.battery.charging)
     readonly property color accent: d.color ?? Theme.amber
     readonly property color rest: d.color2 ?? Theme.muted
     readonly property real baseX: sw / 2

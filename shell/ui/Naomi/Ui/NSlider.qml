@@ -37,7 +37,9 @@ Item {
     TapHandler { onTapped: (point) => { root.set(point.position.x); root.live = -1 } }
 
     function set(x) {
-        const v = Math.max(0, Math.min(1, (x - knob.width / 2) / (width - knob.width)))
+        const span = width - knob.width
+        if (span <= 0) return
+        const v = Math.max(0, Math.min(1, (x - knob.width / 2) / span))
         root.live = v
         root.moved(v)
     }

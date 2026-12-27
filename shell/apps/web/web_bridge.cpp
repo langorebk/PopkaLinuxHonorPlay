@@ -26,7 +26,8 @@ WebBridge::WebBridge(QObject *parent)
     connect(m_socket, &QLocalSocket::disconnected, &m_retry, qOverload<>(&QTimer::start));
     connect(m_socket, &QLocalSocket::errorOccurred, &m_retry, qOverload<>(&QTimer::start));
     connect(m_socket, &QLocalSocket::readyRead, this, &WebBridge::read);
-    QCoreApplication::instance()->installEventFilter(this);
+    if (auto *app = QCoreApplication::instance())
+        app->installEventFilter(this);
     connectToShell();
 }
 
@@ -45,7 +46,10 @@ void WebBridge::send(const QVariantMap &message)
 void WebBridge::read()
 {
     while (m_socket->canReadLine()) {
-        const QJsonDocument doc = QJsonDocument::fromJson(m_socket->readLine());
+        const QByteArray line = m_socket->readLine(65536);
+        if (line.size() >= 65535 && !line.endsWith('\n'))
+            continue;
+        const QJsonDocument doc = QJsonDocument::fromJson(line);
         if (doc.isObject())
             emit command(doc.object().toVariantMap());
     }
@@ -56,6 +60,8 @@ void WebBridge::read()
 // Плюс то, что в НаомиОС делал сам Chromium: F5 и Ctrl+R, Alt+←/→, Ctrl+плюс/минус/0.
 bool WebBridge::eventFilter(QObject *watched, QEvent *event)
 {
+    if (!watched || !event)
+        return false;
     if (event->type() == QEvent::CursorChange && watched->isWindowType()) {   // форма курсора — столу
         const int shape = static_cast<QWindow *>(watched)->cursor().shape();
         if (shape != m_cursor) {

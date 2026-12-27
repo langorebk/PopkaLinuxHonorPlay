@@ -109,6 +109,10 @@ bool DeskShot::take(const QRectF &area)
 
     // Рамка — в пиксели кадра тем же округлением, что у сцены (round(x·s), s — как сцена ложится в кадр,
     // pixelScale): снимается ровно то, что было в рамке
+    if (!m_desk) {
+        fail(QStringLiteral("нет стола"));
+        return true;
+    }
     const double s = m_desk->pixelScale();
     const QSize frame = m_desk->pixelSize();
     QRect px(QPoint(), frame);

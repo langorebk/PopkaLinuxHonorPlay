@@ -1,10 +1,12 @@
 #include "present_timer.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <cstdlib>
 #include <ctime>
+#include <limits>
 #include <string_view>
 #include <vector>
 
@@ -35,7 +37,7 @@ int64_t fenceSignalTime(int fd)
     uint64_t latest = 0;
     for (const auto &f : fences)
         latest = std::max<uint64_t>(latest, f.timestamp_ns);
-    return int64_t(latest);
+    return int64_t(std::min<uint64_t>(latest, uint64_t(std::numeric_limits<int64_t>::max())));
 }
 
 // Кадры с метками не раньше `from`: число и интервалы между соседними выводами.
@@ -62,9 +64,13 @@ void windowStats(const std::deque<int64_t> &stamps, int64_t from, NaomiFrameSnap
 } // namespace
 
 PresentTimer::PresentTimer()
-    : m_log(getenv("NAOMI_FRAMESTATS") != nullptr)
-    , m_logDrops(m_log && std::string_view(getenv("NAOMI_FRAMESTATS")) == "drops")
+    : m_log(false)
+    , m_logDrops(false)
 {
+    if (const char *fs = getenv("NAOMI_FRAMESTATS")) {
+        m_log = true;
+        m_logDrops = std::string_view(fs) == "drops";
+    }
     m_thread = std::thread([this] { run(); });
 }
 
@@ -143,7 +149,7 @@ NaomiFrameSnapshot PresentTimer::snapshot() const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     NaomiFrameSnapshot s{};
-    s.refreshHz = 1e9 / double(m_periodNs);
+    s.refreshHz = m_periodNs > 0 ? 1e9 / double(m_periodNs) : 0.0;
     s.frames = m_frames;
     s.drops = m_drops;
     windowStats(m_stamps, monotonicNs() - 1000000000, s);
@@ -153,7 +159,7 @@ NaomiFrameSnapshot PresentTimer::snapshot() const
 double PresentTimer::recentMedianMs(int intervals) const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_stamps.size() < size_t(intervals) + 1)
+    if (intervals <= 0 || m_stamps.size() < size_t(intervals) + 1)
         return 0;
     std::vector<double> iv;
     for (size_t i = m_stamps.size() - intervals; i < m_stamps.size(); ++i)

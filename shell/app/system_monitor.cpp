@@ -76,10 +76,17 @@ void SystemMonitor::setActive(bool on)
             const QDir zones(QStringLiteral("/sys/class/thermal"));
             for (const QString &z : zones.entryList({QStringLiteral("thermal_zone*")}, QDir::Dirs)) {
                 const QByteArray type = slurp(zones.filePath(z + "/type")).trimmed();
+#ifdef NAOMI_DEVICE_COR_L29
+                if (type == "shell_frame")
+                    m_skinPath = zones.filePath(z + "/temp");
+                else if (type == "soc_thermal")
+                    m_chipPath = zones.filePath(z + "/temp");
+#else
                 if (type == "skin-therm")
                     m_skinPath = zones.filePath(z + "/temp");
                 else if (type == "cpu-1-0-usr")
                     m_chipPath = zones.filePath(z + "/temp");
+#endif
             }
         }
         m_count = m_head = 0;   // прошлая минута — давно: график с чистого листа
@@ -144,10 +151,17 @@ void SystemMonitor::sample(bool first)
     lane[Cpu] = float(cpu);
 
     // видеочип
+#ifdef NAOMI_DEVICE_COR_L29
+    const double curHz = slurp(QStringLiteral("/sys/class/devfreq/gpufreq/cur_freq")).trimmed().toDouble();
+    const double gpu = 0.0;
+    now["gpu"] = gpu;
+    now["gpuMhz"] = qRound(curHz / 1e6);
+#else
     const QList<QByteArray> gb = slurp(QStringLiteral("/sys/class/kgsl/kgsl-3d0/gpubusy")).simplified().split(' ');
     const double gpu = gb.size() == 2 && gb[1].toDouble() > 0 ? 100.0 * gb[0].toDouble() / gb[1].toDouble() : 0;
     now["gpu"] = gpu;
     now["gpuMhz"] = qRound(slurp(QStringLiteral("/sys/class/kgsl/kgsl-3d0/gpuclk")).trimmed().toDouble() / 1e6);
+#endif
     lane[Gpu] = float(gpu);
 
     // память и диск

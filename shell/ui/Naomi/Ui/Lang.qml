@@ -23,7 +23,11 @@ QtObject {
     function t(ru, eng) { return en ? eng : ru }
 
     // число: по-русски — десятичная запятая, по-английски — точка
-    function num(v, digits) { const s = v.toFixed(digits); return en ? s : s.replace(".", ",") }
+    function num(v, digits) {
+        if (v == null || !isFinite(v)) return "—"
+        const s = Number(v).toFixed(digits)
+        return en ? s : s.replace(".", ",")
+    }
 
     // слово после числа: «1 пакет, 2 пакета, 5 пакетов» / «1 package, 2 packages»
     function n(count, one, few, many, engOne, engMany) {
@@ -39,11 +43,17 @@ QtObject {
     readonly property var daysRu: ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"]
     readonly property var daysEn: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     // день: «2 декабря» / «December 2». date — Date
-    function date(d) { return en ? monthsEn[d.getMonth()] + " " + d.getDate() : d.getDate() + " " + monthsRu[d.getMonth()] }
+    function date(d) {
+        if (!d || isNaN(d.getTime())) return ""
+        return en ? monthsEn[d.getMonth()] + " " + d.getDate() : d.getDate() + " " + monthsRu[d.getMonth()]
+    }
     // то же по времени в секундах (так его отдаёт служба naomid)
-    function day(sec) { return date(new Date(sec * 1000)) }
+    function day(sec) { return isFinite(sec) ? date(new Date(sec * 1000)) : "" }
     // «среда · 2 декабря» / «Wednesday · December 2»
-    function longDate(d) { return (en ? daysEn : daysRu)[d.getDay()] + " · " + date(d) }
+    function longDate(d) {
+        if (!d || isNaN(d.getTime())) return ""
+        return (en ? daysEn : daysRu)[d.getDay()] + " · " + date(d)
+    }
 
     // Сообщения, которые приходят готовыми русскими фразами не из QML: скрипт обновления device/naomi-update
     // (этап, итог, ошибка) и обои (размер файла). По-английски в них заменяются знакомые куски, остальное
