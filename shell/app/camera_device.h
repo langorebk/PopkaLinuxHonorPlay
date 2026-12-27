@@ -9,6 +9,7 @@
 #include <QImage>
 #include <QMutex>
 #include <QObject>
+#include <QPointer>
 #include <QQuickItem>
 #include <QSize>
 #include <QString>
@@ -123,6 +124,6 @@ protected:
     QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
 
 private:
-    CameraDevice *m_camera = nullptr;
+    QPointer<CameraDevice> m_camera;
     quint64 m_serial = 0;
 };

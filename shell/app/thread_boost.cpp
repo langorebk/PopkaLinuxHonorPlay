@@ -25,10 +25,12 @@ std::atomic<bool> g_asked{false};
 // без прав). Только то, что разрешено в обработчике сигнала.
 void demote(int)
 {
+    const int saved = errno;
     sched_param none{};
     for (auto &tid : g_tids)
         if (const int t = tid.load())
             syscall(SYS_sched_setscheduler, t, SCHED_OTHER, &none);   // в musl sched_setscheduler — заглушка
+    errno = saved;
 }
 
 bool realtime(int tid, const char *name)

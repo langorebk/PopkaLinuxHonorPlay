@@ -66,7 +66,7 @@ public:
     Q_INVOKABLE void seek(double fraction);  // по полосе хода
 
     // последний кадр (поток интерфейса) — плоскостям VideoPlane
-    std::shared_ptr<const VideoFrame> frame() const { return m_frame; }
+    std::shared_ptr<const VideoFrame> frame() const { QMutexLocker lock(&m_mutex); return m_frame; }
 
     // потоки GStreamer → сюда (по поколению: ролик сменили — старое не берём)
     void sampleArrived(GstSample *sample, int generation, bool poster);
@@ -101,7 +101,7 @@ private:
     quint64 m_serial = 0;
     qint64 m_openedUs = 0;
 
-    QMutex m_mutex;              // кадр из потока GStreamer
+    mutable QMutex m_mutex;      // кадр из потока GStreamer
     int m_statArrived = 0, m_statShown = 0;   // за секунду: прислал декодер, дошло до стола (журнал)
     qint64 m_statFrom = 0;
     GstSample *m_pending = nullptr;

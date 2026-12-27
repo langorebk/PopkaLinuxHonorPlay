@@ -71,6 +71,19 @@ Item {
         anchors.rightMargin: Theme.pageMargin
         anchors.verticalCenter: parent.verticalCenter
         spacing: 11
+        Rectangle {   // S09: индикатор «Не беспокоить»
+            visible: Theme.look.dnd
+            width: 7; height: 7; radius: 3.5
+            color: Theme.amber
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Rectangle {   // P05: индикатор энергосбережения
+            visible: Theme.look.batterySaver
+            width: 7; height: 7; radius: 3.5
+            color: "#e0a94d"
+            border.width: 1; border.color: "#000000"
+            anchors.verticalCenter: parent.verticalCenter
+        }
         Rectangle {   // P02: индикатор приватности камеры (зелёная точка)
             visible: bar.camActive
             width: 7; height: 7; radius: 3.5

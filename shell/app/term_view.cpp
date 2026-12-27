@@ -379,6 +379,8 @@ bool TermView::simple(char32_t c) const
 {
     if (c < 0x7f)
         return true;
+    if (c > 0xffff)
+        return false;
     if (term::charWidth(c) != 1)
         return false;
     auto it = m_inFont.constFind(c);

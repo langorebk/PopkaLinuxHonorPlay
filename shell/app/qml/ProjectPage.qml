@@ -62,12 +62,13 @@ Item {
     // жест «назад» оболочки (ShellView): свой экран назад, пока он есть; с первого — закрыть, как программу
     function backKind() { return stack.length > 1 && ax.atRest ? "sheet" : "" }
     function back() {
-        if (stack.length < 2 || !ax.atRest) return
+        if (stack.length < 2 || !ax.atRest) return false
         overId = topId
         underId = stack[stack.length - 2]
         ax.fade = false
         ax.jump(1)
         ax.goTo(0, 260, false)
+        return true
     }
 
     Rectangle { anchors.fill: parent; color: Theme.canvas }

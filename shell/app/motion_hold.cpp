@@ -4,6 +4,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusServiceWatcher>
+#include <QPointer>
 #include <QQuickWindow>
 
 MotionHold::MotionHold(QObject *parent)
@@ -22,15 +23,20 @@ MotionHold::MotionHold(QObject *parent)
 
 void MotionHold::attach(QQuickWindow *window)
 {
+    QPointer<MotionHold> self(this);
     // поток отрисовки: только счёт; будим поток интерфейса один раз на начало движения
-    connect(window, &QQuickWindow::frameSwapped, this, [this] {
-        m_frames.fetch_add(1, std::memory_order_relaxed);
-        if (!m_moving.exchange(true))
-            QMetaObject::invokeMethod(this, [this] {
-                m_seen = m_frames.load();
-                m_quiet = 0;
-                hold(true);
-                m_timer.start();
+    connect(window, &QQuickWindow::frameSwapped, this, [self] {
+        if (!self)
+            return;
+        self->m_frames.fetch_add(1, std::memory_order_relaxed);
+        if (!self->m_moving.exchange(true))
+            QMetaObject::invokeMethod(self, [self] {
+                if (!self)
+                    return;
+                self->m_seen = self->m_frames.load();
+                self->m_quiet = 0;
+                self->hold(true);
+                self->m_timer.start();
             }, Qt::QueuedConnection);
     }, Qt::DirectConnection);
 }

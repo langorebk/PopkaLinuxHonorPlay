@@ -90,8 +90,10 @@ void GameLibrary::scanPads()
         const bool pad = ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys) >= 0 && has(keys, BTN_SOUTH)
                          && (has(keys, BTN_DPAD_UP) || has(axes, ABS_X) || has(axes, ABS_HAT0X));
         char name[128] = "?";
-        if (pad)
-            ioctl(fd, EVIOCGNAME(sizeof name), name);
+        if (pad) {
+            ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
+            name[sizeof(name) - 1] = '\0';
+        }
         ::close(fd);
         if (!pad) {
             m_notPads.insert(path);

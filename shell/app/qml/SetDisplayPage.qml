@@ -59,4 +59,25 @@ SetPage {
             naomiPower.aod = true
         }
     }
+    Item { width: 1; height: 8 }
+    SetSwitchRow {   // P05: энергосбережение
+        title: Lang.t("Энергосбережение", "Battery Saver")
+        sub: Lang.t("яркость ≤ 35 %, без размытия и AOD", "caps brightness to 35%, disables blur & AOD")
+        on: Theme.look.batterySaver
+        onToggled: {
+            const next = !Theme.look.batterySaver
+            Theme.look.batterySaver = next
+            if (next) {
+                naomiPower.aod = false
+                if (naomiPower.brightness > 0.35) naomiPower.brightness = 0.35
+                Theme.look.homeBlur = 0
+            }
+        }
+    }
+    SetSwitchRow {   // G09: скрытие полосы жестов в приложениях
+        title: Lang.t("Иммерсивная полоса жестов", "Immersive gesture bar")
+        sub: Lang.t("прячет нижнюю палочку внутри приложений", "hides bottom pill inside apps")
+        on: Theme.look.hideNavPill
+        onToggled: Theme.look.hideNavPill = !Theme.look.hideNavPill
+    }
 }

@@ -169,6 +169,12 @@ QList<qint64> ForceQuit::processes(const Target &t)
     out.remove(getpid());
     out.remove(0);
     out.remove(1);
+    for (auto it = out.begin(); it != out.end();) {
+        if (!alive(*it))
+            it = out.erase(it);
+        else
+            ++it;
+    }
     return out.values();
 }
 

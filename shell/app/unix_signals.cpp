@@ -39,10 +39,12 @@ void onCrash(int sig)
 
 void onSignal(int sig)
 {
-    if (g_pipe[1] < 0)
-        return;
-    const char c = char(sig);
-    [[maybe_unused]] ssize_t n = write(g_pipe[1], &c, 1);
+    const int saved = errno;
+    if (g_pipe[1] >= 0) {
+        const char c = char(sig);
+        [[maybe_unused]] ssize_t n = write(g_pipe[1], &c, 1);
+    }
+    errno = saved;
 }
 }
 

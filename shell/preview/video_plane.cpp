@@ -3,6 +3,7 @@
 #include "preview_video.h"
 
 #include <QLoggingCategory>
+#include <QMutex>
 #include <QSGTexture>
 #include <QSGTextureProvider>
 #include <rhi/qrhi.h>
@@ -29,7 +30,7 @@ public:
         if (m_texture)
             m_texture->deleteLater();   // отпустит сам RHI в конце кадра — контекст GL здесь не текущий
     }
-    void setVideo(const QPointer<PreviewVideo> &video) { m_video = video; }
+    void setVideo(const QPointer<PreviewVideo> &video) { QMutexLocker lock(&m_mutex); m_video = video; }
 
     qint64 comparisonKey() const override { return qint64(reinterpret_cast<quintptr>(this)); }
     QRhiTexture *rhiTexture() const override { return m_texture; }
@@ -39,7 +40,12 @@ public:
 
     void commitTextureOperations(QRhi *rhi, QRhiResourceUpdateBatch *updates) override
     {
-        std::shared_ptr<const VideoFrame> frame = m_video ? m_video->frame() : nullptr;
+        QPointer<PreviewVideo> vid;
+        {
+            QMutexLocker lock(&m_mutex);
+            vid = m_video;
+        }
+        std::shared_ptr<const VideoFrame> frame = vid ? vid->frame() : nullptr;
         const QSize size = !frame ? QSize(2, 2)
                          : m_plane == 0 ? QSize(frame->width, frame->height)
                                         : QSize((frame->width + 1) / 2, (frame->height + 1) / 2);
@@ -48,8 +54,13 @@ public:
             if (m_texture)
                 m_texture->deleteLater();
             m_texture = rhi->newTexture(format, size);
-            if (!m_texture->create())
+            if (!m_texture->create()) {
                 qCWarning(lcPreviewVideo, "видео: текстура %dx%d не создана", size.width(), size.height());
+                m_texture->deleteLater();
+                m_texture = nullptr;
+                m_size = {};
+                return;
+            }
             m_size = size;
             m_serial = 0;
             m_blank = false;
@@ -69,7 +80,7 @@ public:
         const unsigned char *data = m_plane == 0 ? frame->y : frame->uv;
         // данные — без копии: кадр держим до следующей загрузки (загрузка — в этом же кадре стола)
         QRhiTextureSubresourceUploadDescription desc(
-            QByteArray::fromRawData(reinterpret_cast<const char *>(data), stride * size.height()));
+            QByteArray::fromRawData(reinterpret_cast<const char *>(data), qsizetype(stride) * size.height()));
         desc.setDataStride(quint32(stride));
         desc.setSourceSize(size);
         updates->uploadTexture(m_texture, QRhiTextureUploadEntry(0, 0, desc));
@@ -79,6 +90,7 @@ public:
     }
 
 private:
+    QMutex m_mutex;
     QPointer<PreviewVideo> m_video;
     int m_plane;
     QRhiTexture *m_texture = nullptr;

@@ -152,8 +152,11 @@ static int64_t now(void)
     return ts.tv_sec * 1000000000LL + ts.tv_nsec;
 }
 
+static pthread_mutex_t dump_lock = PTHREAD_MUTEX_INITIALIZER;
 static void dump(void)
 {
+    if (pthread_mutex_trylock(&dump_lock) != 0)
+        return;
     FILE *f = fopen("/tmp/naomi-kms.tmp", "w");
     if (f) {
         pthread_mutex_lock(&lock);
@@ -168,6 +171,7 @@ static void dump(void)
         rename("/tmp/naomi-kms.tmp", "/tmp/naomi-kms.txt");
     }
     unlink("/tmp/naomi-kms.req");
+    pthread_mutex_unlock(&dump_lock);
 }
 
 static void put(char kind, int64_t t0, int64_t t1, int64_t a, int64_t b)
@@ -182,15 +186,26 @@ static void put(char kind, int64_t t0, int64_t t1, int64_t a, int64_t b)
         dump();
 }
 
+static int (*real_atomic_commit)(int, drmModeAtomicReqPtr, uint32_t, void *);
+static int (*real_handle_event)(int, drmEventContextPtr);
+static pthread_once_t real_once = PTHREAD_ONCE_INIT;
+static void resolve_real(void)
+{
+    real_atomic_commit = dlsym(RTLD_NEXT, "drmModeAtomicCommit");
+    real_handle_event = dlsym(RTLD_NEXT, "drmHandleEvent");
+}
+
 int drmModeAtomicCommit(int fd, drmModeAtomicReqPtr req, uint32_t flags, void *user_data)
 {
-    static int (*real)(int, drmModeAtomicReqPtr, uint32_t, void *);
-    if (!real)
-        real = dlsym(RTLD_NEXT, "drmModeAtomicCommit");
+    pthread_once(&real_once, resolve_real);
+    if (!real_atomic_commit) {
+        errno = ENOSYS;
+        return -1;
+    }
     if (!nonblock && !(flags & DRM_MODE_ATOMIC_TEST_ONLY))
         flags &= ~(uint32_t)DRM_MODE_ATOMIC_NONBLOCK;
     const int64_t t0 = ring ? now() : 0;
-    const int ret = real(fd, req, flags, user_data);
+    const int ret = real_atomic_commit(fd, req, flags, user_data);
     if (ring) {
         const int e = errno;
         put('C', t0, now(), flags, ret ? -e : 0);   // C: начало и конец вызова, пометки, итог
@@ -216,18 +231,30 @@ static void flip2(int fd, unsigned int seq, unsigned int s, unsigned int us, uns
 
 int drmHandleEvent(int fd, drmEventContextPtr ctx)
 {
-    static int (*real)(int, drmEventContextPtr);
-    if (!real)
-        real = dlsym(RTLD_NEXT, "drmHandleEvent");
-    if (!ring && !vsync)
-        return real(fd, ctx);
-    drmEventContext mine = *ctx;
+    pthread_once(&real_once, resolve_real);
+    if (!real_handle_event) {
+        errno = ENOSYS;
+        return -1;
+    }
+    if ((!ring && !vsync) || !ctx)
+        return real_handle_event(fd, ctx);
+    drmEventContext mine;
+    memset(&mine, 0, sizeof mine);
+    mine.version = ctx->version;
+    if (ctx->version >= 1)
+        mine.vblank_handler = ctx->vblank_handler;
+    if (ctx->version >= 2)
+        mine.page_flip_handler = ctx->page_flip_handler;
+    if (ctx->version >= 3)
+        mine.page_flip_handler2 = ctx->page_flip_handler2;
+    if (ctx->version >= 4)
+        mine.sequence_handler = ctx->sequence_handler;
     orig = ctx;
-    if (ctx->page_flip_handler)
+    if (mine.page_flip_handler)
         mine.page_flip_handler = flip1;
-    if (ctx->version >= 3 && ctx->page_flip_handler2)
+    if (ctx->version >= 3 && mine.page_flip_handler2)
         mine.page_flip_handler2 = flip2;
-    return real(fd, &mine);
+    return real_handle_event(fd, &mine);
 }
 
 // --- 4. время касаний ---

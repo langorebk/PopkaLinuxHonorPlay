@@ -203,12 +203,15 @@ PreviewVideo::~PreviewVideo()
             gst_element_set_state(p, GST_STATE_NULL);
             gst_object_unref(p);
         }
-    if (m_pending)
-        gst_sample_unref(m_pending);
     for (auto &[t, done] : m_teardowns)
         if (t.joinable())
             t.join();
     m_teardowns.clear();
+    QMutexLocker lock(&m_mutex);
+    if (m_pending) {
+        gst_sample_unref(m_pending);
+        m_pending = nullptr;
+    }
 }
 
 void PreviewVideo::reapTeardowns()
@@ -320,7 +323,10 @@ void PreviewVideo::close()
     m_play = nullptr;
     stopPoster();
     m_tick.stop();
-    m_frame.reset();
+    {
+        QMutexLocker lock(&m_mutex);
+        m_frame.reset();
+    }
     m_playing = m_ended = m_started = false;
     m_frameSize = QSize();
     emit frameSizeChanged();
@@ -470,7 +476,10 @@ void PreviewVideo::deliver()
     }
     auto frame = std::make_shared<VideoFrame>();
     frame->sample = sample;
-    const GstStructure *st = gst_caps_get_structure(gst_sample_get_caps(sample), 0);
+    GstCaps *caps = gst_sample_get_caps(sample);
+    const GstStructure *st = (caps && !gst_caps_is_empty(caps)) ? gst_caps_get_structure(caps, 0) : nullptr;
+    if (!st)
+        return;
     int w = 0, h = 0;
     gst_structure_get_int(st, "width", &w);
     gst_structure_get_int(st, "height", &h);
@@ -485,7 +494,9 @@ void PreviewVideo::deliver()
     gsize offY = 0, offUV = 0;
     int strideY = (w + 3) & ~3, strideUV = strideY;
     offUV = gsize(strideY) * ((h + 1) & ~1);
-    static const GType metaApi = g_type_from_name("GstVideoMetaAPI");
+    static GType metaApi = 0;
+    if (!metaApi)
+        metaApi = g_type_from_name("GstVideoMetaAPI");
     if (metaApi)
         if (auto *meta = reinterpret_cast<VideoMetaMirror *>(gst_buffer_get_meta(buffer, metaApi));
             meta && meta->n_planes >= 2) {
@@ -495,7 +506,9 @@ void PreviewVideo::deliver()
             strideUV = meta->stride[1];
         }
     const int ch = (h + 1) / 2;
-    if (offY + gsize(strideY) * h > map->size || offUV + gsize(strideUV) * ch > map->size) {
+    if (strideY < w || strideUV < ((w + 1) & ~1)
+        || offY > map->size || gsize(strideY) > (map->size - offY) / gsize(h)
+        || offUV > map->size || gsize(strideUV) > (map->size - offUV) / gsize(ch)) {
         qCWarning(lcPreviewVideo, "видео: кадр %dx%d не той раскладки (%zu байт)", w, h, map->size);
         return;
     }
@@ -506,7 +519,10 @@ void PreviewVideo::deliver()
     frame->strideY = strideY;
     frame->strideUV = strideUV;
     frame->serial = ++m_serial;
-    m_frame = frame;
+    {
+        QMutexLocker lock(&m_mutex);
+        m_frame = frame;
+    }
     ++m_statShown;
     const qint64 ms = (nowUs() - m_openedUs) / 1000;
     if (poster)

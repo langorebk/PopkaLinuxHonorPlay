@@ -9,10 +9,11 @@ SetPage {
     title: Lang.t("Песочницы", "Sandboxes")
     note: Lang.t("изолированные Android-приложения · default-deny", "isolated Android apps · default-deny")
 
-    onVisibleChanged: if (visible) naomiSandbox.refresh()
+    readonly property var store: typeof naomiSandbox !== "undefined" ? naomiSandbox : null
+    onVisibleChanged: if (visible && store) store.refresh()
 
     Text {
-        visible: naomiSandbox.apps.length === 0
+        visible: !store || store.apps.length === 0
         width: parent.width
         wrapMode: Text.WordWrap
         text: Lang.t("Нет установленных приложений. Добавьте APK командой:\nnaomi-sandbox install /путь/к/app.apk",
@@ -22,7 +23,7 @@ SetPage {
         color: Theme.muted
     }
     Repeater {
-        model: naomiSandbox.apps
+        model: store ? store.apps : []
         delegate: SetRow {
             required property var modelData
             required property int index

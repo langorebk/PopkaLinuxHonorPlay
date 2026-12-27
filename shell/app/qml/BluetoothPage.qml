@@ -79,6 +79,8 @@ Item {
                         root.sheetMode = ""
                     return
                 }
+                if (!root.active)
+                    return
                 root.note = ""
                 root.sheetAddress = args[0]
                 root.sheetName = args[1]

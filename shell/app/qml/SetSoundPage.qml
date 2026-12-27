@@ -32,6 +32,16 @@ SetPage {
         on: page.isMuted
         onToggled: if (page.audio) page.audio.call("SetMuted", [!page.isMuted])
     }
+    SetSwitchRow {   // S09: режим «Не беспокоить»
+        title: Lang.t("Не беспокоить", "Do Not Disturb")
+        sub: Lang.t("глушит звук и показывает индикатор вверху", "mutes audio and shows status indicator")
+        on: Theme.look.dnd
+        onToggled: {
+            const next = !Theme.look.dnd
+            Theme.look.dnd = next
+            if (next && page.audio) page.audio.call("SetMuted", [true])
+        }
+    }
     SetSwitchRow {
         title: Lang.t("Мульти-аудио", "Multi-Audio")
         sub: Lang.t("вывод на несколько наушников сразу", "simultaneous output to multiple headsets")

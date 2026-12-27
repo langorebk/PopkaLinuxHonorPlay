@@ -176,6 +176,8 @@ void TermLink::quit()
     qCInfo(lcTerm, "терминал закрыт: вкладок %lld — текст на диске, оболочки закрыты", qlonglong(m_tabs.size()));
     m_running = false;   // раньше отключения: иначе onDisconnected запустил бы службу снова
     m_retry.stop();
+    m_more.stop();
+    m_in.clear();
     send(termproto::Quit, 0, QByteArray());
     if (m_socket) {
         m_socket->flush();
@@ -385,6 +387,8 @@ void TermLink::onDisconnected()
 {
     const bool was = m_connected;
     m_connected = false;
+    m_more.stop();
+    m_in.clear();
     for (Tab &t : m_tabs)
         t.opened = false;
     if (was && m_running) {   // служба упала — запустить заново: текст вкладок — с диска

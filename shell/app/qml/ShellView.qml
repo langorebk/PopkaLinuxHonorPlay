@@ -764,7 +764,9 @@ Item {
             width: homeDrag.active || pillSwipe.active ? 158 : 136
             height: 4; radius: 2
             color: root.recentsOpen || homeDrag.hapticFired ? Theme.amber : Theme.text
-            opacity: root.app === "" && !root.recentsOpen && !homeDrag.active ? 0.35 : 0.85
+            opacity: (Theme.look.hideNavPill && root.app !== "" && !root.recentsOpen && !homeDrag.active && !pillSwipe.active)
+                     ? 0.04
+                     : (root.app === "" && !root.recentsOpen && !homeDrag.active ? 0.35 : 0.85)
             Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
             Behavior on color { ColorAnimation { duration: 120 } }
             Behavior on opacity { NumberAnimation { duration: 140 } }

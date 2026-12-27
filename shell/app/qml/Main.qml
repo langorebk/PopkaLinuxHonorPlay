@@ -26,7 +26,7 @@ ShellCompositor {
             color: Theme.canvas
             ShellView { id: shell; anchors.fill: parent }
             // проба «страница внутри оболочки» (docs/SMOOTH.md, раздел 10): только при NAOMI_WEB_INSIDE=АДРЕС
-            Loader { anchors.fill: parent; active: naomiWebInside !== ""; source: "WebInside.qml" }
+            Loader { anchors.fill: parent; active: typeof naomiWebInside === "string" && naomiWebInside !== ""; source: "WebInside.qml" }
         }
     }
 

@@ -33,7 +33,7 @@ Item {
         if (mode === "password") {
             password.text = ""
             show.on = false
-            Qt.callLater(() => { password.forceActiveFocus(); Qt.inputMethod.show() })
+            Qt.callLater(() => { if (root.active && root.sheetMode === "password") { password.forceActiveFocus(); Qt.inputMethod.show() } })
         } else {
             Qt.inputMethod.hide()
         }
@@ -268,7 +268,7 @@ Item {
                     onClicked: root.connectTo(root.sheetSsid, password.text)
                 }
                 SetButton {
-                    visible: root.sheetMode === "actions" && !root.sheetNet.active
+                    visible: root.sheetMode === "actions" && !!root.sheetNet.ssid && !root.sheetNet.active
                     text: Lang.t("подключить", "connect")
                     accent: true
                     onClicked: root.connectTo(root.sheetSsid, "")

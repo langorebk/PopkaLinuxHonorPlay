@@ -26,6 +26,9 @@ QtObject {
         property int homeBlur: 0
         property real wallBright: 1
         property string lang: "ru"      // язык оболочки: ru | en (Lang.qml, docs/LANG.md)
+        property bool dnd: false        // S09: режим «Не беспокоить»
+        property bool batterySaver: false // P05: энергосбережение
+        property bool hideNavPill: false  // G09: скрывать нижнюю полосу в приложениях
     }
     readonly property color amber: look.accent === "teal" ? "#63b6b0"
                                  : look.accent === "coral" ? "#e06c65"

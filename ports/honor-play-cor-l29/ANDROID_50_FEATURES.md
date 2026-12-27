@@ -2,13 +2,14 @@
 
 Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verified incrementally on live Honor Play (`COR-L29`, Kirin 970, `4.9.148+ #14`, Qt 6.8.2, `eglfs_naomi` 60 Hz).
 
-## Completed Live (23 / 50)
+## Completed Live (26 / 50)
 
 - **G01** Edge back swipe (OnePlus-style both-edge bubble, `ShellView.qml`)
 - **G02** Optional 3-finger swipe-down screenshot (`cor_features.threeFingerShot`, default OFF)
 - **G03** Bottom-pill swipe-up home + haptic-first pull-and-hold Recents + repeat swipe-up home (`ShellView.qml`)
 - **G04** Two-finger swipe-down opens QuickShade anywhere (`ShellView.qml`, skips Gallery pinch)
 - **G06** Double-tap empty home space sleeps display / AOD (`power.h` `Q_INVOKABLE sleep()`, `HomeScreen.qml`)
+- **G09** Immersive gesture bar auto-dim toggle inside apps (`Theme.look.hideNavPill`, `SetDisplayPage.qml`, `ShellView.qml`)
 - **M01** Recents pull + hold + haptic (`RecentsOverlay.qml`, `ShellView.qml`)
 - **M02** Drag-to-split (collapsed top bar + amber divider + full app picker, `ShellView.qml`)
 - **M03** Floating window drag + edge/corner resize (`min 220x240`, `ShellView.qml`)
@@ -20,7 +21,9 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 - **S04** Brightness slider + Volume slider inside QuickShade (`QuickShade.qml`)
 - **S07** Power & Actions menu (`PowerMenu.qml`: Screenshot / Stop APKs / Reboot / Fastboot / Cancel)
 - **S08** StatusBar tap-to-open QuickShade w/ haptic (`ShellView.qml`)
+- **S09** Do Not Disturb mode (`Theme.look.dnd`, `SetSoundPage.qml`, `StatusBar.qml` amber dot)
 - **P02** Camera privacy green dot in StatusBar (`StatusBar.qml`, `ShellView.qml`)
+- **P05** Battery Saver toggle (`Theme.look.batterySaver`, caps brightness ≤ 35%, disables blur & AOD, `SetDisplayPage.qml`, `StatusBar.qml`)
 - **P06/P07** Live CPU temp / RAM / Battery / Sandbox telemetry bar via `naomiSystem.sampled` (`QuickShade.qml`)
 - **V01** Swipeable multi-page HomeScreen w/ pinned 4-icon dock & dot indicator (`HomeScreen.qml`)
 - **V02** Optional global haptics (`haptics.h` clamped `30..60 ms`, `55 ms` cooldown, default OFF)
@@ -52,5 +55,5 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 
 - Prior commit `a18ee60`: **60 verified fixes** (`BUG_FIX_LOG.md`)
 - Session `1bca510..9c7a3f7`: **18 verified fixes** (`ShellView` crash, split/float exclusivity, `Recents` scrim/scroll/hold-timer, `VolumeOsd` auto-show, `Settings.location`, `wl_subsurface` 1/2.75 double-scale, `naomi-sandbox` DNS & warm resume, `SetHeroPhone` overlap, `start_popka.sh` `wpa_supplicant -u` guard, `cor-wifi.py` `p2p_disabled=1`, `charge.cpp` `qBound`, `sandbox_store.cpp` `beginBusy`/`--`/JSON, `camera_stub.cpp` `QSGNode`, `kernel v6` `CONFIG_BT_HCIVHCI=y`)
-- Current Wave 1-17 batch: **279 verified fixes** (prior 221 through `263b0c2` + Wave 16-17 **+58 Neon-audited fixes**: Subsystems 2 `system_stats` `QPointer`/timeout/`handled`, `gallery_store` `QPointer`/thumb traversal/`rev` race, `wallpaper_store` `QPointer`/traversal/`isfinite`, `project_file` bounded read/`m_raw`, `sandbox_store` `deleteLater`, `power` `if (m_window)`; Display/Input/`naomid` `keyboard_context` `QPointer`, `audio` `m_deskGoing` fail callbacks, `charge` `m_hot` over `ALWAYS_CHARGE`+`INT64_MIN` temp, `perf` combined floors+`~Perf()`+null `iface`+`m_shellPid=0`, `present_timer` `EINTR`, `spell` `lower.size()`, `naomi_hwc` `m_shown=nullptr`; App QML 2 `SandboxAppPage` reactive `apps`, `ShellView` binding break+split leak+`floatWin`/`splitLayer` MouseArea+`powerMenu.open`+`displayOn`+`goHome()` timers+2-finger excludes, `QuickShade` `progress` snap+`displayOn`, `HomeScreen` `sleepMa.lastTapMs`, `VolumeOsd` `displayOn`, `PowerMenu` `enabled: menu.open`; Subsystems 3 `phone_client` null `iface`+`m_system->setEngine`, `shell_compositor` member `QPointer<QMimeData>`, `shell_touch` `client()` guards, `naomid/system` non-systemd+async, `naomid/update` `COR_L29` `KernelOurs`+non-systemd+`s_running`, `naomid/sensors` `gen` counter, `naomid/cable` notifier teardown+serialized `m_proc`+timeout; App QML 3 `SetBatteryHealthPage` `alive`, `CameraPage` `view.width/height`+conditional `open`+`recStart`, `SetChoice` `optCount`, `SettingsPage` `instant` 3rd-level back; Stream/Files/Watchd `stream_service` `capture()` lock recheck+fd close+`m_listen` close+`2MB` `Path::in` cap, `files_ops` null out-params+`dstAbs==srcAbs`, `venc_bench` `fopen`/atomic `done`/safe join, `gralloc_buffer` `grallocFree`, `nv12_pack` GL shader/program delete, `watchd/proto` `rawCities` TLV skip)
-- **Total verified & live-deployed: 357 real fixes** (zero padded/fake entries)
+- Current Wave 1-18 batch: **312 verified fixes** (prior 279 through `7cde9e4` + Wave 18 **+33 Neon-audited fixes**: Web/Preview `preview_video` teardown-before-`m_pending`+`mutable m_mutex`+caps null+`GstVideoMeta` overflow+dynamic `metaApi`, `video_plane` mutex+`m_texture->create()`+`qsizetype`; Remaining App C++ `camera_device.h` `QPointer`, `system_monitor` `COR_L29` `policy0`/`policy4`+underflow+`lane` bounds, `android_surface` `m_fillOf` reset, `term_link` `m_more`/`m_in`, `term_view` non-BMP surrogate, `game_library` `EVIOCGNAME` NUL, `unix_signals`/`thread_boost` `errno`, `force_quit` zombie prune; Final App QML `Main.qml` `typeof naomiWebInside`, `ProjectPage` `back()` bool, `BluetoothPage` `!root.active`, `SandboxListPage` `typeof naomiSandbox`, `SetWeatherPage` `searchToken`, `WifiPage` `callLater`+`!!sheetNet.ssid`, `WebInside` `Theme.statusBarHeight`; Term/Misc `frame_meter` `m_mutex`+`readRuler` bounds+`y[r-s]`, `motion_hold` `QPointer`, `kmsflip.c` `pthread_once`+`dump_lock`+versioned `drmEventContext`)
+- **Total verified & live-deployed: 390 real fixes** (zero padded/fake entries)

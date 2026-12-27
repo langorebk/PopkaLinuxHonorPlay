@@ -30,6 +30,8 @@ void AndroidSurface::watchSurface()
 {
     disconnect(m_commit);
     m_shownBuffer = {};
+    m_fillOf = nullptr;
+    m_fillEmpty = false;
     QWaylandSurface *s = surface();
     if (!s)
         return;

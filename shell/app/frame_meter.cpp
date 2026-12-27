@@ -96,7 +96,10 @@ qint32 FrameMeter::readRuler()
     if (!gl || !m_window)
         return -1;
     constexpr int kStrip = 55, kBits = 17, kRow = 1300;
+    const int width = int(m_window->width() * m_window->effectiveDevicePixelRatio() + 0.5);
     const int height = int(m_window->height() * m_window->effectiveDevicePixelRatio() + 0.5);
+    if (height <= kRow || width < (kBits + 2) * kStrip)
+        return -1;
     uchar row[(kBits + 2) * kStrip * 4];
     m_window->beginExternalCommands();
     gl->functions()->glReadPixels(0, height - 1 - kRow, (kBits + 2) * kStrip, 1, GL_RGBA, GL_UNSIGNED_BYTE, row);
@@ -129,9 +132,12 @@ void FrameMeter::readColumns()
     QOpenGLContext *gl = QOpenGLContext::currentContext();
     if (!gl || !m_window)
         return;
-    if (m_cols.empty()) {
-        m_cols.resize(size_t(kColFrames) * kColBytes);
-        m_colTime.assign(kColFrames, 0);
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_cols.empty()) {
+            m_cols.resize(size_t(kColFrames) * kColBytes);
+            m_colTime.assign(kColFrames, 0);
+        }
     }
     const int height = int(m_window->height() * m_window->effectiveDevicePixelRatio() + 0.5);
     if (height < kColTop + kColRows)
@@ -156,6 +162,7 @@ void FrameMeter::readColumns()
     if (pboTime[before]) {   // прошлый кадр
         f->glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo[before]);
         if (const auto *rgba = static_cast<const uchar *>(f->glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, kBytes, GL_MAP_READ_BIT))) {
+            std::lock_guard<std::mutex> lock(m_mutex);
             const size_t slot = size_t(m_colCount % kColFrames);
             uchar *out = &m_cols[slot * kColBytes];
             for (int c = 0; c < 4; ++c)
@@ -183,15 +190,26 @@ void FrameMeter::readColumns()
 // среднего (1 — различить нельзя: пустое место); 0 — кадры одинаковые.
 void FrameMeter::dumpShifts()
 {
-    if (m_cols.empty() || m_probeCol.load())   // пока идёт запись, кольцо трогает поток отрисовки
+    if (m_probeCol.load())   // пока идёт запись, кольцо трогает поток отрисовки
         return;
+    std::vector<uchar> cols;
+    std::vector<qint64> colTime;
+    quint64 colCount = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_cols.empty())
+            return;
+        cols = m_cols;
+        colTime = m_colTime;
+        colCount = m_colCount;
+    }
     QByteArray text;
-    const quint64 have = std::min<quint64>(m_colCount, kColFrames);
+    const quint64 have = std::min<quint64>(colCount, kColFrames);
     for (quint64 i = have - 1; i > 0 && have > 1; --i) {
-        const size_t a = size_t((m_colCount - i - 1) % kColFrames), b = size_t((m_colCount - i) % kColFrames);
-        const uchar *pa = &m_cols[a * kColBytes], *pb = &m_cols[b * kColBytes];
-        if (m_colTime[b] - m_colTime[a] > 200000000 || std::equal(pa, pa + kColBytes, pb)) {
-            text += QByteArray::number(m_colTime[b]) + " 0 0\n";
+        const size_t a = size_t((colCount - i - 1) % kColFrames), b = size_t((colCount - i) % kColFrames);
+        const uchar *pa = &cols[a * kColBytes], *pb = &cols[b * kColBytes];
+        if (colTime[b] - colTime[a] > 200000000 || std::equal(pa, pa + kColBytes, pb)) {
+            text += QByteArray::number(colTime[b]) + " 0 0\n";
             continue;
         }
         double best = 1e18, sum = 0;
@@ -201,9 +219,9 @@ void FrameMeter::dumpShifts()
             const int from = std::max(0, s), to = std::min(kColRows, kColRows + s);
             quint64 sad = 0;
             for (int c = 0; c < 4; ++c) {
-                const uchar *x = pa + c * kColRows, *y = pb + c * kColRows - s;
+                const uchar *x = pa + c * kColRows, *y = pb + c * kColRows;
                 for (int r = from; r < to; ++r)
-                    sad += quint64(std::abs(int(x[r]) - int(y[r])));
+                    sad += quint64(std::abs(int(x[r]) - int(y[r - s])));
             }
             const double mean = double(sad) / (to - from);
             sum += mean;
@@ -213,7 +231,7 @@ void FrameMeter::dumpShifts()
             }
         }
         const double average = sum / (2 * kMaxShift + 1);
-        text += QByteArray::number(m_colTime[b]) + ' ' + QByteArray::number(bestShift) + ' '
+        text += QByteArray::number(colTime[b]) + ' ' + QByteArray::number(bestShift) + ' '
                 + QByteArray::number(average / (best + 0.05), 'f', 1) + '\n';
     }
     QSaveFile out(QStringLiteral("/tmp/naomi-shift.txt"));

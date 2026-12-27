@@ -133,14 +133,14 @@ void SystemMonitor::sample(bool first)
     quint64 busy = 0, all = 0;
     double cpu = 0, prime = 0;
     if (cpuLine(stat, "cpu", busy, all)) {
-        if (all > m_cpuAll)
+        if (all > m_cpuAll && busy >= m_cpuBusy)
             cpu = 100.0 * double(busy - m_cpuBusy) / double(all - m_cpuAll);
         m_cpuBusy = busy;
         m_cpuAll = all;
     }
     for (int n = 15; n >= 0; --n)
         if (cpuLine(stat, "cpu" + QByteArray::number(n), busy, all)) {
-            if (all > m_primeAll)
+            if (all > m_primeAll && busy >= m_primeBusy)
                 prime = 100.0 * double(busy - m_primeBusy) / double(all - m_primeAll);
             m_primeBusy = busy;
             m_primeAll = all;
@@ -181,7 +181,11 @@ void SystemMonitor::sample(bool first)
     now["skin"] = skin;
     now["chip"] = slurp(m_chipPath).trimmed().toDouble() / 1000.0;
     bool hot = false;
+#ifdef NAOMI_DEVICE_COR_L29
+    for (const char *policy : {"policy0", "policy4"}) {
+#else
     for (const char *policy : {"policy6", "policy7"}) {
+#endif
         const QString base = QStringLiteral("/sys/devices/system/cpu/cpufreq/%1/").arg(QLatin1String(policy));
         const qint64 cap = slurp(base + "scaling_max_freq").trimmed().toLongLong();
         hot = hot || (cap > 0 && cap < slurp(base + "cpuinfo_max_freq").trimmed().toLongLong());
@@ -235,7 +239,8 @@ void MonitorGraph::setMonitor(SystemMonitor *monitor)
 void MonitorGraph::paint(QPainter *p)
 {
     const double w = width(), h = height();
-    if (!m_monitor || w <= 0 || h <= 0 || m_max <= m_min)
+    if (!m_monitor || w <= 0 || h <= 0 || m_max <= m_min
+        || m_lane < 0 || m_lane >= SystemMonitor::LaneCount)
         return;
     const int n = m_monitor->count();
     const double step = w / (SystemMonitor::kSeconds - 1);

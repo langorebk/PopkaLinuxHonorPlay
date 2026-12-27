@@ -46,7 +46,7 @@ public:
     void setActive(bool on);
     QVariantMap now() const { return m_now; }
     int count() const { return m_count; }
-    float at(int lane, int i) const { return m_hist[lane][(m_head + kSeconds - m_count + i) % kSeconds]; }   // 0 — старший
+    float at(int lane, int i) const { return (lane >= 0 && lane < LaneCount && i >= 0 && i < m_count) ? m_hist[lane][(m_head + kSeconds - m_count + i) % kSeconds] : 0.0f; }   // 0 — старший
 
 signals:
     void activeChanged();

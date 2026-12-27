@@ -3,6 +3,7 @@
 // (apps/web/qml/Phone.qml), полосы, вкладок и клавиатуры нет. Включается NAOMI_WEB_INSIDE=АДРЕС.
 import QtQuick
 import QtWebEngine
+import Naomi.Ui
 
 Rectangle {
     color: "#ffffff"
@@ -18,7 +19,7 @@ Rectangle {
     WebEngineView {
         id: view
         anchors.fill: parent
-        anchors.topMargin: 36
+        anchors.topMargin: Theme.statusBarHeight
         anchors.bottomMargin: 72      // как у браузера: полоса и зона жеста
         backgroundColor: "#ffffff"
         settings.showScrollBars: false
