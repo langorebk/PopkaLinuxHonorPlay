@@ -516,6 +516,13 @@ void StreamService::capture(int source)
     window->endExternalCommands();
 
     lock.lock();
+    if (!s.running || s.source != source || s.owner != source) {
+        if (fence >= 0)
+            ::close(fence);
+        if (frameFence >= 0)
+            ::close(frameFence);
+        return;
+    }
     // кадр стола по такту зрителя — с его значением (Echo вернёт зрителю: к какому обновлению монитора кадр) и с
     // меткой экрана без дока (Away), если она ждёт кадра
     s.jobs.push_back({slot, fence, t, frameFence, source == Desktop ? std::exchange(m_tickValue, 0) : 0,
@@ -800,6 +807,8 @@ void StreamService::Worker::run()
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   // только этот телефон: зритель приходит через SSH
     if (bind(m_listen, reinterpret_cast<sockaddr *>(&a), sizeof a) < 0 || listen(m_listen, 4) < 0) {
         qCWarning(lcStream, "порт %d: %s — трансляции не будет", stream::kPort, strerror(errno));
+        ::close(m_listen);
+        m_listen = -1;
         return;
     }
     qCInfo(lcStream, "ждёт зрителя на 127.0.0.1:%d", stream::kPort);
@@ -2593,6 +2602,10 @@ bool StreamService::Worker::readPath(size_t i)
             break;
         m_paths[i].in.insert(m_paths[i].in.end(), buf, buf + n);
         m_paths[i].lastIn = nowUs();
+        if (m_paths[i].in.size() > (2 << 20)) {
+            closePath(i);
+            return false;
+        }
     }
     // разбор: сообщение может сменить сеанс (Join) — путь ищется заново по номеру сокета
     const int fd = m_paths[i].fd;

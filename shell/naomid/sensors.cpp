@@ -38,6 +38,8 @@ Sensors::Sensors(QObject *parent)
     follow(SVC, [this] {
         m_serviceUp = true;
         m_accel = m_lightHeld = false;
+        ++m_accelGen;
+        ++m_lightGen;
         m_accelLater.stop();
         m_accelReleased.invalidate();
         update();
@@ -83,13 +85,16 @@ void Sensors::Watch(const QStringList &sensors)
 }
 
 // занять или отпустить датчик у прокси; held меняется сразу — повторный вызов до ответа не шлёт просьбу дважды
-void Sensors::claim(bool &held, bool want, const char *claimMethod, const char *releaseMethod)
+void Sensors::claim(bool &held, quint64 &gen, bool want, const char *claimMethod, const char *releaseMethod)
 {
     if (held == want)
         return;
     held = want;
+    const quint64 seq = ++gen;
     const QString method = QLatin1String(want ? claimMethod : releaseMethod);
-    callAsync(SVC, PATH, IFACE, method, {}, [this, method, want, &held](const QDBusMessage &r) {
+    callAsync(SVC, PATH, IFACE, method, {}, [this, method, want, seq, &held, &gen](const QDBusMessage &r) {
+        if (seq != gen)
+            return;
         if (r.type() == QDBusMessage::ErrorMessage) {
             qCWarning(lcSensors, "%s не принят: %s", qPrintable(method), qPrintable(r.errorMessage()));
             if (want)
@@ -100,8 +105,8 @@ void Sensors::claim(bool &held, bool want, const char *claimMethod, const char *
             return;
         // начальные значения: прокси шлёт их только при изменении
         callAsync(SVC, PATH, "org.freedesktop.DBus.Properties", "GetAll", {QString::fromLatin1(IFACE)},
-                  [this](const QDBusMessage &all) {
-                      if (all.type() == QDBusMessage::ReplyMessage)
+                  [this, seq, &gen](const QDBusMessage &all) {
+                      if (seq == gen && all.type() == QDBusMessage::ReplyMessage)
                           applyProxy(plainMap(all.arguments().value(0)));
                   });
     });
@@ -113,7 +118,7 @@ void Sensors::update()
         return;
     const bool light = wanted("light");
     syncAccel();
-    claim(m_lightHeld, light, "ClaimLight", "ReleaseLight");
+    claim(m_lightHeld, m_lightGen, light, "ClaimLight", "ReleaseLight");
     if (!wanted("orientation"))
         set("Orientation", "unknown");
     if (!light)
@@ -136,7 +141,7 @@ void Sensors::syncAccel(bool timerFired)
                 m_accelLater.start(ACCEL_HOLD_MS);
             return;
         }
-        claim(m_accel, false, "ClaimAccelerometer", "ReleaseAccelerometer");
+        claim(m_accel, m_accelGen, false, "ClaimAccelerometer", "ReleaseAccelerometer");
         m_accelReleased.start();
         return;
     }
@@ -145,7 +150,7 @@ void Sensors::syncAccel(bool timerFired)
         return;
     }
     m_accelLater.stop();
-    claim(m_accel, true, "ClaimAccelerometer", "ReleaseAccelerometer");
+    claim(m_accel, m_accelGen, true, "ClaimAccelerometer", "ReleaseAccelerometer");
 }
 
 void Sensors::onProxy(const QString &iface, const QVariantMap &changed, const QStringList &)

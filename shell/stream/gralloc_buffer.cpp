@@ -43,6 +43,7 @@ bool grallocAllocate(GrallocBuffer &b, int width, int height, int format, int us
     serialize(b.buffer, ints.data(), fds.data());
     if (numFds < 1) {
         fprintf(stderr, "gralloc: у буфера нет fd\n");
+        grallocFree(b, EGL_NO_DISPLAY);
         return false;
     }
     b.fd = fds[0];
@@ -50,7 +51,11 @@ bool grallocAllocate(GrallocBuffer &b, int width, int height, int format, int us
     const off_t end = lseek(b.fd, 0, SEEK_END);
     lseek(b.fd, 0, SEEK_SET);
     b.size = end > 0 ? size_t(end) : 0;
-    return b.size > 0;
+    if (b.size == 0) {
+        grallocFree(b, EGL_NO_DISPLAY);
+        return false;
+    }
+    return true;
 }
 
 bool grallocAllocateLinear(GrallocBuffer &b, size_t bytes, int widthHint, int usage)

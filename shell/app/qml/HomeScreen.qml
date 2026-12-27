@@ -203,6 +203,7 @@ Item {
             readonly property real gridH: rows * root.rowH + (rows - 1) * root.rowGap
 
             MouseArea {   // G06: двойной тап по пустому месту главного экрана усыпляет экран / AOD
+                id: sleepMa
                 anchors.fill: parent
                 z: -1
                 enabled: !root.menuOpen && naomiPower.displayOn
@@ -254,7 +255,7 @@ Item {
                         y: pageItem.isHomePage
                            ? pageItem.gridH - root.rowH - Math.floor(index / root.cols) * (root.rowH + root.rowGap)
                            : Math.floor(index / root.cols) * (root.rowH + root.rowGap)
-                        onActivated: (app) => root.open(app)
+                        onActivated: (app) => { sleepMa.lastTapMs = 0; root.open(app) }
                         onContextRequested: (target, data) => root.openContextMenu(target, data)
                     }
                 }

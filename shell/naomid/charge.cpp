@@ -279,7 +279,8 @@ void Charge::tick()
     if (level < 0)
         return;   // нет батареи — нечего вести
     const bool plugged = readSys(USB_ONLINE) == "1" || sysNum(USB_VOLTAGE) > CABLE_UV;
-    const double tempC = sysNum(b + "temp") / 10.0;
+    const qint64 rawTemp = sysNum(b + "temp", INT64_MIN);
+    const double tempC = rawTemp == INT64_MIN ? 0.0 : rawTemp / 10.0;
 #ifdef NAOMI_DEVICE_COR_L29
     const int ma = int(sysNum(b + "current_now"));   // Kirin 970: уже в мА (+ заряд, − разряд)
 #else
@@ -352,7 +353,7 @@ void Charge::tick()
 
     // жара
     bool warmNow = false;
-    if (heat()) {
+    if (heat() && rawTemp != INT64_MIN) {
         if (tempC >= HOT_C)
             m_hot = true;
         else if (tempC <= COOL_C)
@@ -364,9 +365,11 @@ void Charge::tick()
             m_warmSince = 0;
         }
         warmNow = m_warmSince && now - m_warmSince >= WARM_S;
-    } else {
+    } else if (!heat()) {
         m_hot = false;
         m_warmSince = 0;
+    } else {
+        warmNow = m_warmSince && now - m_warmSince >= WARM_S;
     }
 
     const bool toFull = fullOnce() || m_cal != Cal::None;
@@ -391,10 +394,10 @@ void Charge::tick()
     bool allow = m_allow;
     if (m_cal == Cal::Charge && tempC >= CAL_MAX_C && level < 100)
         allow = false;   // калибровка — только в прохладе: ждать
-    if (m_hot && plugged)
-        allow = false;
     if (level <= ALWAYS_CHARGE)
         allow = true;
+    if (m_hot && plugged)
+        allow = false;
     // выше коридора (сняли с 90 % и поставили «на кабеле») — спускаться от батареи до верха: иначе на питании от
     // кабеля заряд так и стоял бы высоко. Начинаем от +2 %, заканчиваем на верхе
     if (!plugged || allow || band.up >= 100 || level <= band.up)

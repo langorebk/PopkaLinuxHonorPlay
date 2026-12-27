@@ -77,6 +77,7 @@ Item {
                     MouseArea {
                         id: btnMa
                         anchors.fill: parent
+                        enabled: menu.open
                         onClicked: {
                             const k = modelData.key
                             menu.dismissed()

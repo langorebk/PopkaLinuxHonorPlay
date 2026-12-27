@@ -79,14 +79,14 @@ void ShellTouch::sendFullTouchEvent(QWaylandSurface *surface, QTouchEvent *event
     QWaylandTouch::sendFullTouchEvent(surface, event);   // зовёт sendTouchPointEvent на каждую точку
     // Программе — сразу. Qt Wayland копит исходящее и отправляет, когда цикл событий оболочки собирается ждать; а
     // оболочка после касания часто уходит готовить кадр и ждёт поток отрисовки — касание лежало в буфере до 19 мс
-    if (surface && surface->client())
+    if (surface && surface->client() && surface->client()->client())
         wl_client_flush(surface->client()->client());
 }
 
 // как у QWaylandTouch, только время — события, а не пересылки
 uint ShellTouch::sendTouchPointEvent(QWaylandSurface *surface, int id, const QPointF &position, Qt::TouchPointState state)
 {
-    if (!m_eventTime || !surface)
+    if (!m_eventTime || !surface || !surface->client())
         return QWaylandTouch::sendTouchPointEvent(surface, id, position, state);
     auto *d = static_cast<QWaylandTouchPrivate *>(QObjectPrivate::get(this));
     const uint32_t time = uint32_t(m_eventTime);

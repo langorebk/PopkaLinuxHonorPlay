@@ -6,9 +6,11 @@ import Naomi.Ui
 SetPage {
     id: page
     property var h: ({})
+    property bool alive: true
+    Component.onDestruction: alive = false
     function day(t) { return Lang.day(t) }
     function num(v, digits) { return Lang.num(v, digits) }
-    onVisibleChanged: if (visible) naomiPhone.charge.call("Health", [], r => page.h = r)
+    onVisibleChanged: if (visible && naomiPhone && naomiPhone.charge) naomiPhone.charge.call("Health", [], r => { if (page && page.alive && r && typeof r === "object") page.h = r })
     title: h.soh > 0 ? h.soh + "%" : Lang.t("Здоровье", "Health")
     note: h.soh > 0 ? Lang.t("здоровье батареи", "battery health") + (h.soh >= 95 ? Lang.t(" · как новая", " · like new") : "") : Lang.t("батарея", "battery")
 

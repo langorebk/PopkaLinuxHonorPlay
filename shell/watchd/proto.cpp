@@ -140,7 +140,8 @@ Report parse(const QByteArray &bytes)
     rep.charging = flags & 1;
     rep.usb = flags & 2;
     rep.fahrenheit = flags & 4;
-    const int n = qMin<int>(r.u8(), MaxCities);
+    const int rawCities = r.u8();
+    const int n = qMin<int>(rawCities, MaxCities);
     for (int k = 0; k < n; ++k) {
         City c;
         c.lat = r.f32();
@@ -148,6 +149,8 @@ Report parse(const QByteArray &bytes)
         c.name = cName(r.bytes(24));
         rep.cities << c;
     }
+    if (rawCities > n)
+        r.bytes((rawCities - n) * 32);
     while (!r.bad && r.left() > 0) {
         const quint8 tag = r.u8();
         if (tag == 'U') {   // (блок станции: без длины)

@@ -29,6 +29,7 @@ class Perf : public BusObject, protected QDBusContext
 
 public:
     explicit Perf(Gpu *gpu, QObject *parent = nullptr);
+    ~Perf() override;
     bool desk() const { return prop("Desk").toBool(); }
     bool smooth() const { return prop("Smooth").toBool(); }
     bool awakeHeld() const { return prop("Awake").toBool(); }
@@ -56,7 +57,7 @@ public slots:
 private:
     void apply();
     void applySmooth();
-    void floors(bool on);
+    void applyFloors();
     void awake(bool on);       // ядра без глубокого сна (PM QoS)
     void boostShell(bool on);
     void boostApps(bool on);   // приложение Android на переднем плане (top-app)

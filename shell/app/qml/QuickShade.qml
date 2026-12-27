@@ -27,7 +27,7 @@ Item {
     Timer {
         interval: 2000
         repeat: true
-        running: shade.open
+        running: shade.open && naomiPower.displayOn
         onTriggered: if (typeof naomiSystem !== "undefined" && naomiSystem) naomiSystem.refresh()
     }
 
@@ -421,6 +421,7 @@ Item {
                     onActiveChanged: {
                         if (active) { ty0 = centroid.scenePosition.y; vy = 0; return }
                         shade.open = !(vy < -400 || shade.progress < 0.72)
+                        shade.progress = shade.open ? 1 : 0
                     }
                     onTranslationChanged: {
                         if (!active) return

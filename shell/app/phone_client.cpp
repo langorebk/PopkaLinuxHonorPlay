@@ -217,7 +217,8 @@ PhoneClient::PhoneClient()
                         if (m->listening())
                             m->refresh();
             });
-    m_available = bus().interface()->isServiceRegistered(SERVICE);
+    auto *iface = bus().interface();
+    m_available = iface && iface->isServiceRegistered(SERVICE);
     for (BusMirror *m : mirrors()) {
         m->setListening(true);
         if (m_available || m == m_watch)
@@ -229,6 +230,8 @@ void PhoneClient::setEngine(QQmlEngine *engine)
 {
     for (BusMirror *m : mirrors())
         m->setEngine(engine);
+    if (m_system)
+        m_system->setEngine(engine);
 }
 
 void PhoneClient::setActive(bool on, bool dozing)

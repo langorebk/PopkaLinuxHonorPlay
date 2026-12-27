@@ -75,8 +75,15 @@ Cable::Cable(QObject *parent)
 
 Cable::~Cable()
 {
-    if (m_netlink >= 0)
+    if (m_notifier) {
+        m_notifier->setEnabled(false);
+        delete m_notifier;
+        m_notifier = nullptr;
+    }
+    if (m_netlink >= 0) {
         close(m_netlink);
+        m_netlink = -1;
+    }
 }
 
 void Cable::update()
@@ -94,22 +101,42 @@ void Cable::update()
 
 void Cable::SetEnabled(bool on)
 {
+    if (m_proc) {
+        m_pendingEnabled = on;
+        return;
+    }
     auto *p = new QProcess(this);
+    m_proc = p;
+    auto *timer = new QTimer(p);
+    timer->setSingleShot(true);
+    timer->setInterval(10000);
+    connect(timer, &QTimer::timeout, p, [p] { p->kill(); });
     auto done = std::make_shared<bool>(false);
-    connect(p, &QProcess::finished, this, [this, p, done] {
+    auto finish = [this, p, timer, done] {
+        timer->stop();
+        if (m_proc == p)
+            m_proc = nullptr;
+        p->deleteLater();
+        update();
+        if (m_pendingEnabled.has_value()) {
+            const bool next = *m_pendingEnabled;
+            m_pendingEnabled.reset();
+            SetEnabled(next);
+        }
+    };
+    connect(p, &QProcess::finished, this, [done, finish] {
         if (*done)
             return;
         *done = true;
-        p->deleteLater();
-        update();
+        finish();
     });
-    connect(p, &QProcess::errorOccurred, this, [this, p, done](QProcess::ProcessError err) {
+    connect(p, &QProcess::errorOccurred, this, [p, done, finish](QProcess::ProcessError err) {
         if (err == QProcess::FailedToStart && !*done) {
             *done = true;
             qCWarning(lcCable, "%s не запустился: %s", TOOL, qPrintable(p->errorString()));
-            p->deleteLater();
-            update();
+            finish();
         }
     });
+    timer->start();
     p->start(TOOL, {"internet", on ? "on" : "off"});
 }

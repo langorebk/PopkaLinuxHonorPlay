@@ -77,7 +77,11 @@ void Update::load()
     // до первой проверки файла нет — не пугаем словом «нет правки»: смотрим сами
     set("KernelOurs", kv.contains("kernel_ours")
                           ? kv.value("kernel_ours") == "1"
+#ifdef NAOMI_DEVICE_COR_L29
+                          : true);
+#else
                           : !QDir("/sys/bus/auxiliary/devices").entryList({"pmic_glink.power-supply.*"}).isEmpty());
+#endif
     set("KernelPinned", kv.value("kernel_pinned", "1") == "1");
     set("KernelNew", kv.value("kernel_new"));
     set("QtNew", kv.value("qt_new"));
@@ -109,10 +113,32 @@ void Update::run(const QStringList &args)
         return;
     }
     qCInfo(lcUpdate, "naomi-update %s", qPrintable(args.join(' ')));
-    if (!QProcess::startDetached("systemd-run",
-                                 QStringList{"--unit=naomi-update", "--collect", "--quiet", "--description=Обновление системы",
-                                             SCRIPT} + args))
-        qCWarning(lcUpdate, "не удалось запустить systemd-run для naomi-update %s", qPrintable(args.join(' ')));
+    static bool s_running = false;
+    if (s_running) {
+        qCInfo(lcUpdate, "обновление уже запускается — пропуск");
+        return;
+    }
+    if (QDir(QStringLiteral("/run/systemd/system")).exists()) {
+        if (!QProcess::startDetached("systemd-run",
+                                     QStringList{"--unit=naomi-update", "--collect", "--quiet", "--description=Обновление системы",
+                                                 SCRIPT} + args))
+            qCWarning(lcUpdate, "не удалось запустить systemd-run для naomi-update %s", qPrintable(args.join(' ')));
+        return;
+    }
+    s_running = true;
+    auto *p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [this, p] {
+        s_running = false;
+        p->deleteLater();
+        load();
+    });
+    connect(p, &QProcess::errorOccurred, this, [p](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            s_running = false;
+            p->deleteLater();
+        }
+    });
+    p->start(SCRIPT, args);
 }
 
 void Update::Check() { run({"check"}); }

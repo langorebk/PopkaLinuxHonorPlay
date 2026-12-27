@@ -104,15 +104,17 @@ void KeyboardContext::replaceBefore(int count, const QString &text)
 
 void KeyboardContext::key(int qtKey)
 {
-    QObject *focus = QGuiApplication::focusObject();
+    QPointer<QObject> focus = QGuiApplication::focusObject();
     if (!focus)
         return;
     const QString text = qtKey == Qt::Key_Return ? QStringLiteral("\r")
                        : qtKey == Qt::Key_Backspace ? QStringLiteral("\b") : QString();
     QKeyEvent press(QEvent::KeyPress, qtKey, Qt::NoModifier, text);
     QCoreApplication::sendEvent(focus, &press);
-    QKeyEvent release(QEvent::KeyRelease, qtKey, Qt::NoModifier, text);
-    QCoreApplication::sendEvent(focus, &release);
+    if (focus) {
+        QKeyEvent release(QEvent::KeyRelease, qtKey, Qt::NoModifier, text);
+        QCoreApplication::sendEvent(focus, &release);
+    }
 }
 
 void KeyboardContext::setRealKeys(bool on)

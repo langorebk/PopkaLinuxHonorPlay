@@ -47,7 +47,7 @@ private slots:
 private:
     void update();                       // занять нужные датчики, отпустить ненужные
     void syncAccel(bool timerFired = false);   // акселерометр: занять сразу (или после паузы), отпустить — позже
-    void claim(bool &held, bool want, const char *claimMethod, const char *releaseMethod);
+    void claim(bool &held, quint64 &gen, bool want, const char *claimMethod, const char *releaseMethod);
     void applyProxy(const QVariantMap &props);
     void applyPose();                    // положение из Orientation и Tilt прокси
     bool wanted(const QString &name) const;
@@ -56,6 +56,7 @@ private:
     QDBusServiceWatcher m_clients;
     bool m_serviceUp = false;
     bool m_accel = false, m_lightHeld = false;   // датчик занят у прокси
+    quint64 m_accelGen = 0, m_lightGen = 0;
     QString m_proxyOrientation = QStringLiteral("undefined"), m_proxyTilt = QStringLiteral("undefined");
     QElapsedTimer m_lastMove;
     // Акселерометр у прокси не дёргаем: libssc падает, если его отпустили и почти сразу заняли (6 декабря 2026,

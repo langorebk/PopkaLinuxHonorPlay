@@ -6,7 +6,10 @@ SetPage {
     id: page
     property string pkg: ""
     property real keyboardHeight: 0
-    readonly property var info: naomiSandbox.appInfo(pkg)
+    readonly property var info: {
+        void naomiSandbox.apps
+        return naomiSandbox.appInfo(pkg)
+    }
     readonly property var fw: info.firewall ?? ({})
     readonly property var iso: info.isolation ?? ({})
     readonly property var st: info.status ?? ({})

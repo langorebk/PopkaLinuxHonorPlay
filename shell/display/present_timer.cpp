@@ -108,7 +108,14 @@ void PresentTimer::run()
             m_queue.pop_front();
         }
         pollfd p{fd, POLLIN, 0};
-        poll(&p, 1, 1000);
+        const int64_t deadline = monotonicNs() + 1000000000LL;
+        for (;;) {
+            const int64_t remMs = (deadline - monotonicNs()) / 1000000LL;
+            if (remMs <= 0)
+                break;
+            if (poll(&p, 1, int(remMs)) >= 0 || errno != EINTR)
+                break;
+        }
         int64_t ts = fenceSignalTime(fd);
         close(fd);
         if (!ts)

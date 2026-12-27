@@ -46,6 +46,7 @@ Item {
         height: 50
         radius: 16
         color: Theme.surface
+        readonly property int optCount: Math.max(1, root.options ? root.options.length : 0)
         Repeater {
             model: root.options
             delegate: Item {
@@ -53,8 +54,8 @@ Item {
                 required property int index
                 required property string modelData
                 readonly property bool sel: root.current === index
-                x: Math.round(index * seg.width / root.options.length)
-                width: Math.round((index + 1) * seg.width / root.options.length) - x
+                x: Math.round(index * seg.width / seg.optCount)
+                width: Math.round((index + 1) * seg.width / seg.optCount) - x
                 height: seg.height
                 Rectangle {
                     visible: cell.sel

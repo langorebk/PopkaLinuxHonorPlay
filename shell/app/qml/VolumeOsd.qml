@@ -32,8 +32,8 @@ Rectangle {
     readonly property real level: muted ? 0 : Math.max(0, Math.min(1, naomiPhone.audio.volume / 100))
     property bool primed: false
     Component.onCompleted: Qt.callLater(() => root.primed = true)
-    onLevelChanged: if (primed) show()
-    onMutedChanged: if (primed) show()
+    onLevelChanged: if (primed && naomiPower.displayOn) show()
+    onMutedChanged: if (primed && naomiPower.displayOn) show()
 
     DotIcon {
         id: spk

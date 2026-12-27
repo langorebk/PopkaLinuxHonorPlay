@@ -25,8 +25,11 @@ Item {
     readonly property real viewH: shotW > 0 ? Math.round(width * shotH / shotW) : Math.round(width * 4 / 3)
 
     onOpenChanged: naomiCamera.setActive(open)
-    Component.onCompleted: naomiCamera.setActive(open)
-    Component.onDestruction: naomiCamera.setActive(false)
+    Component.onCompleted: {
+        if (open) naomiCamera.setActive(true)
+        if (naomiCamera.recording) recStart = Date.now()
+    }
+    Component.onDestruction: if (open) naomiCamera.setActive(false)
 
     function backKind() { return "" }
 
@@ -58,7 +61,7 @@ Item {
     Timer {
         interval: 250; repeat: true
         running: naomiCamera.recording
-        onTriggered: page.recSec = Math.floor((Date.now() - page.recStart) / 1000)
+        onTriggered: page.recSec = Math.max(0, Math.floor((Date.now() - page.recStart) / 1000))
     }
     function clock(s) {
         const m = Math.floor(s / 60), r = s % 60
@@ -97,6 +100,7 @@ Item {
         TapHandler {
             enabled: naomiCamera.canFocus && naomiCamera.active
             onTapped: (ev) => {
+                if (view.width <= 0 || view.height <= 0) return
                 const p = view.mapFromItem(finder, ev.position.x, ev.position.y)
                 focusMark.x = ev.position.x - focusMark.width / 2
                 focusMark.y = ev.position.y - focusMark.height / 2

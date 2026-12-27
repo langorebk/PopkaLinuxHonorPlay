@@ -472,7 +472,8 @@ QVariantMap Spell::decode(const QString &lang, const QVariantList &tapList)
             out["best"] = cased(best);
             out["correct"] = true;
         }
-    } else if (isKnown && !best.isEmpty() && best != lower && best.size() == lower.size() && !mine.contains(lower)) {
+    } else if (isKnown && !best.isEmpty() && best != lower && best.size() == lower.size()
+               && lower.size() == int(taps.size()) && !mine.contains(lower)) {
         // Слово из словаря — осторожно (замер набора пользователя: «деда» вместо «дела», палец на 6 пикселей за
         // границей «л»): лучшее отличается одной буквой, у этой буквы своя клавиша (не ё и не ъ), касание — у
         // самой границы, и лучшее в разы вероятнее набранного. Свои слова не трогаем; «стереть» сразу после

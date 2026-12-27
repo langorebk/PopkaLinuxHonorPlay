@@ -61,7 +61,6 @@ void ShellCompositor::offerShellClipboard()
     // при следующей смене фокуса
     if (!mime || mime->formats().isEmpty() || !focusHasDataDevice())
         return;
-    static QMimeData *activeOffer = nullptr;
     auto *offer = new QMimeData;
     offer->setParent(this);
     for (const QString &format : mime->formats()) {
@@ -75,9 +74,9 @@ void ShellCompositor::offerShellClipboard()
         offer->setData(utf8, mime->data(QStringLiteral("text/plain")));
     QScopedValueRollback<bool> guard(m_offering, true);
     overrideSelection(offer);
-    if (activeOffer && activeOffer != offer)
-        activeOffer->deleteLater();
-    activeOffer = offer;
+    if (m_activeOffer && m_activeOffer != offer)
+        m_activeOffer->deleteLater();
+    m_activeOffer = offer;
 }
 
 bool ShellCompositor::focusHasDataDevice() const

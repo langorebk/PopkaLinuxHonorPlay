@@ -70,7 +70,15 @@ Item {
     function backMove(dx) { dragAx.dragMove(-dx) }
     function backEnd(vx) {
         if (dragAx.decide(-vx) !== 0) dragAx.goTo(1, 160, false)
-        else if (dragAx === subAx) sub = updChild ? "update" : sbxChild ? "sandboxes" : ""
+        else if (dragAx === subAx) {
+            if (updChild || sbxChild) {
+                instant = true
+                sub = updChild ? "update" : "sandboxes"
+                instant = false
+            } else {
+                sub = ""
+            }
+        }
         else section = ""
     }
     function back() {

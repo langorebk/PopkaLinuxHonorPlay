@@ -124,7 +124,8 @@ QString FilesOps::trashFile(const QString &path, QString *error)
     const QString target = trash + "/files/" + name;
     if (::rename(QFile::encodeName(path).constData(), QFile::encodeName(target).constData()) != 0) {
         QFile::remove(infoPath(name));
-        *error = errno == EXDEV ? "файл на другом диске — корзины там нет" : QString::fromLocal8Bit(strerror(errno));
+        if (error)
+            *error = errno == EXDEV ? "файл на другом диске — корзины там нет" : QString::fromLocal8Bit(strerror(errno));
         return {};
     }
     return name;
@@ -141,7 +142,8 @@ bool FilesOps::restoreFile(const QString &trashName, QString *restoredTo, QStrin
                 original = QUrl::fromPercentEncoding(line.mid(5));
     }
     if (original.isEmpty()) {
-        *error = "не знаю, откуда этот файл";
+        if (error)
+            *error = "не знаю, откуда этот файл";
         return false;
     }
     const QFileInfo to(original);
@@ -149,11 +151,13 @@ bool FilesOps::restoreFile(const QString &trashName, QString *restoredTo, QStrin
     const QString target = uniqueChild(to.absolutePath(), to.fileName());
     if (::rename(QFile::encodeName(trashDir() + "/files/" + trashName).constData(),
                  QFile::encodeName(target).constData()) != 0) {
-        *error = QString::fromLocal8Bit(strerror(errno));
+        if (error)
+            *error = QString::fromLocal8Bit(strerror(errno));
         return false;
     }
     QFile::remove(infoPath(trashName));
-    *restoredTo = target;
+    if (restoredTo)
+        *restoredTo = target;
     return true;
 }
 
@@ -402,8 +406,9 @@ void FilesOps::execute(Job &job)
         case Move:
         case Drop: {
             const bool move = job.kind == Move || (job.kind == Drop && sameDevice(src, job.dest));
-            if (QFileInfo(job.dest).absoluteFilePath().startsWith(fi.absoluteFilePath() + "/")
-                || (move && fi.absolutePath() == QFileInfo(job.dest).absoluteFilePath()))
+            const QString dstAbs = QFileInfo(job.dest).absoluteFilePath();
+            const QString srcAbs = fi.absoluteFilePath();
+            if (dstAbs == srcAbs || dstAbs.startsWith(srcAbs + "/") || (move && fi.absolutePath() == dstAbs))
                 continue;   // в саму себя или туда же, где лежит, — нечего делать
             const QString target = uniqueChild(job.dest, fi.fileName());
             if (move) {

@@ -1,5 +1,6 @@
 #include "system.h"
 
+#include <QDir>
 #include <QLoggingCategory>
 #include <QProcess>
 #include <QStandardPaths>
@@ -17,11 +18,28 @@ bool tryPower(const QString &systemctlArg, const QStringList &sysArgs, const cha
     bool expected = false;
     if (!g_powerBusy.compare_exchange_strong(expected, true))
         return false;
-    const QString sc = QStandardPaths::findExecutable(QStringLiteral("systemctl"));
-    if (!sc.isEmpty()) {
-        qint64 pid = 0;
-        if (QProcess::startDetached(sc, sysArgs, QStringLiteral("/"), &pid)) {
-            qCInfo(lcSystem, "power action '%s' dispatched via systemctl (pid %lld)", qPrintable(systemctlArg), static_cast<long long>(pid));
+    if (QDir(QStringLiteral("/run/systemd/system")).exists()) {
+        const QString sc = QStandardPaths::findExecutable(QStringLiteral("systemctl"));
+        if (!sc.isEmpty()) {
+            auto *proc = new QProcess();
+            QObject::connect(proc, &QProcess::finished, [proc, systemctlArg, fallbackCmd](int code, QProcess::ExitStatus st) {
+                proc->deleteLater();
+                if (st == QProcess::NormalExit && code == 0)
+                    return;
+                qCWarning(lcSystem, "systemctl '%s' exited %d, trying busybox fallback", qPrintable(systemctlArg), code);
+                ::sync();
+                const QString bb = QStandardPaths::findExecutable(QStringLiteral("busybox"));
+                if (!bb.isEmpty() && QProcess::startDetached(bb, {QString::fromLatin1(fallbackCmd), QStringLiteral("-f")}, QStringLiteral("/")))
+                    return;
+                g_powerBusy = false;
+            });
+            QObject::connect(proc, &QProcess::errorOccurred, [proc](QProcess::ProcessError e) {
+                if (e == QProcess::FailedToStart) {
+                    proc->deleteLater();
+                    g_powerBusy = false;
+                }
+            });
+            proc->start(sc, sysArgs);
             return true;
         }
     }

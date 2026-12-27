@@ -51,19 +51,18 @@ void SandboxStore::runCli(const QStringList &args,
             return;
         *handled = true;
         proc->kill();
-        proc->deleteLater();
         if (done)
             done(false, {}, QByteArrayLiteral("naomi-sandbox timeout"));
     });
     connect(proc, &QProcess::finished, this, [proc, timer, handled, done](int code, QProcess::ExitStatus status) {
         timer->stop();
+        proc->deleteLater();
         if (*handled)
             return;
         *handled = true;
         const bool ok = (status == QProcess::NormalExit && code == 0);
         const QByteArray out = proc->readAllStandardOutput();
         const QByteArray err = proc->readAllStandardError();
-        proc->deleteLater();
         if (done)
             done(ok, out, err);
     });

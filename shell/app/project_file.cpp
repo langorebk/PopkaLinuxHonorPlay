@@ -42,11 +42,11 @@ void ProjectFile::read()
     QFile f(m_path);
     QByteArray raw;
     if (f.open(QIODevice::ReadOnly)) {
-        if (f.size() > kMaxProjectBytes) {
-            qWarning("naomi: проект студии %s слишком большой (%lld байт) — пропуск", qPrintable(m_path), static_cast<long long>(f.size()));
+        raw = f.read(kMaxProjectBytes + 1);
+        if (raw.size() > kMaxProjectBytes) {
+            qWarning("naomi: проект студии %s слишком большой (>%lld байт) — пропуск", qPrintable(m_path), static_cast<long long>(kMaxProjectBytes));
             return;
         }
-        raw = f.readAll();
     }
     if (raw == m_raw)
         return;
@@ -73,8 +73,7 @@ void ProjectFile::read()
         qInfo("naomi: проекта студии нет — свои экраны");
         m_who.clear();
     }
-    if (valid)
-        m_raw = raw;
+    m_raw = raw;
     if (next == m_data)
         return;
     m_data = next;

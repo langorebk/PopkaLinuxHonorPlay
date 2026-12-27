@@ -186,10 +186,15 @@ int main(int argc, char **argv)
         return 1;
 
     FILE *f = fopen(out, "wb");
+    if (!f) {
+        perror(out);
+        return 1;
+    }
     std::vector<bool> free(kInputs, true);
     std::map<int64_t, int64_t> queuedAt;   // метка кадра → когда отдан кодеру
     std::vector<double> packMs, encMs;
-    size_t bytes = 0, keys = 0, done = 0;
+    size_t bytes = 0, keys = 0;
+    std::atomic<size_t> done{0};
     const int64_t period = 1000000 / s.fps, t0 = nowUs();
     int64_t next = t0;
     int sent = 0;
@@ -227,6 +232,7 @@ int main(int argc, char **argv)
         return int(std::find(free.begin(), free.end(), true) - free.begin());
     };
 
+    bool encFailed = false;
     while (sent < frames) {
         if (!flat) {   // ровно с частотой кадров
             while (nowUs() < next)
@@ -256,23 +262,32 @@ int main(int argc, char **argv)
         packMs.push_back((nowUs() - packStart) / 1000.0);
         std::lock_guard<std::mutex> g(lock);
         const int64_t queued = nowUs();
-        if (!enc.encode(slot, ts))
-            return 1;
+        if (!enc.encode(slot, ts)) {
+            encFailed = true;
+            break;
+        }
         queuedAt[ts] = queued;
         ++sent;
     }
-    for (int i = 0; i < 100 && done < size_t(sent); ++i)
+    if (encFailed) {
+        stop = true;
+        taker.join();
+        fclose(f);
+        return 1;
+    }
+    for (int i = 0; i < 100 && done.load() < size_t(sent); ++i)
         usleep(10000);
     stop = true;
     taker.join();
+    const size_t doneCount = done.load();
     const double seconds = (nowUs() - t0) / 1e6;
     fclose(f);
     printf("{\"codec\": \"%s\", \"size\": \"%dx%d\", \"fps_target\": %d, \"paced\": %s, \"frames\": %d, "
            "\"encoded\": %zu, \"seconds\": %.2f, \"fps\": %.1f, \"pack_ms\": {\"median\": %.2f, \"p95\": %.2f}, "
            "\"encode_ms\": {\"median\": %.2f, \"p95\": %.2f, \"max\": %.2f}, \"mbps\": %.2f, \"key_packets\": %zu, "
            "\"file\": \"%s\"}\n",
-           s.hevc ? "hevc" : "h264", s.width, s.height, s.fps, flat ? "false" : "true", sent, done, seconds,
-           done / seconds, pct(packMs, 0.5), pct(packMs, 0.95), pct(encMs, 0.5), pct(encMs, 0.95),
+           s.hevc ? "hevc" : "h264", s.width, s.height, s.fps, flat ? "false" : "true", sent, doneCount, seconds,
+           doneCount / seconds, pct(packMs, 0.5), pct(packMs, 0.95), pct(encMs, 0.5), pct(encMs, 0.95),
            pct(encMs, 1.0), bytes * 8 / seconds / 1e6, keys, out);
     enc.close();
     for (auto &b : in)

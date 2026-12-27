@@ -88,6 +88,7 @@ Perf::Perf(Gpu *gpu, QObject *parent)
         m_watch.removeWatchedService(who);
         if (m_holders.remove(who)) {
             qCInfo(lcPerf, "стол на полную: %s ушёл с шины — отпускаю", qPrintable(who));
+            m_shellPid = 0;
             apply();
         }
         if (m_awakeHolders.remove(who)) {
@@ -109,11 +110,25 @@ Perf::Perf(Gpu *gpu, QObject *parent)
         if (write(bigPages, "within_size"))
             qCInfo(lcPerf, "память видеочипа: крупными блоками (shmem_enabled=within_size)");
     }
-    floors(false);   // служба могла упасть, держа
+    applyFloors();   // служба могла упасть, держа
     skin(false);
     boostApps(false);
     if (QFile::exists(QLatin1String(kShellGroup)))
         boostShell(false);
+}
+
+Perf::~Perf()
+{
+    m_holders.clear();
+    m_smoothHolders.clear();
+    m_awakeHolders.clear();
+    set("Desk", false);
+    set("Smooth", false);
+    applyFloors();
+    awake(false);
+    skin(false);
+    boostShell(false);
+    boostApps(false);
 }
 
 void Perf::HoldDesk(bool on)
@@ -145,7 +160,8 @@ void Perf::HoldSmooth(bool on)
         // в очереди процессора до nice −10 (docs/SMOOTH.md, раздел 12). Без него все потоки браузера равны: поток,
         // отдающий кадры, ждал процессор по 4–6 мс за фоновой отрисовкой. Мощности это не добавляет — только
         // очередь; выше −10 и приоритета реального времени этим не получить
-        const uint pid = bus().interface()->servicePid(who).value();
+        auto *iface = bus().interface();
+        const uint pid = iface ? iface->servicePid(who).value() : 0;
         const rlimit nice{30, 30};   // предел 30 — это nice до 20 − 30 = −10
         if (pid && prlimit(pid_t(pid), RLIMIT_NICE, &nice, nullptr) != 0)
             qCWarning(lcPerf, "право на приоритет потоков процессу %u: %s", pid, strerror(errno));
@@ -182,7 +198,8 @@ bool Perf::RealtimeThread(int tid)
 {
     if (!calledFromDBus() || tid <= 0)
         return false;
-    const uint pid = bus().interface()->servicePid(message().service()).value();
+    auto *iface = bus().interface();
+    const uint pid = iface ? iface->servicePid(message().service()).value() : 0;
     if (!pid || !QFile::exists(QStringLiteral("/proc/%1/task/%2").arg(pid).arg(tid))) {
         qCWarning(lcPerf, "приоритет потоку %d: это не поток зовущего (процесс %u)", tid, pid);
         return false;
@@ -208,17 +225,10 @@ void Perf::applySmooth()
     const bool on = !m_smoothHolders.isEmpty();
     if (on == smooth())
         return;
-    for (const auto &f : kSmoothFloors) {
-        const QString dir = QLatin1String(kCpufreq) + QLatin1String(f.policy);
-        if (!QDir(dir).exists())
-            continue;
-        const QByteArray value = on ? QByteArray(f.floor) : read(dir + "/cpuinfo_min_freq");
-        if (!value.isEmpty())
-            write(dir + "/scaling_min_freq", value);
-    }
+    set("Smooth", on);
+    applyFloors();
     if (m_gpu)
         m_gpu->holdSmooth(on);
-    set("Smooth", on);
     qCInfo(lcPerf, "экран плавно: %s", on ? "да — пол частот ядер, видеочип не ниже 450 МГц" : "нет — частоты свои");
 }
 
@@ -227,26 +237,36 @@ void Perf::apply()
     const bool on = !m_holders.isEmpty();
     if (on == desk())
         return;
-    floors(on);
+    set("Desk", on);
+    applyFloors();
     awake(on || !m_awakeHolders.isEmpty());
     boostShell(on);
     boostApps(on);
     if (m_gpu)
         m_gpu->holdTop(on);
     skin(on);
-    set("Desk", on);
     qCInfo(lcPerf, "стол на полную: %s", on ? "да — пол частот ядер, ядра без глубокого сна, оболочка и Android "
                                                  "подняты, видеочип 625 МГц, пороги корпуса +4 °C"
                                             : "нет — частоты, сон ядер, видеочип и пороги корпуса свои");
 }
 
-void Perf::floors(bool on)
+void Perf::applyFloors()
 {
-    for (const auto &f : kFloors) {
-        const QString dir = QLatin1String(kCpufreq) + QLatin1String(f.policy);
+    QHash<QByteArray, qint64> desired;
+    const auto consider = [&](const auto &table, bool active) {
+        for (const auto &f : table) {
+            const qint64 v = active ? QByteArray(f.floor).toLongLong() : 0;
+            const QByteArray key(f.policy);
+            desired[key] = std::max(desired.value(key, 0), v);
+        }
+    };
+    consider(kFloors, desk());
+    consider(kSmoothFloors, smooth());
+    for (auto it = desired.constBegin(); it != desired.constEnd(); ++it) {
+        const QString dir = QLatin1String(kCpufreq) + QString::fromLatin1(it.key());
         if (!QDir(dir).exists())
             continue;
-        const QByteArray value = on ? QByteArray(f.floor) : read(dir + "/cpuinfo_min_freq");
+        const QByteArray value = it.value() > 0 ? QByteArray::number(it.value()) : read(dir + "/cpuinfo_min_freq");
         if (!value.isEmpty())
             write(dir + "/scaling_min_freq", value);
     }

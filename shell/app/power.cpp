@@ -239,7 +239,7 @@ void Power::attach(QWindow *window)
                 return;
             if (--m_offSwaps == 0)
                 finishOff();
-            else
+            else if (m_window)
                 m_window->update();
         }, Qt::QueuedConnection);
     }

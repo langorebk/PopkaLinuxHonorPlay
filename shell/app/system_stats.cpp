@@ -3,10 +3,12 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QScreen>
 #include <QTextStream>
+#include <QTimer>
 #include <qpa/qplatformscreen.h>
 
 #include <arpa/inet.h>
@@ -107,45 +109,79 @@ void SystemStats::askNetworks()
             m_asking = false;
     };
     auto *nm = new QProcess(this);
-    connect(nm, &QProcess::finished, this, [this, nm, doneOne] {
-        QVariantMap wifi{{"ssid", QString()}, {"signal", 0}};
-        for (const QString &line : QString::fromUtf8(nm->readAllStandardOutput()).split('\n'))
-            if (line.startsWith("*:")) {
-                const int last = line.lastIndexOf(':');
-                wifi["ssid"] = line.mid(2, last - 2).replace("\\:", ":");
-                wifi["signal"] = line.mid(last + 1).toInt();
-            }
-        m_wifi = wifi;
+    auto nmHandled = std::make_shared<bool>(false);
+    auto *nmTimer = new QTimer(nm);
+    nmTimer->setSingleShot(true);
+    nmTimer->setInterval(5000);
+    connect(nmTimer, &QTimer::timeout, nm, [nm] { nm->kill(); });
+    connect(nm, &QProcess::finished, this, [this, nm, nmTimer, nmHandled, doneOne] {
+        nmTimer->stop();
+        if (!*nmHandled) {
+            *nmHandled = true;
+            QVariantMap wifi{{"ssid", QString()}, {"signal", 0}};
+            for (const QString &line : QString::fromUtf8(nm->readAllStandardOutput()).split('\n'))
+                if (line.startsWith("*:")) {
+                    const int last = line.lastIndexOf(':');
+                    wifi["ssid"] = line.mid(2, last - 2).replace("\\:", ":");
+                    wifi["signal"] = line.mid(last + 1).toInt();
+                }
+            m_wifi = wifi;
+            doneOne();
+        }
+        nm->deleteLater();
+    });
+    connect(nm, &QProcess::errorOccurred, this, [nm, nmTimer, nmHandled, doneOne](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart || *nmHandled)
+            return;
+        *nmHandled = true;
+        nmTimer->stop();
         doneOne();
         nm->deleteLater();
     });
-    connect(nm, &QProcess::errorOccurred, this, [nm, doneOne](QProcess::ProcessError) { doneOne(); nm->deleteLater(); });
+    nmTimer->start();
     nm->start("nmcli", {"-t", "-f", "IN-USE,SSID,SIGNAL", "device", "wifi", "list", "--rescan", "no"});
 
     auto *mm = new QProcess(this);
-    connect(mm, &QProcess::finished, this, [this, mm, doneOne] {
-        QHash<QString, QString> kv;
-        for (const QString &line : QString::fromUtf8(mm->readAllStandardOutput()).split('\n')) {
-            const int colon = line.indexOf(':');
-            if (colon > 0)
-                kv.insert(line.left(colon).trimmed(), line.mid(colon + 1).trimmed());
+    auto mmHandled = std::make_shared<bool>(false);
+    auto *mmTimer = new QTimer(mm);
+    mmTimer->setSingleShot(true);
+    mmTimer->setInterval(5000);
+    connect(mmTimer, &QTimer::timeout, mm, [mm] { mm->kill(); });
+    connect(mm, &QProcess::finished, this, [this, mm, mmTimer, mmHandled, doneOne] {
+        mmTimer->stop();
+        if (!*mmHandled) {
+            *mmHandled = true;
+            QHash<QString, QString> kv;
+            for (const QString &line : QString::fromUtf8(mm->readAllStandardOutput()).split('\n')) {
+                const int colon = line.indexOf(':');
+                if (colon > 0)
+                    kv.insert(line.left(colon).trimmed(), line.mid(colon + 1).trimmed());
+            }
+            const QString state = kv.value("modem.generic.state");
+            const QString failed = kv.value("modem.generic.state-failed-reason");
+            QVariantMap cell;
+            cell["state"] = kv.isEmpty() ? "unknown"
+                          : failed == "sim-missing" ? "nosim"
+                          : state == "registered" || state == "connected" || state == "connecting" ? "registered"
+                          : state == "searching" || state == "enabled" ? "searching"
+                          : state == "disabled" || state == "locked" || state == "failed" ? "off" : "unknown";
+            const QString op = kv.value("modem.3gpp.operator-name");
+            cell["operator"] = op == "--" ? QString() : op;
+            cell["signal"] = kv.value("modem.generic.signal-quality.value").toInt();
+            m_cell = cell;
+            doneOne();
         }
-        const QString state = kv.value("modem.generic.state");
-        const QString failed = kv.value("modem.generic.state-failed-reason");
-        QVariantMap cell;
-        cell["state"] = kv.isEmpty() ? "unknown"
-                      : failed == "sim-missing" ? "nosim"
-                      : state == "registered" || state == "connected" || state == "connecting" ? "registered"
-                      : state == "searching" || state == "enabled" ? "searching"
-                      : state == "disabled" || state == "locked" || state == "failed" ? "off" : "unknown";
-        const QString op = kv.value("modem.3gpp.operator-name");
-        cell["operator"] = op == "--" ? QString() : op;
-        cell["signal"] = kv.value("modem.generic.signal-quality.value").toInt();
-        m_cell = cell;
+        mm->deleteLater();
+    });
+    connect(mm, &QProcess::errorOccurred, this, [mm, mmTimer, mmHandled, doneOne](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart || *mmHandled)
+            return;
+        *mmHandled = true;
+        mmTimer->stop();
         doneOne();
         mm->deleteLater();
     });
-    connect(mm, &QProcess::errorOccurred, this, [mm, doneOne](QProcess::ProcessError) { doneOne(); mm->deleteLater(); });
+    mmTimer->start();
     mm->start("mmcli", {"-m", "any", "-K"});
 }
 
@@ -162,12 +198,19 @@ void SystemStats::refresh()
         screen = QVariantMap{{"width", px.width()}, {"height", px.height()}, {"hz", scr->refreshRate()}};
     }
     askNetworks();   // ответ — к следующему замеру
-    std::thread([this, screen, wifi = m_wifi, cell = m_cell] {
-        const QVariantMap data = sample(screen, wifi, cell);
-        QMetaObject::invokeMethod(this, [this, data] {
-            m_sampling = false;
-            emit sampled(data);
-        }, Qt::QueuedConnection);
+    QPointer<SystemStats> self(this);
+    std::thread([self, screen, wifi = m_wifi, cell = m_cell] {
+        if (!self)
+            return;
+        const QVariantMap data = self->sample(screen, wifi, cell);
+        if (self) {
+            QMetaObject::invokeMethod(self, [self, data] {
+                if (!self)
+                    return;
+                self->m_sampling = false;
+                emit self->sampled(data);
+            }, Qt::QueuedConnection);
+        }
     }).detach();
 }
 

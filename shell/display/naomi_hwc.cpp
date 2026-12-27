@@ -392,7 +392,9 @@ ANativeWindowBuffer *NaomiHwcIntegration::blankFrame()
 // система, поэтому не удаляем.
 void NaomiHwcIntegration::destroyNativeWindow(EGLNativeWindowType)
 {
+    std::lock_guard<std::mutex> lock(m_hwcMutex);
     m_window = nullptr;
+    m_shown = nullptr;
 }
 
 void NaomiHwcIntegration::presentCallback(void *self, ANativeWindow *, ANativeWindowBuffer *buffer)

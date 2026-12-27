@@ -6,6 +6,7 @@
 // смене фокуса, пока буфер за оболочкой: сам Qt даёт новому окну только выбор программ.
 #pragma once
 
+#include <QPointer>
 #include <QQmlListProperty>
 #include <QWaylandQuickCompositor>
 
@@ -30,6 +31,7 @@ private:
     bool focusHasDataDevice() const;   // нет фокуса клавиатуры или у программы в фокусе есть wl_data_device
 
     QList<QObject *> m_objects;
+    QPointer<QMimeData> m_activeOffer;
     bool m_shellOwns = false;    // в буфере — «копировать» оболочки (новее, чем у программ)
     bool m_fromClient = false;   // буфер оболочки кладём мы — выбор программы: программам обратно не предлагать
     bool m_offering = false;     // предлагаем программам своё: Qt зовёт retainedSelectionReceived и с ним

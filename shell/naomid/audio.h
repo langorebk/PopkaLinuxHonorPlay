@@ -66,9 +66,10 @@ private:
     void subscribe();
     void refresh();
     void applyVolume();
-    void pactl(const QStringList &args, std::function<void(const QByteArray &)> done = {});
+    void pactl(const QStringList &args, std::function<void(const QByteArray &)> done = {},
+               std::function<void()> fail = {});
     void fetchDefaultSink(std::function<void(const QString &)> done);
-    void fetchSinks(std::function<void(const QJsonArray &)> done);
+    void fetchSinks(std::function<void(const QJsonArray &)> done, std::function<void()> fail = {});
     QString wantedSink() const;
     void route(bool audible);
     void goDesk(bool audible);

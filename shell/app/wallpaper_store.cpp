@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QImageReader>
+#include <QPointer>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QThreadPool>
@@ -115,13 +116,20 @@ void WallpaperStore::rescan()
 
 void WallpaperStore::apply(const QString &file, double cx, double cy, double scale, int screenW, int screenH)
 {
-    if (m_busy || file.isEmpty() || file.contains('/') || screenW <= 0 || screenH <= 0)
+    if (m_busy || file.isEmpty() || file == "." || file == ".." || file.contains('/') || file.contains('\\')
+        || screenW <= 0 || screenH <= 0 || !std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(scale))
         return;
     m_busy = true;
     emit busyChanged();
-    QThreadPool::globalInstance()->start([=] {
+    QPointer<WallpaperStore> self(this);
+    QThreadPool::globalInstance()->start([self, file, cx, cy, scale, screenW, screenH] {
         const Cut c = cut(file, cx, cy, scale, screenW, screenH);
-        QMetaObject::invokeMethod(this, [=] { done(c.name, file, cx, cy, scale, c.info); }, Qt::QueuedConnection);
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(self, [self, c, file, cx, cy, scale] {
+            if (self)
+                self->done(c.name, file, cx, cy, scale, c.info);
+        }, Qt::QueuedConnection);
     });
 }
 

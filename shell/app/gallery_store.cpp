@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QImageReader>
+#include <QPointer>
 #include <QQuickAsyncImageProvider>
 #include <QRunnable>
 #include <QSaveFile>
@@ -120,7 +121,9 @@ QImage makeThumb(const QString &id)
         return {};
     const QString path = QString::fromUtf8(QByteArray::fromHex(id.left(slash).toLatin1()));
     const QString stamp = id.mid(slash + 1);
-    if (path.isEmpty())
+    bool stampOk = false;
+    stamp.toLongLong(&stampOk);
+    if (path.isEmpty() || !stampOk || stamp.contains('/') || stamp.contains(".."))
         return {};
     const QString cached = thumbFile(path, stamp);
     QImage img(cached);
@@ -206,17 +209,27 @@ void GalleryStore::rescan()
         return;
     m_busy = true;
     emit busyChanged();
-    QThreadPool::globalInstance()->start([this] {
+    const int rev = m_revision;
+    QPointer<GalleryStore> self(this);
+    QThreadPool::globalInstance()->start([self, rev] {
         QVector<Entry> found = scan();
-        QMetaObject::invokeMethod(this, [this, found] {
-            m_busy = false;
-            emit busyChanged();
-            if (found == m_items)
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(self, [self, rev, found] {
+            if (!self)
                 return;
-            m_items = found;
-            m_videos = int(std::count_if(found.begin(), found.end(), [](const Entry &e) { return e.video; }));
-            ++m_revision;
-            emit changed();
+            self->m_busy = false;
+            emit self->busyChanged();
+            if (self->m_revision != rev) {
+                self->rescan();
+                return;
+            }
+            if (found == self->m_items)
+                return;
+            self->m_items = found;
+            self->m_videos = int(std::count_if(found.begin(), found.end(), [](const Entry &e) { return e.video; }));
+            ++self->m_revision;
+            emit self->changed();
         }, Qt::QueuedConnection);
     });
 }

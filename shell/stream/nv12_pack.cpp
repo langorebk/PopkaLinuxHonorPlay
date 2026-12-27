@@ -120,8 +120,11 @@ static GLuint build(const char *fragment, const char *tail = nullptr)
 {
     const std::string source = tail ? std::string(fragment) + tail : std::string(fragment);
     GLuint vs = compile(GL_VERTEX_SHADER, kVertex), fs = compile(GL_FRAGMENT_SHADER, source.c_str());
-    if (!vs || !fs)
+    if (!vs || !fs) {
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
         return 0;
+    }
     GLuint program = glCreateProgram();
     glAttachShader(program, vs);
     glAttachShader(program, fs);
@@ -153,6 +156,8 @@ bool Nv12Packer::init(int w, int h, int nvStride, int yScan, size_t size, int pi
         m_luma = build(kCommon, kLuma);
         m_chroma = build(kCommon, kChroma);
         if (!m_luma || !m_chroma) {
+            if (m_luma) glDeleteProgram(m_luma);
+            if (m_chroma) glDeleteProgram(m_chroma);
             m_luma = m_chroma = 0;   // остаётся общий шейдер
         } else {
             for (GLuint program : {m_luma, m_chroma}) {

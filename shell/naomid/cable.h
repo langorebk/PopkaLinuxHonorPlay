@@ -7,8 +7,11 @@
 
 #include "bus_object.h"
 
+#include <QPointer>
 #include <QTimer>
+#include <optional>
 
+class QProcess;
 class QSocketNotifier;
 
 class Cable : public BusObject
@@ -36,5 +39,7 @@ private:
 
     int m_netlink = -1;
     QSocketNotifier *m_notifier = nullptr;
+    QPointer<QProcess> m_proc;
+    std::optional<bool> m_pendingEnabled;
     QTimer m_settle;   // события netlink идут пачкой (маршруты, адреса) — перечитать один раз после них
 };

@@ -495,6 +495,9 @@ Item {
     }
     // на главный сразу, без перехода (экран погас или ушёл в чёрный по пути в AOD): программа живёт дальше
     function goHome() {
+        recentsHoldTimer.stop()
+        recentsOpenAfterHaptic.stop()
+        homeDrag.hapticFired = false
         setAppActive(false)
         Qt.inputMethod.hide()
         if (app !== "") {
@@ -783,7 +786,7 @@ Item {
             id: recentsOpenAfterHaptic
             interval: 60
             onTriggered: {
-                if (homeDrag.hapticFired) {
+                if (homeDrag.hapticFired && naomiPower.displayOn) {
                     homeDrag.heldRecents = true
                     homeDrag.on = false
                     recentsOverlay.pulling = false
@@ -821,6 +824,8 @@ Item {
                     // Отпустили прямо между хаптиком и 60 мс → всё равно открываем Recents
                     recentsOpenAfterHaptic.stop()
                     hapticFired = false
+                    if (!naomiPower.displayOn)
+                        return
                     root.recentsOpen = true
                     recentsOverlay.pulling = false
                     recentsOverlay.progress = 1
@@ -1115,6 +1120,8 @@ Item {
         border.width: 1.5
         border.color: Theme.amberEdge
 
+        MouseArea { anchors.fill: parent }   // block taps falling through to HomeScreen
+
         // Заголовок для перетаскивания + кнопки развернуть/закрыть
         Rectangle {
             id: floatHead
@@ -1316,6 +1323,7 @@ Item {
         x: 0; y: Theme.statusBarHeight
         width: parent.width
         height: parent.height - Theme.statusBarHeight
+        MouseArea { anchors.fill: parent }   // block taps falling through to HomeScreen
         readonly property bool pickingSecond: root.splitBottomApp === ""
         property real topH: pickingSecond ? 62 : Math.max(140, Math.min(height - 160, height * root.splitRatio - 10))
         Behavior on topH {
@@ -1386,7 +1394,7 @@ Item {
             Component { id: splitTopSet; SettingsPage { open: !splitLayer.pickingSecond && root.splitTopApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
             Component { id: splitTopGal; GalleryPage { open: !splitLayer.pickingSecond && root.splitTopApp === "gallery" } }
             Component { id: splitTopCam; CameraPage { open: !splitLayer.pickingSecond && root.splitTopApp === "camera" && naomiPower.displayOn; onOpenGallery: root.splitTopApp = "gallery" } }
-            Component { id: splitTopSbx; SandboxAppPage { pkg: root.splitTopApp.startsWith("sandbox:") ? root.splitTopApp.substring(8) : ""; onBackRequested: root.splitTopApp = "" } }
+            Component { id: splitTopSbx; SandboxAppPage { pkg: root.splitTopApp.startsWith("sandbox:") ? root.splitTopApp.substring(8) : ""; onBackRequested: { root.splitTopApp = ""; root.splitBottomApp = "" } } }
         }
 
         Rectangle {
@@ -1505,16 +1513,16 @@ Item {
             }
             Loader {
                 anchors.fill: parent
-                visible: !splitLayer.pickingSecond
-                active: !splitLayer.pickingSecond && (root.splitBottomApp === "settings" || root.splitBottomApp === "gallery" || root.splitBottomApp === "camera" || root.splitBottomApp.startsWith("sandbox:"))
+                visible: !splitLayer.pickingSecond && root.splitTopApp !== ""
+                active: !splitLayer.pickingSecond && root.splitTopApp !== "" && (root.splitBottomApp === "settings" || root.splitBottomApp === "gallery" || root.splitBottomApp === "camera" || root.splitBottomApp.startsWith("sandbox:"))
                 sourceComponent: root.splitBottomApp === "settings" ? splitBotSet
                                : root.splitBottomApp === "gallery" ? splitBotGal
                                : root.splitBottomApp === "camera" ? splitBotCam
                                : splitBotSbx
             }
-            Component { id: splitBotSet; SettingsPage { open: !splitLayer.pickingSecond && root.splitBottomApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
-            Component { id: splitBotGal; GalleryPage { open: !splitLayer.pickingSecond && root.splitBottomApp === "gallery" } }
-            Component { id: splitBotCam; CameraPage { open: !splitLayer.pickingSecond && root.splitBottomApp === "camera" && naomiPower.displayOn; onOpenGallery: root.splitBottomApp = "gallery" } }
+            Component { id: splitBotSet; SettingsPage { open: !splitLayer.pickingSecond && root.splitTopApp !== "" && root.splitBottomApp === "settings"; still: true; hudOn: root.hudOn; onHudToggled: root.hudOn = !root.hudOn } }
+            Component { id: splitBotGal; GalleryPage { open: !splitLayer.pickingSecond && root.splitTopApp !== "" && root.splitBottomApp === "gallery" } }
+            Component { id: splitBotCam; CameraPage { open: !splitLayer.pickingSecond && root.splitTopApp !== "" && root.splitBottomApp === "camera" && naomiPower.displayOn; onOpenGallery: root.splitBottomApp = "gallery" } }
             Component { id: splitBotSbx; SandboxAppPage { pkg: root.splitBottomApp.startsWith("sandbox:") ? root.splitBottomApp.substring(8) : ""; onBackRequested: root.splitBottomApp = "" } }
         }
     }
@@ -1550,10 +1558,9 @@ Item {
             root.recentApps = root.recentApps.filter(x => x !== id)
             if (isSandbox && pkg) naomiSandbox.stop(pkg)
             if (root.app === id) root.goHome()
-            if (root.splitTopApp === id) root.splitTopApp = ""
+            if (root.splitTopApp === id) { root.splitTopApp = ""; root.splitBottomApp = "" }
             if (root.splitBottomApp === id) root.splitBottomApp = ""
             if (root.floatingApp === id) root.floatingApp = ""
-            recentsOverlay.items = root.buildRecentsModel()
         }
         onCloseAll: () => {
             const sbxs = naomiSandbox.apps ?? []
@@ -1621,7 +1628,7 @@ Item {
         width: parent.width
         height: Theme.statusBarHeight
         z: 59
-        visible: !quickShade.open && naomiPower.displayOn && root.aodAmount === 0
+        visible: !quickShade.open && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0
         TapHandler {   // S08: тап по строке состояния открывает шторку быстрых настроек
             onTapped: {
                 root.haptic(25)
@@ -1697,7 +1704,7 @@ Item {
         z: 74
         anchors.fill: parent
         DragHandler {
-            enabled: !quickShade.open && recentsOverlay.progress <= 0.01 && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && root.app !== "gallery"
+            enabled: !quickShade.open && recentsOverlay.progress <= 0.01 && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && root.app !== "gallery" && root.app !== "web" && root.app !== "camera" && !root.app.startsWith("sandbox:")
             target: null
             acceptedDevices: PointerDevice.TouchScreen
             minimumPointCount: 2
