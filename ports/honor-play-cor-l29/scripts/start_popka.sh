@@ -163,6 +163,14 @@ if [ -e /sys/class/net/wlan0 ]; then
     fi
 fi
 
+# 6h. Droiduin Binder broker (enables fast inter-process Android services / Cromite child processes)
+if [ -x /userdata/droiduin/bin/droiduin-system ] && ! ps -ef | grep -q '[d]roiduin-system'; then
+    mkdir -p /run/xdg/droiduin && chmod 700 /run/xdg/droiduin
+    rm -f /run/xdg/droiduin/system.sock
+    XDG_RUNTIME_DIR=/run/xdg DROIDUIN_ROOT=/userdata/droiduin \
+        /userdata/droiduin/bin/droiduin-system --socket /run/xdg/droiduin/system.sock >/tmp/droiduin-system.log 2>&1 &
+fi
+
 # 7. Start naomid on system D-Bus
 BLD=/opt/naomi
 if [ -x "$BLD/naomid/naomid" ] && ! ps -ef | grep -q '[n]aomid'; then
