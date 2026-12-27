@@ -10,6 +10,7 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QReadWriteLock>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -40,6 +41,7 @@ private:
 
     QString m_listPath, m_flagPath;
     bool m_on = false;              // выключатель из «Настроек»
+    mutable QReadWriteLock m_lock;
     QHash<QString, Rule> m_block, m_allow;
     QSet<QString> m_sites;
     int m_loads = 0;                // номер чтения списка: ответ устаревшего чтения отбрасывается

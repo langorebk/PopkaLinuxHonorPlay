@@ -54,6 +54,7 @@ bool VenusDecoder::open(int width, int height, bool hevc)
     f.type = kIn;
     if (xioctl(m_fd, VIDIOC_G_FMT, &f) < 0 || f.fmt.pix_mp.pixelformat != (hevc ? V4L2_PIX_FMT_HEVC : V4L2_PIX_FMT_H264)) {
         fprintf(stderr, "venus-dec: формат входа не принят\n");
+        close();
         return false;
     }
     m_bitstreamSize = f.fmt.pix_mp.plane_fmt[0].sizeimage;
@@ -66,6 +67,7 @@ bool VenusDecoder::open(int width, int height, bool hevc)
     f.fmt.pix_mp.num_planes = 1;
     if (xioctl(m_fd, VIDIOC_S_FMT, &f) < 0) {
         fprintf(stderr, "venus-dec: формат выхода: %s\n", strerror(errno));
+        close();
         return false;
     }
     m_layout = VenusEncoder::nv12Layout(width, height);
@@ -73,6 +75,7 @@ bool VenusDecoder::open(int width, int height, bool hevc)
     if (int(f.fmt.pix_mp.plane_fmt[0].bytesperline) != m_layout.stride || f.fmt.pix_mp.plane_fmt[0].sizeimage != m_layout.size) {
         fprintf(stderr, "venus-dec: раскладка NV12 не та, что ждали: строка %u, буфер %u\n",
                 f.fmt.pix_mp.plane_fmt[0].bytesperline, f.fmt.pix_mp.plane_fmt[0].sizeimage);
+        close();
         return false;
     }
     v4l2_control c{V4L2_CID_MIN_BUFFERS_FOR_CAPTURE, 0};
@@ -179,27 +182,36 @@ int VenusDecoder::takeFreeInput()
 
 bool VenusDecoder::takeFrame(Frame &out)
 {
-    v4l2_plane planes[2]{};
-    v4l2_plane &plane = planes[0];
-    v4l2_buffer b{};
-    b.type = kOut;
-    b.memory = V4L2_MEMORY_USERPTR;
-    b.m.planes = planes;
-    b.length = m_extradataSize ? 2 : 1;
-    if (xioctl(m_fd, VIDIOC_DQBUF, &b) < 0)
-        return false;
-    out.index = int(b.index);
-    out.timestampUs = int64_t(b.timestamp.tv_sec) * 1000000 + b.timestamp.tv_usec;
-    out.last = b.flags & V4L2_BUF_FLAG_LAST;
-    if (plane.bytesused == 0) {   // пустой (без кадра) — сразу обратно
-        queueOutput(out.index);
-        return out.last ? true : takeFrame(out);
+    for (int tries = 0; tries < 64; ++tries) {
+        v4l2_plane planes[2]{};
+        v4l2_plane &plane = planes[0];
+        v4l2_buffer b{};
+        b.type = kOut;
+        b.memory = V4L2_MEMORY_USERPTR;
+        b.m.planes = planes;
+        b.length = m_extradataSize ? 2 : 1;
+        if (xioctl(m_fd, VIDIOC_DQBUF, &b) < 0)
+            return false;
+        out.index = int(b.index);
+        out.timestampUs = int64_t(b.timestamp.tv_sec) * 1000000 + b.timestamp.tv_usec;
+        out.last = b.flags & V4L2_BUF_FLAG_LAST;
+        if (plane.bytesused == 0) {   // пустой (без кадра) — сразу обратно
+            queueOutput(out.index);
+            if (out.last) {
+                out.index = -1;
+                return true;
+            }
+            continue;
+        }
+        return true;
     }
-    return true;
+    return false;
 }
 
 bool VenusDecoder::returnFrame(int index)
 {
+    if (index < 0)
+        return false;
     return queueOutput(index);
 }
 

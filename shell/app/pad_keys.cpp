@@ -257,17 +257,26 @@ void PadKeys::read(int fd)
 {
     input_event ev[64];
     for (;;) {
+        if (!m_pads.contains(fd))
+            return;
         const ssize_t n = ::read(fd, ev, sizeof ev);
+        if (n < 0 && errno == EINTR)
+            continue;
         if (n < 0 && errno == EAGAIN)
             return;
         if (n <= 0) {   // отключили
             Pad pad = m_pads.take(fd);
-            delete pad.notifier;
+            if (pad.notifier) {
+                pad.notifier->setEnabled(false);
+                pad.notifier->deleteLater();
+            }
             ::close(fd);
             releaseAll();
             return;
         }
         for (size_t i = 0; i < size_t(n) / sizeof ev[0]; ++i) {
+            if (!m_pads.contains(fd))
+                return;
             const input_event &e = ev[i];
             if (e.type == EV_KEY && e.value != 2) {
                 const QString c = controlOf(e.code);

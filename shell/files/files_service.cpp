@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <atomic>
 
 FilesService *FilesService::s_instance = nullptr;
 
@@ -322,9 +323,16 @@ QVariant FilesService::setting(const QString &key, const QVariant &fallback) con
 void FilesService::setSetting(const QString &key, const QVariant &value)
 {
     m_written.insert(key, value);
-    QThreadPool::globalInstance()->start([file = settingsFile(), key, value] {
+    static std::atomic<quint64> nextSeq{0};
+    const quint64 seq = ++nextSeq;
+    QThreadPool::globalInstance()->start([file = settingsFile(), key, value, seq] {
         static QMutex order;
+        static QHash<QString, quint64> latest;
         QMutexLocker lock(&order);
+        const QString slot = file + QChar('\0') + key;
+        if (seq < latest.value(slot))
+            return;
+        latest.insert(slot, seq);
         QSettings(file, QSettings::IniFormat).setValue(key, value);
     });
 }

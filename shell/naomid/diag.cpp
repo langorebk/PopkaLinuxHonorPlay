@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include <fcntl.h>
 #include <unistd.h>
 
 namespace {
@@ -92,8 +93,14 @@ QString Diag::Stop()
     QDir().mkpath(kOutDir);
     const QString path = kOutDir + "/trace.txt";
     QFile::remove(path);
-    QFile in(kInstance + "/trace"), out(path);
-    bool ok = in.open(QIODevice::ReadOnly) && out.open(QIODevice::WriteOnly);
+    QFile in(kInstance + "/trace"), out;
+    const int fd = ::open(QFile::encodeName(path).constData(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    if (fd >= 0 && ::fchown(fd, m_uid, 0) != 0)
+        qWarning("naomid: запись ядра: не передать файл зовущему");
+    bool ok = fd >= 0 && in.open(QIODevice::ReadOnly)
+              && out.open(fd, QIODevice::WriteOnly, QFileDevice::AutoCloseHandle);
+    if (fd >= 0 && !out.isOpen())
+        ::close(fd);
     while (ok) {
         const QByteArray chunk = in.read(1 << 20);
         if (chunk.isEmpty())
@@ -106,10 +113,6 @@ QString Diag::Stop()
         QFile::remove(path);
         return {};
     }
-    // читать может только тот, кто заказал запись: в ней имена всех работавших программ
-    if (chown(qPrintable(path), m_uid, 0) != 0)
-        qWarning("naomid: запись ядра: не передать файл зовущему");
-    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner);
     qInfo("naomid: запись ядра сохранена: %s (%lld КБ)", qPrintable(path), QFileInfo(path).size() / 1024);
     return path;
 }

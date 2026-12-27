@@ -7,7 +7,10 @@
 #include <QDateTime>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QPointer>
 #include <QStringList>
+
+class QThread;
 
 class WebSettings : public QObject
 {
@@ -18,6 +21,7 @@ class WebSettings : public QObject
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)            // "" | "loading" | "error"
 public:
     explicit WebSettings(QObject *parent = nullptr);
+    ~WebSettings() override;
     bool shield() const { return m_shield; }
     void setShield(bool on);
     int rules() const { return m_rules; }
@@ -37,6 +41,7 @@ private:
     void setState(const QString &state);
 
     QNetworkAccessManager m_net;
+    QPointer<QThread> m_worker;
     QString m_flagPath, m_listPath;
     QStringList m_queue;        // адреса списков, которые ещё качать
     QList<QByteArray> m_texts;  // скачанные списки

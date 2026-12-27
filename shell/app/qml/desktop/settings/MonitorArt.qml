@@ -39,7 +39,7 @@ Item {
         Image {
             anchors.fill: parent
             visible: naomiFiles.wallpaper !== ""
-            source: naomiFiles.wallpaper !== "" ? "file://" + naomiFiles.wallpaper + "?" + naomiFiles.wallpaperVersion : ""
+            source: naomiFiles.wallpaper !== "" ? "file://" + encodeURIComponent(naomiFiles.wallpaper).replace(/%2F/g, "/") + "?" + naomiFiles.wallpaperVersion : ""
             fillMode: Image.PreserveAspectCrop
             sourceSize.width: 640
             asynchronous: true

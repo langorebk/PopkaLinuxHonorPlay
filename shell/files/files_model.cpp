@@ -314,7 +314,19 @@ void FilesModel::apply(QList<Item> items, bool reset)
                 endRemoveRows();
             }
         for (int i = 0; i < items.size(); ++i) {
-            if (i < m_items.size() && m_items[i].path == items[i].path) {
+            int found = -1;
+            for (int j = i; j < m_items.size(); ++j) {
+                if (m_items[j].path == items[i].path) {
+                    found = j;
+                    break;
+                }
+            }
+            if (found >= 0) {
+                if (found != i) {
+                    beginMoveRows({}, found, found, {}, i);
+                    m_items.move(found, i);
+                    endMoveRows();
+                }
                 const Item &o = m_items[i], &n = items[i];
                 if (o.size != n.size || o.date != n.date || o.name != n.name) {
                     m_items[i] = n;
@@ -368,8 +380,11 @@ QVariantMap FilesModel::get(int row) const
 int FilesModel::find(const QString &prefix, int from) const
 {
     const int n = int(m_items.size());
+    if (n <= 0)
+        return -1;
+    const int start = from < 0 ? 0 : from % n;
     for (int k = 0; k < n; ++k) {
-        const int i = (from + k) % n;
+        const int i = (start + k) % n;
         if (m_items[i].name.startsWith(prefix, Qt::CaseInsensitive))
             return i;
     }

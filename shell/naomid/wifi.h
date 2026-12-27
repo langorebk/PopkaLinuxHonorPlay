@@ -16,6 +16,8 @@
 #include <QSet>
 #include <QTimer>
 
+class QProcess;
+
 class Wifi : public BusObject, protected QDBusContext
 {
     Q_OBJECT
@@ -92,4 +94,6 @@ private:
     QElapsedTimer m_listWanted;         // с последнего Scan()
     QSet<QString> m_holders;            // кто держит радио без сна (имена на шине)
     QDBusServiceWatcher m_holdWatch;    // ушёл с шины (и упал) — отпустить за него
+    QProcess *m_iw = nullptr;           // текущий процесс iw power_save
+    bool m_iwPending = false;           // переключить power_save ещё раз после завершения m_iw
 };

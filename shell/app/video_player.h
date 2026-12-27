@@ -55,7 +55,7 @@ protected:
 
 private:
     void stopThread();
-    void run(QString path);
+    void run(QString path, quint64 gen);
 
     QUrl m_source;
     bool m_playing = false;
@@ -64,6 +64,7 @@ private:
     bool m_failed = false;
     QSize m_videoSize;
 
+    std::atomic<quint64> m_gen{0};
     std::thread m_thread;
     QMutex m_mutex;                 // всё ниже
     QWaitCondition m_wake;

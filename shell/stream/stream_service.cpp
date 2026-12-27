@@ -1021,6 +1021,10 @@ void StreamService::Worker::run()
                     m_statFrame.push_back((frameDone - j.captureUs) / 1000.0);
                     m_statPack.push_back((packDone - frameDone) / 1000.0);
                 }
+            } else {
+                std::lock_guard lock(m_s->m);
+                if (j.slot >= 0 && j.slot < int(m_s->freeSlot.size()))
+                    m_s->freeSlot[j.slot] = true;
             }
             m_pending.erase(m_pending.begin() + long(i));
         }

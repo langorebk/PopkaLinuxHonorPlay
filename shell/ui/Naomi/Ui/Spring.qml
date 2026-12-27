@@ -19,6 +19,7 @@ Item {
     function to(t) {
         target = t
         if (Math.abs(value - t) < epsilon && Math.abs(velocity) < epsilon * 10) {
+            frames.stop()
             value = t
             velocity = 0
             return
@@ -33,7 +34,7 @@ Item {
     }
 
     function step(dt) {
-        const w = 2 * Math.PI / response, z = damping
+        const w = 2 * Math.PI / Math.max(1e-4, response), z = damping
         const d = value - target, v = velocity
         let x, nv
         if (z < 1) {

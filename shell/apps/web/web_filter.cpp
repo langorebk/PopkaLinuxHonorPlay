@@ -100,6 +100,7 @@ void WebFilter::reload()
         return;   // папка профиля меняется постоянно (куки, история) — наши файлы те же
     m_on = on;
     if (!on) {
+        QWriteLocker lock(&m_lock);
         if (!m_block.isEmpty())
             qInfo("web: реклама и слежка — выключено в настройках");
         m_block.clear();
@@ -123,13 +124,18 @@ void WebFilter::reload()
         QMetaObject::invokeMethod(qApp, [self, load, lists = std::move(lists), ms, path]() mutable {
             if (!self || load != self->m_loads || !self->m_on)
                 return;
-            self->m_block = std::move(lists.block);
-            self->m_allow = std::move(lists.allow);
-            self->m_sites = std::move(lists.sites);
+            qsizetype blockN = 0, allowN = 0;
+            {
+                QWriteLocker lock(&self->m_lock);
+                self->m_block = std::move(lists.block);
+                self->m_allow = std::move(lists.allow);
+                self->m_sites = std::move(lists.sites);
+                blockN = self->m_block.size();
+                allowN = self->m_allow.size() + self->m_sites.size();
+            }
             if (lists.ok)
                 qInfo("web: реклама и слежка — %lld доменов, исключений %lld (%lld мс, в фоне)",
-                      qlonglong(self->m_block.size()), qlonglong(self->m_allow.size() + self->m_sites.size()),
-                      qlonglong(ms));
+                      qlonglong(blockN), qlonglong(allowN), qlonglong(ms));
             else
                 qInfo("web: реклама и слежка — включено, списка ещё нет (%s): не блокируется ничего",
                       qPrintable(path));
@@ -185,11 +191,17 @@ const WebFilter::Rule *WebFilter::find(const QHash<QString, Rule> &rules, const 
 void WebFilter::interceptRequest(QWebEngineUrlRequestInfo &info)
 {
     // страница, на которую идут, — всегда (сам пользователь набрал или щёлкнул); блокируется то, что она тянет
-    if (info.resourceType() == QWebEngineUrlRequestInfo::ResourceTypeMainFrame || m_block.isEmpty())
+    if (info.resourceType() == QWebEngineUrlRequestInfo::ResourceTypeMainFrame)
         return;
     const QUrl url = info.requestUrl();
     const QString host = url.host().toLower();
-    if (host.isEmpty() || !find(m_block, host))
+    if (host.isEmpty())
+        return;
+    QReadLocker lock(&m_lock);
+    if (m_block.isEmpty())
+        return;
+    const Rule *b = find(m_block, host);
+    if (!b)
         return;
     const QUrl page = info.firstPartyUrl();
     const QString pageHost = page.host().toLower();
@@ -204,11 +216,11 @@ void WebFilter::interceptRequest(QWebEngineUrlRequestInfo &info)
         if (here && (!a->types || (a->types & type)))
             return;
     }
-    const Rule *b = find(m_block, host);
     if (b->types && !(b->types & type))
         return;
     if (b->thirdParty && (page.isEmpty() || siteOf(url) == siteOf(page)))
         return;
+    lock.unlock();
     info.block(true);
     ++m_blocked;
     // раз в минуту — сколько отсекли (журнал оболочки)

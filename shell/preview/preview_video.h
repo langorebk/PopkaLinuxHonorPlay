@@ -14,7 +14,10 @@
 #include <QSize>
 #include <QTimer>
 
+#include <atomic>
 #include <memory>
+#include <thread>
+#include <vector>
 
 typedef struct _GstElement GstElement;
 typedef struct _GstSample GstSample;
@@ -81,7 +84,10 @@ private:
     void onError(int generation, const QString &text);
     void stopPoster();
     void updatePosition();
-    static void teardown(GstElement *pipeline);   // в NULL и прочь — своим потоком (декодер Android отпускается не сразу)
+    void teardown(GstElement *pipeline);   // в NULL и прочь — своим потоком (декодер Android отпускается не сразу)
+    void reapTeardowns();
+
+    std::vector<std::pair<std::thread, std::shared_ptr<std::atomic<bool>>>> m_teardowns;
 
     GstElement *m_play = nullptr, *m_poster = nullptr;
     int m_generation = 0;

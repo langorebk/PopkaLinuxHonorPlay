@@ -95,7 +95,7 @@ AndroidApps::AndroidApps(const QString &waylandSocket, QObject *parent)
     connect(m_watch, &QDBusServiceWatcher::serviceRegistered, this, &AndroidApps::sessionAppeared);
     connect(m_watch, &QDBusServiceWatcher::serviceUnregistered, this, &AndroidApps::sessionGone);
     // сессия от прошлой оболочки: её контейнер держит старый сокет Wayland — окна не придут; выключить
-    if (QDBusConnection::sessionBus().interface()->isServiceRegistered(kSessionName)) {
+    if (auto *iface = QDBusConnection::sessionBus().interface(); iface && iface->isServiceRegistered(kSessionName)) {
         qCInfo(lcAndroid, "сессия Android от прошлой оболочки — выключаю");
         setState(State::Stopping);
         stop();
@@ -198,9 +198,11 @@ void AndroidApps::startSession()
             startSession();
         else if (m_state == State::Stopping)   // перезапуск (restart): имя уйдёт следом; не было его — ушла и так
             QTimer::singleShot(2000, this, [this] {
-                if (m_state == State::Stopping && !m_session
-                    && !QDBusConnection::sessionBus().interface()->isServiceRegistered(kSessionName))
-                    sessionGone();
+                if (m_state == State::Stopping && !m_session) {
+                    auto *iface = QDBusConnection::sessionBus().interface();
+                    if (!iface || !iface->isServiceRegistered(kSessionName))
+                        sessionGone();
+                }
             });
     });
     m_session->start(kWaydroid, {QStringLiteral("session"), QStringLiteral("start")});

@@ -168,12 +168,24 @@ Item {
             spacing: 6
             x: panelButton.x - 6 - width
             y: 5
+            readonly property real maxRowW: Math.max(0, panelButton.x - 6 - (8 + DeskStyle.webGhostW + DeskStyle.itemGap + DeskStyle.webActiveMin))
             Repeater {
+                id: dlRep
                 model: win.st.downloads
                 delegate: WebDownload {
+                    id: dlItem
                     required property var modelData
+                    required property int index
                     info: modelData
-                    visible: panelButton.x - 6 - x - width >= 8 + DeskStyle.webGhostW + DeskStyle.itemGap + DeskStyle.webActiveMin
+                    visible: {
+                        let used = width
+                        for (let i = 0; i < index; ++i) {
+                            const prev = dlRep.itemAt(i)
+                            if (prev)
+                                used += prev.width + downloads.spacing
+                        }
+                        return used <= downloads.maxRowW
+                    }
                     onActivated: win.downloadActivated(modelData)
                 }
             }

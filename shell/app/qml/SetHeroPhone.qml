@@ -25,7 +25,7 @@ Item {
     function glyphColor(index) {
         if (!manualGlyph)
             return Theme.text
-        const light = Math.pow(manualGlyph[index] / 100, 0.69)
+        const light = Math.pow(Math.max(0, Math.min(100, Number(manualGlyph[index]) || 0)) / 100, 0.69)
         return Qt.rgba((52 + 203 * light) / 255, (50 + 200 * light) / 255, (45 + 191 * light) / 255, 1)
     }
     function glyphValue(index) {
@@ -57,7 +57,7 @@ Item {
         Rectangle {
             x: c.flip ? c.toX : Theme.pageMargin
             y: c.lineY
-            width: c.flip ? hero.width - Theme.pageMargin - c.toX : c.toX - Theme.pageMargin
+            width: Math.max(0, c.flip ? hero.width - Theme.pageMargin - c.toX : c.toX - Theme.pageMargin)
             height: 1
             color: Theme.dim
         }
@@ -78,6 +78,9 @@ Item {
         Text {
             x: c.flip ? hero.width - Theme.pageMargin - width : Theme.pageMargin
             y: lab.y - height - 1
+            width: c.maxLabelW
+            elide: Text.ElideRight
+            horizontalAlignment: c.flip ? Text.AlignRight : Text.AlignLeft
             text: c.value
             font.family: Theme.soft
             font.variableAxes: Theme.softAxes

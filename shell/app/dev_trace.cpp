@@ -42,9 +42,9 @@ void DevTrace::attach(QQuickWindow *window)
 
 void DevTrace::mark(char code)
 {
-    if (!m_timeline || m_dumped)
+    if (!m_timeline || m_dumped.load(std::memory_order_relaxed))
         return;
-    const int i = m_markIndex.fetch_add(1) % kMarks;
+    const unsigned i = static_cast<unsigned>(m_markIndex.fetch_add(1, std::memory_order_relaxed)) % kMarks;
     m_markNs[i] = m_clock.nsecsElapsed();
     m_markCode[i] = code;
 }
@@ -61,7 +61,7 @@ bool DevTrace::eventFilter(QObject *, QEvent *event)
         ++m_touches;
         ++m_touchesThisFrame;
         mark('t');
-        if (m_timeline && !m_dumped && now - m_touchStartNs > 1000000000)
+        if (m_timeline && !m_dumped.load(std::memory_order_relaxed) && now - m_touchStartNs > 1000000000)
             dumpTimeline();
     } else if (event->type() == QEvent::TouchEnd) {
         m_lastTouchNs = 0;
@@ -90,16 +90,20 @@ void DevTrace::handlerPoint(qreal x, qreal y)
 // обновил точку (интерфейс).
 void DevTrace::dumpTimeline()
 {
-    m_dumped = true;
-    const int end = m_markIndex.load();
-    const qint64 last = m_markNs[(end - 1) % kMarks];
+    if (m_dumped.exchange(true, std::memory_order_acq_rel))
+        return;
+    const int end = m_markIndex.load(std::memory_order_acquire);
+    if (end <= 0)
+        return;
+    const qint64 last = m_markNs[static_cast<unsigned>(end - 1) % kMarks];
     std::string out;
     for (int i = std::max(0, end - kMarks); i < end; ++i) {
-        const qint64 ns = m_markNs[i % kMarks];
+        const unsigned slot = static_cast<unsigned>(i) % kMarks;
+        const qint64 ns = m_markNs[slot];
         if (last - ns > 250000000)
             continue;
         char buf[32];
-        snprintf(buf, sizeof buf, " %.1f%c", (ns - last) / 1e6, m_markCode[i % kMarks]);
+        snprintf(buf, sizeof buf, " %.1f%c", (ns - last) / 1e6, m_markCode[slot]);
         out += buf;
     }
     fprintf(stderr, "naomi-timeline:%s\n", out.c_str());

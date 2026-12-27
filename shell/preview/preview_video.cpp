@@ -205,16 +205,37 @@ PreviewVideo::~PreviewVideo()
         }
     if (m_pending)
         gst_sample_unref(m_pending);
+    for (auto &[t, done] : m_teardowns)
+        if (t.joinable())
+            t.join();
+    m_teardowns.clear();
+}
+
+void PreviewVideo::reapTeardowns()
+{
+    for (auto it = m_teardowns.begin(); it != m_teardowns.end();) {
+        if (it->second->load(std::memory_order_acquire)) {
+            if (it->first.joinable())
+                it->first.join();
+            it = m_teardowns.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void PreviewVideo::teardown(GstElement *pipeline)
 {
     if (!pipeline)
         return;
-    std::thread([pipeline] {
+    reapTeardowns();
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    std::thread t([pipeline, done] {
         gst_element_set_state(pipeline, GST_STATE_NULL);
         gst_object_unref(pipeline);
-    }).detach();
+        done->store(true, std::memory_order_release);
+    });
+    m_teardowns.emplace_back(std::move(t), std::move(done));
 }
 
 void PreviewVideo::open(const QString &path)

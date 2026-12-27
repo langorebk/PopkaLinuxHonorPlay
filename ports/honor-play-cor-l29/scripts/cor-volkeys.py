@@ -15,34 +15,47 @@ SIZE = struct.calcsize(FMT)
 
 
 def call_audio(method: str):
-    subprocess.run(
-        [
-            "dbus-send", "--system", "--dest=org.naomi.Phone",
-            "/org/naomi/Phone/Audio", f"org.naomi.Phone.Audio.{method}",
-        ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
+    try:
+        subprocess.run(
+            [
+                "dbus-send", "--system", "--type=method_call", "--dest=org.naomi.Phone",
+                "/org/naomi/Phone/Audio", f"org.naomi.Phone.Audio.{method}",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 def main():
-    while not os.path.exists(DEV):
-        time.sleep(1.0)
-    fd = os.open(DEV, os.O_RDONLY)
-    try:
-        while True:
-            data = os.read(fd, SIZE)
-            if len(data) < SIZE:
-                continue
-            _, _, ev_type, code, value = struct.unpack(FMT, data)
-            if ev_type == EV_KEY and value in (1, 2):
-                if code == KEY_VOLUMEUP:
-                    call_audio("VolumeUp")
-                elif code == KEY_VOLUMEDOWN:
-                    call_audio("VolumeDown")
-    finally:
-        os.close(fd)
+    while True:
+        while not os.path.exists(DEV):
+            time.sleep(1.0)
+        try:
+            fd = os.open(DEV, os.O_RDONLY)
+        except OSError:
+            time.sleep(1.0)
+            continue
+        try:
+            while True:
+                data = os.read(fd, SIZE)
+                if not data:
+                    break
+                if len(data) < SIZE:
+                    continue
+                _, _, ev_type, code, value = struct.unpack(FMT, data)
+                if ev_type == EV_KEY and value in (1, 2):
+                    if code == KEY_VOLUMEUP:
+                        call_audio("VolumeUp")
+                    elif code == KEY_VOLUMEDOWN:
+                        call_audio("VolumeDown")
+        except OSError:
+            time.sleep(1.0)
+        finally:
+            os.close(fd)
 
 
 if __name__ == "__main__":

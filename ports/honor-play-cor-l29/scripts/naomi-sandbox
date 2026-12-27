@@ -355,8 +355,7 @@ def apply_firewall(pol: dict) -> dict:
         run(["ip", "netns", "add", ns], check=True)
     if run(["ip", "link", "show", vh]).returncode != 0:
         run(["ip", "link", "del", vh])
-        run(["ip", "link", "add", vh, "type", "veth", "peer", "name", "eth0"], check=True)
-        run(["ip", "link", "set", "eth0", "netns", ns], check=True)
+        run(["ip", "link", "add", vh, "type", "veth", "peer", "name", "eth0", "netns", ns], check=True)
     run(["ip", "addr", "replace", f"{host_ip}/30", "dev", vh], check=True)
     run(["ip", "link", "set", vh, "up"], check=True)
     run(["ip", "netns", "exec", ns, "ip", "addr", "replace", f"{app_ip}/30", "dev", "eth0"], check=True)
@@ -513,10 +512,13 @@ def apply_waydroid_firewall(pol: dict) -> dict:
     if run(["ip", "link", "show", bridge]).returncode != 0:
         run(["/usr/lib/waydroid/data/scripts/waydroid-net.sh", "start"])
 
-    # Rebuild waydroid0 rules cleanly: default DROP, allow only explicitly permitted traffic
+    # Rebuild waydroid0 rules cleanly: remove existing ACCEPT/DROP rules for bridge, then insert default-deny
     for args in (
+        ["-D", "INPUT", "-i", bridge, "-j", "ACCEPT"],
         ["-D", "INPUT", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
         ["-D", "INPUT", "-i", bridge, "-j", "DROP"],
+        ["-D", "FORWARD", "-i", bridge, "-j", "ACCEPT"],
+        ["-D", "FORWARD", "-o", bridge, "-j", "ACCEPT"],
         ["-D", "FORWARD", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
         ["-D", "FORWARD", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
         ["-D", "FORWARD", "-i", bridge, "-j", "DROP"],
@@ -529,12 +531,16 @@ def apply_waydroid_firewall(pol: dict) -> dict:
     run(["iptables", "-N", "WD_ALLOW"])
     while run(["iptables", "-D", "FORWARD", "-i", bridge, "-j", "WD_ALLOW"]).returncode == 0:
         pass
-    run(["iptables", "-t", "nat", "-D", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"])
+    while run(["iptables", "-t", "nat", "-D", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"]).returncode == 0:
+        pass
 
-    run(["iptables", "-A", "INPUT", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
-    run(["iptables", "-A", "INPUT", "-i", bridge, "-j", "DROP"])
-    run(["iptables", "-A", "FORWARD", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
-    run(["iptables", "-A", "FORWARD", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    run(["iptables", "-I", "INPUT", "1", "-i", bridge, "-j", "DROP"])
+    run(["iptables", "-I", "INPUT", "1", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    run(["iptables", "-I", "FORWARD", "1", "-o", bridge, "-j", "DROP"])
+    run(["iptables", "-I", "FORWARD", "1", "-i", bridge, "-j", "DROP"])
+    run(["iptables", "-I", "FORWARD", "1", "-i", bridge, "-j", "WD_ALLOW"])
+    run(["iptables", "-I", "FORWARD", "1", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    run(["iptables", "-I", "FORWARD", "1", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
 
     # Always block host LAN/RFC1918 unless allow_lan is explicitly enabled
     if not fw.get("allow_lan", False):
@@ -568,10 +574,6 @@ def apply_waydroid_firewall(pol: dict) -> dict:
         run(["iptables", "-t", "nat", "-A", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"])
     elif fw.get("allow_dns", False) or resolved_count > 0 or fw.get("allow_lan", False):
         run(["iptables", "-t", "nat", "-A", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"])
-
-    run(["iptables", "-A", "FORWARD", "-i", bridge, "-j", "WD_ALLOW"])
-    run(["iptables", "-A", "FORWARD", "-i", bridge, "-j", "DROP"])
-    run(["iptables", "-A", "FORWARD", "-o", bridge, "-j", "DROP"])
 
     # Enforce per-app Android appops isolation inside Waydroid
     wpid = waydroid_pid()
@@ -716,7 +718,7 @@ def build_isolated_sh(pol: dict, inner_cmd: str) -> str:
         for hide in ("/root", "/home", "/mnt/ud/android-data", DATA_ROOT):
             if os.path.isdir(hide):
                 lines.append(f"mount -t tmpfs -o size=1m,ro,mode=0555 tmpfs {shlex.quote(hide)} 2>/dev/null || true")
-        lines.append("mount -t tmpfs -o size=64m,mode=0700 tmpfs /tmp 2>/dev/null || true")
+        lines.append("mount -t tmpfs -o size=64m,mode=1777 tmpfs /tmp 2>/dev/null || true")
         home_env = "/sandbox/data"
         clip_env = "/sandbox/clipboard"
     else:
@@ -981,15 +983,17 @@ def launch(pkg: str, restart: bool = False) -> dict:
         fw_info = apply_waydroid_firewall(pol)
         activity = (pol.get("activity") or "").strip()
         if not activity:
-            rr = wd_sh(wpid, f"/system/bin/cmd package resolve-activity --brief {pkg} | tail -n 1", timeout=10)
+            rr = wd_sh(wpid, f"/system/bin/cmd package resolve-activity --brief {shlex.quote(pkg)} | tail -n 1", timeout=10)
             line = rr.stdout.strip()
             if "/" in line:
                 activity = line
         if activity:
+            if not re.fullmatch(r"[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+", activity):
+                raise ValueError(f"invalid activity component: {activity}")
             launch_cmd = (
                 f"export CLASSPATH=/system/framework/am.jar; "
                 f"/system/bin/app_process /system/bin com.android.commands.am.Am start "
-                f"-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {activity}"
+                f"-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {shlex.quote(activity)}"
             )
             wd_sh(wpid, launch_cmd, timeout=15)
         wd_sh(wpid, '/system/bin/setprop waydroid.active_apps ""; sleep 0.3; /system/bin/setprop waydroid.active_apps Waydroid', timeout=8)
@@ -1332,6 +1336,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, FileNotFoundError, RuntimeError, subprocess.CalledProcessError) as exc:
+    except (ValueError, FileNotFoundError, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(1)

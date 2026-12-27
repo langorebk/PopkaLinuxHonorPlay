@@ -14,7 +14,7 @@ SetPage {
     signal limitsRequested()
 
     readonly property var b: (sys && sys.battery) ? sys.battery : ({ present: false, percent: 0, status: "", currentMa: 0, tempC: 0, cycles: 0 })
-    readonly property var ch: (naomiPhone && naomiPhone.charge) ? naomiPhone.charge : ({ available: false, stop: 100, start: 0, state: "battery", mode: "off", longPlugActive: false, heat: false, longPlug: false, calibrate: false, slow: false, lowOff: false })
+    readonly property var ch: (naomiPhone && naomiPhone.charge) ? naomiPhone.charge : ({ available: false, stop: 100, start: 0, state: "battery", mode: "off", fullOnce: false, longPlugActive: false, heat: false, longPlug: false, calibrate: false, slow: false, lowOff: false })
     readonly property int level: b.present ? b.percent : ((naomiPhone && naomiPhone.battery) ? naomiPhone.battery.percent : 0)
     readonly property var modeIds: ["daily", "dock", "custom", "off"]
     readonly property var modeNames: ({ daily: Lang.t("каждый день", "daily"), dock: Lang.t("на кабеле", "docked"), custom: Lang.t("своё", "custom"), off: Lang.t("без предела", "no limit") })
@@ -46,7 +46,7 @@ SetPage {
 
     // здоровье — для строки внизу; спрашиваем, когда страницу открыли
     property var health: ({})
-    onVisibleChanged: if (visible && ch && typeof ch.call === "function") ch.call("Health", [], h => page.health = h)
+    onVisibleChanged: if (visible && ch && typeof ch.call === "function") ch.call("Health", [], h => page.health = h || ({}))
     readonly property string protectWord: {
         const on = []
         if (ch.heat) on.push(Lang.t("жара", "heat"))
@@ -61,8 +61,8 @@ SetPage {
         x: -Theme.pageMargin
         width: page.width
         level: page.level
-        up: page.ch.stop
-        lo: page.ch.start
+        up: page.ch.stop ?? 100
+        lo: page.ch.start ?? 0
         band: page.limited
         hot: page.ch.available && page.ch.state === "hot"
         bandValue: page.bandText
@@ -91,7 +91,7 @@ SetPage {
     SetButton {
         width: parent.width
         enabled: page.ch.available && (page.limited || page.ch.fullOnce)
-        accent: page.ch.fullOnce
+        accent: !!page.ch.fullOnce
         text: page.ch.fullOnce ? Lang.t("Отменить «до 100 %»", "Cancel “to 100%”") : Lang.t("До 100 % один раз", "To 100% once")
         onClicked: page.ch.call("ChargeFull", [!page.ch.fullOnce])
     }
@@ -104,7 +104,7 @@ SetPage {
     }
     SetRow {
         title: Lang.t("Здоровье", "Health")
-        value: (page.health.soh > 0 ? page.health.soh + Lang.t(" % · ", "% · ") : "") + (page.b.present ? page.cycles(page.b.cycles) : "")
+        value: (page.health && page.health.soh > 0 ? page.health.soh + Lang.t(" % · ", "% · ") : "") + (page.b.present ? page.cycles(page.b.cycles) : "")
         onOpened: page.healthRequested()
     }
 }

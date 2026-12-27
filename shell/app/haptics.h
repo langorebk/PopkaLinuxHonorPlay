@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QTimer>
 #include <QtGlobal>
+#include <unistd.h>
 
 class Haptics : public QObject {
     Q_OBJECT
@@ -17,7 +18,8 @@ public:
         m_minMs = readInt("/sys/class/leds/vibrator/vibrator_min_timeout", 30);
         if (m_minMs < 10 || m_minMs > 60)
             m_minMs = 30;
-        m_available = QFile::exists("/sys/class/leds/vibrator/activate");
+        m_available = (::access("/sys/class/leds/vibrator/activate", W_OK) == 0)
+                      && (::access("/sys/class/leds/vibrator/duration", W_OK) == 0);
         m_stopTimer.setSingleShot(true);
         connect(&m_stopTimer, &QTimer::timeout, this, &Haptics::stop);
         m_cooldown.start();
@@ -34,14 +36,18 @@ public:
     Q_INVOKABLE void pulse(int ms = 35) {
         if (!m_available)
             return;
-        if (m_cooldown.isValid() && m_cooldown.elapsed() < 55)
-            return;
         const int dur = qBound(m_minMs, ms, 60);
+        if (m_cooldown.isValid() && m_cooldown.elapsed() < 80)
+            return;
         m_cooldown.restart();
         m_stopTimer.stop();
-        writeSys("/sys/class/leds/vibrator/duration", QByteArray::number(dur));
+        if (!writeSys("/sys/class/leds/vibrator/duration", QByteArray::number(dur)))
+            return;
         writeSys("/sys/class/leds/vibrator/state", "1");
-        writeSys("/sys/class/leds/vibrator/activate", "1");
+        if (!writeSys("/sys/class/leds/vibrator/activate", "1")) {
+            stop();
+            return;
+        }
         m_stopTimer.start(dur + 15);
     }
 
@@ -64,12 +70,12 @@ private:
         return ok ? val : fallback;
     }
 
-    static void writeSys(const char *path, const QByteArray &val) {
+    static bool writeSys(const char *path, const QByteArray &val) {
         QFile f(QString::fromLatin1(path));
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-            return;
-        f.write(val);
-        f.write("\n");
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Unbuffered))
+            return false;
+        const QByteArray b = val + '\n';
+        return f.write(b) == b.size();
     }
 
     bool m_available = false;

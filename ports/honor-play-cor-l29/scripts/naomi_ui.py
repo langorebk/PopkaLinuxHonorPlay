@@ -9,7 +9,7 @@ import time
 sys.path.insert(0, os.path.dirname(__file__))
 from cor_sh import run_cmd
 
-OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "out", "shots")
+OUT_DIR = r"d:\BRED\honor-play-port\out\shots"
 os.makedirs(OUT_DIR, exist_ok=True)
 
 
@@ -74,30 +74,33 @@ finally:
 
 
 def swipe(x1: int, y1: int, x2: int, y2: int, steps: int = 12, dt: float = 0.015):
+    steps = max(1, int(steps))
     cmd = f"""chroot /mnt/r /usr/bin/python3 -c '
 import os, struct, time
 fd = os.open("/dev/input/event5", os.O_WRONLY)
-def ev(t, c, v):
-    now = time.time()
-    s = int(now); us = int((now - s) * 1e6)
-    os.write(fd, struct.pack("qqHHi", s, us, t, c, v))
-for i in range({steps}+1):
-    x = int({x1} + ({x2}-{x1})*i/{steps})
-    y = int({y1} + ({y2}-{y1})*i/{steps})
-    ev(3, 0x39, 1)
-    ev(3, 0x35, x)
-    ev(3, 0x36, y)
-    ev(3, 0x30, 20)
-    ev(3, 0x3a, 80)
+try:
+    def ev(t, c, v):
+        now = time.time()
+        s = int(now); us = int((now - s) * 1e6)
+        os.write(fd, struct.pack("qqHHi", s, us, t, c, v))
+    for i in range({steps}+1):
+        x = int({x1} + ({x2}-{x1})*i/{steps})
+        y = int({y1} + ({y2}-{y1})*i/{steps})
+        ev(3, 0x39, 1)
+        ev(3, 0x35, x)
+        ev(3, 0x36, y)
+        ev(3, 0x30, 20)
+        ev(3, 0x3a, 80)
+        ev(0, 2, 0)
+        if i == 0:
+            ev(1, 0x14a, 1)
+        ev(0, 0, 0)
+        time.sleep({dt})
     ev(0, 2, 0)
-    if i == 0:
-        ev(1, 0x14a, 1)
+    ev(1, 0x14a, 0)
     ev(0, 0, 0)
-    time.sleep({dt})
-ev(0, 2, 0)
-ev(1, 0x14a, 0)
-ev(0, 0, 0)
-os.close(fd)
+finally:
+    os.close(fd)
 '"""
     run_cmd(cmd, timeout=10)
 
@@ -112,23 +115,33 @@ def shot(name: str, port: int = 8085) -> str:
     if "naomi-shot.png" not in out:
         raise RuntimeError(f"screenshot missing for pid={pid}: {out}")
     run_cmd(
-        f'chroot /mnt/r /usr/bin/python3 -c "import socket; s=socket.socket(); '
+        f'chroot /mnt/r /usr/bin/python3 -c "import socket; s=socket.socket(); s.settimeout(10); '
         f's.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind((\'0.0.0.0\',{port})); '
         f's.listen(1); c,_=s.accept(); c.sendall(open(\'/tmp/naomi-shot.png\',\'rb\').read()); c.close(); s.close()" >/dev/null 2>&1 &',
         timeout=5,
     )
-    time.sleep(0.35)
-    s = socket.create_connection(("192.168.2.15", port), timeout=5)
     buf = bytearray()
-    while True:
-        ch = s.recv(65536)
-        if not ch:
+    last_err = None
+    for _ in range(6):
+        time.sleep(0.25)
+        try:
+            with socket.create_connection(("192.168.2.15", port), timeout=5) as s:
+                while True:
+                    ch = s.recv(65536)
+                    if not ch:
+                        break
+                    buf.extend(ch)
+            last_err = None
             break
-        buf.extend(ch)
-    s.close()
-    dest = os.path.join(OUT_DIR, f"{name}.png")
-    open(dest, "wb").write(buf)
-    print(f"SHOT {name}: {len(buf)} bytes -> {dest}")
+        except OSError as exc:
+            last_err = exc
+    if last_err is not None:
+        raise last_err
+    safe_name = os.path.basename(name) or "shot"
+    dest = os.path.join(OUT_DIR, f"{safe_name}.png")
+    with open(dest, "wb") as f:
+        f.write(buf)
+    print(f"SHOT {safe_name}: {len(buf)} bytes -> {dest}")
     return dest
 
 

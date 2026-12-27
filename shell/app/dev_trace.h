@@ -52,7 +52,7 @@ private:
 
     static constexpr int kMarks = 4096;
     bool m_timeline = false;
-    bool m_dumped = false;
+    std::atomic<bool> m_dumped{false};
     qint64 m_touchStartNs = 0;
     std::atomic<int> m_markIndex{0};
     qint64 m_markNs[kMarks] = {};

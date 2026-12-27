@@ -34,15 +34,26 @@ Item {
 
     // ---------- the data ----------
     property var wx: null          // {temp, code, day, hi, lo, hours: [{h, temp, code, day}]}
+    property var req: null
+    property int reqSeq: 0
     readonly property string where: city.lat + "," + city.lon
     onWhereChanged: ask()
     Component.onCompleted: ask()
+    Component.onDestruction: {
+        ++reqSeq
+        if (req) { req.abort(); req = null }
+    }
     Timer { interval: 30 * 60 * 1000; repeat: true; running: true; onTriggered: root.ask() }
     function ask() {
         const c = city
+        const seq = ++reqSeq
+        if (req) { req.abort(); req = null }
         const x = new XMLHttpRequest()
+        req = x
         x.onreadystatechange = () => {
-            if (x.readyState !== XMLHttpRequest.DONE || x.status !== 200) return
+            if (x.readyState !== XMLHttpRequest.DONE) return
+            if (seq === root.reqSeq) root.req = null
+            if (seq !== root.reqSeq || x.status !== 200) return
             try {
                 const j = JSON.parse(x.responseText), cur = j.current, hr = j.hourly
                 const t0 = hr.time.indexOf(cur.time.slice(0, 13) + ":00"), hours = []
@@ -152,12 +163,15 @@ Item {
                     color: root.main
                 }
                 Text {
+                    width: Math.max(0, hiLo.x - 64 * root.k - 10 * root.k)
+                    elide: Text.ElideRight
                     text: root.nowSky[1] + " · " + root.city.name
                     font.family: Theme.sans; font.pixelSize: Math.round(13 * root.k)
                     color: root.rest
                 }
             }
             Column {
+                id: hiLo
                 anchors.right: parent.right; anchors.rightMargin: 18 * root.k
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4 * root.k

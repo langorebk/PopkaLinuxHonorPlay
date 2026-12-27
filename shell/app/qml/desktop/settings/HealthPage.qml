@@ -18,9 +18,12 @@ Item {
     readonly property real lastFull: health.lastFull > 0 ? health.lastFull : history && history.lastFull > 0 ? history.lastFull : 0
     implicitHeight: col.height
 
+    property bool alive: true
+    Component.onDestruction: alive = false
+
     function load() {
-        naomiPhone.charge.call("Health", [], h => page.health = h)
-        naomiPhone.battery.call("History", [7 * 86400, 168], h => page.history = h)
+        naomiPhone.charge.call("Health", [], h => { if (page && page.alive) page.health = h })
+        naomiPhone.battery.call("History", [7 * 86400, 168], h => { if (page && page.alive) page.history = h })
     }
     Timer {
         interval: 60000

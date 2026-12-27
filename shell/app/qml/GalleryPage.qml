@@ -39,6 +39,7 @@ Item {
     function reset() {
         viewAx.jump(0)
         viewing = false
+        scrubbing = false
     }
 
     // ── сетка: два листа ──
@@ -334,6 +335,8 @@ Item {
                         return m + ":" + (r < 10 ? "0" : "") + r
                     }
                     Rectangle { anchors.fill: parent; radius: 26; color: Qt.rgba(0, 0, 0, 0.45) }
+                    onVisibleChanged: if (!visible) page.scrubbing = false
+                    Component.onDestruction: page.scrubbing = false
                     PointHandler { onActiveChanged: page.scrubbing = active }
                     Item {
                         id: playKey

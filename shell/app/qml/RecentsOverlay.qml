@@ -264,8 +264,7 @@ Item {
                 readonly property real lift: Math.min(1, Math.max(0, -dragY / 260))
 
                 z: isDragged ? 20 : 1
-                x: dragX
-                y: dragY
+                transform: Translate { x: cardWrap.dragX; y: cardWrap.dragY }
                 opacity: closing ? 0 : (isDragged && recents.dropTarget !== "" ? 0.88 : Math.max(0.32, 1 - Math.abs(dragY) / 340))
                 scale: closing ? 0.82
                        : isDragged ? (1 - 0.16 * lift)
@@ -275,11 +274,11 @@ Item {
                     enabled: !cardWrap.isDragged
                     NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
                 }
-                Behavior on x {
+                Behavior on dragX {
                     enabled: !cardWrap.isDragged
                     NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
                 }
-                Behavior on y {
+                Behavior on dragY {
                     enabled: !cardWrap.isDragged
                     NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
                 }
@@ -430,8 +429,10 @@ Item {
                             cardWrap.dragX = dx
                             cardWrap.dragY = Math.min(28, dy)
                             const zoneLine = Theme.statusBarHeight + 135
-                            if (sy < zoneLine || dy < -145) {
-                                recents.dropTarget = sx < recents.width * 0.5 ? "split" : "float"
+                            if (sy < zoneLine && sx < recents.width * 0.38) {
+                                recents.dropTarget = "split"
+                            } else if (sy < zoneLine && sx > recents.width * 0.62) {
+                                recents.dropTarget = "float"
                             } else {
                                 recents.dropTarget = ""
                             }

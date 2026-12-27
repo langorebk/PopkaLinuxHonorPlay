@@ -26,7 +26,7 @@ BeatGate::BeatGate(QObject *parent) : QObject(parent)
 
 void BeatGate::attach(QQuickWindow *window, QWaylandCompositor *compositor)
 {
-    if (!compositor)
+    if (!window || !compositor)
         return;
     m_window = window;
     connect(compositor, &QWaylandCompositor::surfaceCreated, this, [this](QWaylandSurface *surface) {
@@ -39,7 +39,7 @@ void BeatGate::attach(QQuickWindow *window, QWaylandCompositor *compositor)
     connect(window, &QQuickWindow::frameSwapped, this, [this] {
         const qint64 now = nowNs(), last = m_lastSwapNs.exchange(now);
         const qint64 gap = now - last;
-        if (gap > 4000000 && gap < 12000000)   // соседние кадры: шаг экрана (медленно уточняется)
+        if (gap > 4000000 && gap < 22000000)   // соседние кадры: шаг экрана 60..120 Гц (медленно уточняется)
             m_periodNs.store((m_periodNs.load() * 15 + gap) / 16);
         m_inFlight.store(false);
         QMetaObject::invokeMethod(this, &BeatGate::released, Qt::QueuedConnection);

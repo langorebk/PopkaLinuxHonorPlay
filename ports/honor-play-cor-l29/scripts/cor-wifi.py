@@ -20,8 +20,11 @@ LOG = "/tmp/cor-wpa.log"
 
 
 def run(cmd, timeout=12):
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
-    return p.returncode, p.stdout, p.stderr
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        return p.returncode, p.stdout, p.stderr
+    except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
+        return 124, "", str(exc)
 
 
 def ensure_up():
@@ -90,18 +93,27 @@ def status():
 
 
 def connect(ssid: str, psk: str = ""):
+    if not ssid or any(ch in ssid for ch in ("\n", "\r", "\x00")):
+        return {"ok": False, "error": "invalid SSID"}
     ensure_up()
     stop_wpa()
     os.makedirs(CTRL_DIR, exist_ok=True)
     if psk:
+        if any(ch in psk for ch in ("\n", "\r", "\x00")):
+            return {"ok": False, "error": "invalid passphrase"}
         rc, block, err = run(["wpa_passphrase", ssid, psk], timeout=5)
         if rc != 0:
             return {"ok": False, "error": err.strip() or "wpa_passphrase failed"}
-        net_cfg = "\n".join(ln for ln in block.splitlines() if not ln.strip().startswith("#psk="))
+        ssid_hex = ssid.encode("utf-8").hex()
+        psk_lines = [ln for ln in block.splitlines() if ln.strip().startswith("psk=")]
+        if not psk_lines:
+            return {"ok": False, "error": "wpa_passphrase returned no psk"}
+        net_cfg = f"network={{\n\tssid={ssid_hex}\n\t{psk_lines[0].strip()}\n}}"
     else:
-        esc = ssid.replace("\\", "\\\\").replace('"', '\\"')
-        net_cfg = f'network={{\n\tssid="{esc}"\n\tkey_mgmt=NONE\n}}'
-    with open(CONF, "w", encoding="utf-8") as f:
+        ssid_hex = ssid.encode("utf-8").hex()
+        net_cfg = f"network={{\n\tssid={ssid_hex}\n\tkey_mgmt=NONE\n}}"
+    fd = os.open(CONF, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(
             f"ctrl_interface={CTRL_DIR}\n"
             "update_config=1\n"

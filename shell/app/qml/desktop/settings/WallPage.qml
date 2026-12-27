@@ -92,7 +92,7 @@ Item {
                             Image {
                                 anchors.fill: parent
                                 visible: tile.modelData.kind === "file"
-                                source: tile.modelData.kind === "file" ? "file://" + tile.modelData.path : ""
+                                source: tile.modelData.kind === "file" ? "file://" + encodeURIComponent(tile.modelData.path).replace(/%2F/g, "/") : ""
                                 fillMode: Image.PreserveAspectCrop
                                 sourceSize.width: 360
                                 asynchronous: true

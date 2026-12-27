@@ -35,9 +35,12 @@ int openEncoder()
         if (fd < 0)
             continue;
         v4l2_capability cap {};
-        if (ioctl(fd, VIDIOC_QUERYCAP, &cap) == 0 && (cap.device_caps & V4L2_CAP_VIDEO_M2M_MPLANE)
-            && strstr(reinterpret_cast<const char *>(cap.card), "ncoder"))
-            return fd;
+        if (ioctl(fd, VIDIOC_QUERYCAP, &cap) == 0 && (cap.device_caps & V4L2_CAP_VIDEO_M2M_MPLANE)) {
+            const auto len = qstrnlen(reinterpret_cast<const char *>(cap.card), sizeof(cap.card));
+            const QByteArray card = QByteArray::fromRawData(reinterpret_cast<const char *>(cap.card), int(len)).toLower();
+            if (card.contains("encoder") || card.contains("venc"))
+                return fd;
+        }
         ::close(fd);
     }
     return -1;
@@ -93,7 +96,8 @@ struct VideoRecorder::P {
 
     AVFormatContext *mux = nullptr;
     AVStream *stream = nullptr;
-    bool header = false, failed = false;
+    bool header = false;
+    std::atomic<bool> failed { false };
     qint64 lastPts = -1;
     QByteArray path;
 
@@ -203,9 +207,12 @@ bool VideoRecorder::P::setup(QString *why)
     if (!request(V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE, kCapBufs, cap))
         return fail("память под сжатые кадры");
     // поля вокруг картинки (до кратности 128 × 32) — серые, один раз: кодировщик их не показывает
+    const size_t lumaBytes = size_t(stride) * lines;
     for (Buf &b : out) {
-        memset(b.ptr, 16, size_t(stride) * lines);
-        memset(static_cast<uchar *>(b.ptr) + size_t(stride) * lines, 128, b.len - size_t(stride) * lines);
+        if (b.len < lumaBytes)
+            return fail("буфер кодировщика меньше кадра");
+        memset(b.ptr, 16, lumaBytes);
+        memset(static_cast<uchar *>(b.ptr) + lumaBytes, 128, b.len - lumaBytes);
     }
 
     int t = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;

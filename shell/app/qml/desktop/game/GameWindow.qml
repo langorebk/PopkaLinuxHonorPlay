@@ -174,8 +174,8 @@ Item {
             moveItem: Item {}
             // размер элемента — по буферу игры; до места в окне — растяжением (по ширине и высоте — своим); видна
             // часть part (у игр и окон Windows — вся поверхность)
-            readonly property real sx: screen.part.width > 0 ? screen.fitW / screen.part.width : 1
-            readonly property real sy: screen.part.height > 0 ? screen.fitH / screen.part.height : 1
+            readonly property real sx: screen.part.width > 0 && screen.fitW > 0 ? screen.fitW / screen.part.width : 1
+            readonly property real sy: screen.part.height > 0 && screen.fitH > 0 ? screen.fitH / screen.part.height : 1
             x: Math.round((screen.width - screen.fitW) / 2 * screen.px) / screen.px - screen.part.x * sx
             y: Math.round((screen.height - screen.fitH) / 2 * screen.px) / screen.px - screen.part.y * sy
             transform: Scale { xScale: view.sx; yScale: view.sy }

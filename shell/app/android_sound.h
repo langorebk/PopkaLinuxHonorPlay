@@ -41,15 +41,16 @@ public:
 private:
     void subscribe();
     void check();   // проход по потокам Android: из «приёмной» — на выход стола, долго на паузе — закрыть
-    // команда помощнику: в очередь; done — вывод команды (при ошибке не зовётся)
+    // команда помощнику: в очередь; done — вывод команды (при ошибке зовётся fail, если задан)
     void pactl(const QStringList &args, std::function<void(const QByteArray &)> done = {},
-               const QString &program = QStringLiteral("pactl"));
+               const QString &program = QStringLiteral("pactl"), std::function<void()> fail = {});
     void next();
     void finish(int code);   // текущая команда кончилась (−1 — помощник умер или не ответил)
 
     struct Job {
         QByteArray line;     // команда как строка sh
         std::function<void(const QByteArray &)> done;
+        std::function<void()> fail;
     };
     QProcess m_sh;              // помощник: sh, команды — в его ввод
     QList<Job> m_jobs;

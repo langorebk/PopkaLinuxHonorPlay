@@ -18,7 +18,7 @@ Item {
     Rectangle { anchors.fill: parent; radius: 20; color: Theme.surface }
     Rectangle {
         height: parent.height
-        width: Math.max(40, root.shown * parent.width)
+        width: root.shown <= 0.001 ? 0 : Math.max(54, Math.min(parent.width, root.shown * parent.width))
         radius: 20
         color: Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.2)
     }
@@ -54,6 +54,7 @@ Item {
     }
     TapHandler { onTapped: (point) => { root.set(point.position.x); root.live = -1 } }
     function set(x) {
+        if (width <= 0) return
         const v = Math.max(0, Math.min(1, x / width))
         root.live = v
         root.moved(v)

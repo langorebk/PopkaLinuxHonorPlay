@@ -92,6 +92,7 @@ void AndroidSound::stop()
     m_check.stop();
     m_events.kill();
     m_corked.clear();
+    m_loading = false;
     pactl({"-f", "json", "list", "sinks"}, [this](const QByteArray &list) {
         for (const QJsonValue &v : QJsonDocument::fromJson(list).array())
             if (v.toObject().value("name").toString() == QLatin1String(kRoom))
@@ -107,12 +108,13 @@ void AndroidSound::subscribe()
     check();
 }
 
-void AndroidSound::pactl(const QStringList &args, std::function<void(const QByteArray &)> done, const QString &program)
+void AndroidSound::pactl(const QStringList &args, std::function<void(const QByteArray &)> done, const QString &program,
+                         std::function<void()> fail)
 {
     QByteArray line = quoted(program);
     for (const QString &arg : args)
         line += ' ' + quoted(arg);
-    m_jobs.append({line, std::move(done)});
+    m_jobs.append({line, std::move(done), std::move(fail)});
     next();
 }
 
@@ -143,11 +145,13 @@ void AndroidSound::finish(int code)
     m_timeout.stop();
     m_busy = false;
     const Job job = m_jobs.takeFirst();
-    if (code != 0)
+    if (code != 0) {
         qCWarning(lcAndroidSound, "звук Android: %s — %s %s", job.line.constData(),
                   code < 0 ? "помощник не ответил" : qPrintable(QStringLiteral("код %1").arg(code)),
                   m_sh.readAllStandardError().trimmed().constData());
-    else if (job.done)
+        if (job.fail)
+            job.fail();
+    } else if (job.done)
         job.done(m_out);
     next();
 }
@@ -164,16 +168,17 @@ void AndroidSound::check()
         if (room < 0) {
             if (!m_loading) {
                 m_loading = true;
+                auto clearLoading = [this] { m_loading = false; };
                 pactl({"load-module", "module-null-sink", QStringLiteral("sink_name=%1").arg(kRoom), "rate=48000",
                        "channels=2", "format=s16le", "sink_properties=device.description=Android"},
-                      [this](const QByteArray &) {
+                      [this, clearLoading](const QByteArray &) {
                           // на паузе (пользователем — сама с неё не сходит): поток ждёт переезда, не играя
-                          pactl({"suspend-sink", kRoom, "1"}, [this](const QByteArray &) {
-                              m_loading = false;
+                          pactl({"suspend-sink", kRoom, "1"}, [this, clearLoading](const QByteArray &) {
+                              clearLoading();
                               qCInfo(lcAndroidSound, "звук Android: «приёмная» %s создана (на паузе)", kRoom);
                               check();
-                          });
-                      });
+                          }, QStringLiteral("pactl"), clearLoading);
+                      }, QStringLiteral("pactl"), clearLoading);
             }
             return;
         }

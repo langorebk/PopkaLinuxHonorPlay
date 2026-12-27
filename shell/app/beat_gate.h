@@ -37,7 +37,11 @@ private:
     QQuickWindow *m_window = nullptr;
     QChronoTimer m_timer;
     std::atomic<qint64> m_lastSwapNs{0};   // когда экран принял прошлый кадр; пишет поток отрисовки
+#ifdef NAOMI_DEVICE_COR_L29
+    std::atomic<qint64> m_periodNs{16666667};
+#else
     std::atomic<qint64> m_periodNs{8333333};
+#endif
     qint64 m_leadNs = 0;                   // упреждение; 0 — выполнять просьбу после приёма кадра
     std::atomic<bool> m_inFlight{false};   // кадр сверен и идёт к экрану; ставит и снимает поток отрисовки
     qint64 m_clientNs = 0;                 // последний кадр программы (поток интерфейса)

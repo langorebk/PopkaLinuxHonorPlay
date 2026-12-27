@@ -124,9 +124,11 @@ struct AuthWatch
                     continue;
                 break;
             }
-            if (n < 6 + 8)
+            if (n == 0)
                 break;
-            const uint16_t evLen = uint16_t(ev[2] | (ev[3] << 8));
+            if (n < 6 + 8)
+                continue;
+            const uint16_t evLen = uint16_t(ev[4] | (ev[5] << 8));
             if (evLen < 8 || 6 + int(evLen) > n)
                 continue;
             // заголовок: событие, адаптер, длина; дальше адрес (6), его вид, статус
@@ -432,6 +434,10 @@ void Bluetooth::startConnect(const QString &address, bool quiet)
 void Bluetooth::connectProfiles(const QString &address)
 {
     const QString path = pathOf(address);
+    if (path.isEmpty()) {
+        fail(address, "notfound");
+        return;
+    }
     watchAuth(address);
     callAsync(BLUEZ, path, DEVICE_IFACE, "Connect", {}, [this, address](const QDBusMessage &r) {
         const bool badKey = endAuthWatch(address);

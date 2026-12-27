@@ -149,6 +149,12 @@ WebSettings::WebSettings(QObject *parent)
     });
 }
 
+WebSettings::~WebSettings()
+{
+    if (m_worker)
+        m_worker->wait(2000);
+}
+
 void WebSettings::readList()
 {
     int rules = 0;
@@ -210,11 +216,14 @@ void WebSettings::fetchNext()
         QPointer<WebSettings> self(this);
         QThread *worker = QThread::create([texts, path, self] {
             const int blocks = writeList(texts, path);
-            QMetaObject::invokeMethod(qApp, [self, blocks] {
-                if (self)
-                    self->finish(blocks > 0);
-            }, Qt::QueuedConnection);
+            if (auto *app = QCoreApplication::instance()) {
+                QMetaObject::invokeMethod(app, [self, blocks] {
+                    if (self)
+                        self->finish(blocks > 0);
+                }, Qt::QueuedConnection);
+            }
         });
+        m_worker = worker;
         connect(worker, &QThread::finished, worker, &QObject::deleteLater);
         worker->start(QThread::LowPriority);
         return;

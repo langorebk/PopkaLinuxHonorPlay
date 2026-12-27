@@ -12,9 +12,9 @@ Item {
     readonly property real contentY: isFront ? g.scrollY : g.yBack
     readonly property real cell: g.width / cols
     // запас сверху и снизу: в переходе лист бывает сжат (до ¾) — на экран попадает больше рядов
-    readonly property int rowsShown: Math.ceil(g.height * 1.7 / cell) + 2
+    readonly property int rowsShown: cell > 0 ? Math.ceil(g.height * 1.7 / cell) + 2 : 0
     readonly property int slots: rowsShown * cols
-    readonly property int first: Math.floor((contentY - g.topPad - g.height * 0.35) / cell) * cols
+    readonly property int first: cell > 0 ? Math.floor((contentY - g.topPad - g.height * 0.35) / cell) * cols : 0
     // в переходе: нынешний лист — от 1 до размера плитки следующего, следующий — от размера нынешнего до 1
     readonly property real other: g.target > 0 ? g.target : g.cols
     readonly property real k: isFront ? 1 + g.t * (g.cols / other - 1)

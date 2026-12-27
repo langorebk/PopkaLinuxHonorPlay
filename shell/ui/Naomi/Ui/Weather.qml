@@ -37,13 +37,15 @@ QtObject {
         if (now - asked < 2 * 60 * 1000) return   // нет связи — не чаще раза в 2 минуты
         fetch()
     }
+    property int fetchN: 0
     function fetch() {
         if (!hasPlace) return
+        const n = ++fetchN
         busy = true
         asked = Date.now()
         const x = new XMLHttpRequest()
         x.onreadystatechange = () => {
-            if (x.readyState !== XMLHttpRequest.DONE) return
+            if (x.readyState !== XMLHttpRequest.DONE || n !== fetchN) return
             busy = false
             if (x.status !== 200) return
             try {
@@ -137,7 +139,7 @@ QtObject {
     }
     // «+6°», «−2°», «0°»
     function deg(v) {
-        if (v === undefined || v === null) return "—°"
+        if (typeof v !== "number" || !isFinite(v)) return "—°"
         const r = Math.round(v)
         return r === 0 ? "0°" : (r > 0 ? "+" : "−") + Math.abs(r) + "°"
     }

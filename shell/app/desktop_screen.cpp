@@ -334,7 +334,7 @@ DesktopScreen::DesktopScreen(QQmlEngine *engine, const QString &qml, QSize logic
     // кадр стола — не чаще 90 в секунду (NAOMI_DESK_FPS — иначе: разведка «реже, но чище»; зритель — Want)
     bool ok = false;
     const int fps = qEnvironmentVariableIntValue("NAOMI_DESK_FPS", &ok);
-    m_periodUs = 1000000 / (ok && fps > 0 ? fps : 90);
+    m_periodUs = 1000000 / (ok && fps > 0 ? qBound(30, fps, 120) : 90);
     connect(&m_frame, &QTimer::timeout, this, &DesktopScreen::render);
     m_defaultFps.setSingleShot(true);
     m_defaultFps.setInterval(2000);
@@ -526,6 +526,7 @@ bool DesktopScreen::init()
     m_window->setGraphicsDevice(QQuickGraphicsDevice::fromOpenGLContext(m_context));
     if (!m_control->initialize()) {
         qCWarning(lcDesktop, "Qt Quick для стола не запустился");
+        m_context->doneCurrent();
         return false;
     }
     allocateTarget();
@@ -538,6 +539,7 @@ bool DesktopScreen::init()
     m_root = qobject_cast<QQuickItem *>(component.create(context));
     if (!m_root) {
         qCWarning(lcDesktop) << "стол:" << component.errors();
+        m_context->doneCurrent();
         return false;
     }
     m_root->setParentItem(m_window->contentItem());

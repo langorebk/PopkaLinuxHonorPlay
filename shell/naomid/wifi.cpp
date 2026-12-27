@@ -80,10 +80,18 @@ Wifi::Wifi(QObject *parent)
 static QString wifiIface()
 {
     const QDir net("/sys/class/net");
-    for (const QString &name : net.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        if (net.exists(name + "/wireless") || net.exists(name + "/phy80211"))
-            return name;
-    return QStringLiteral("wlan0");
+    QString fallback;
+    for (const QString &name : net.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (name.startsWith(QLatin1String("p2p")))
+            continue;
+        if (net.exists(name + "/wireless") || net.exists(name + "/phy80211")) {
+            if (name.startsWith(QLatin1String("wl")))
+                return name;
+            if (fallback.isEmpty())
+                fallback = name;
+        }
+    }
+    return fallback.isEmpty() ? QStringLiteral("wlan0") : fallback;
 }
 
 void Wifi::start()
@@ -100,6 +108,13 @@ void Wifi::start()
             // при загрузке устройство успевает сменить имя между нашим взглядом в /sys и ответом — спросить ещё
             if (m_retries++ < 10)
                 QTimer::singleShot(3000, this, &Wifi::start);
+            if (!m_dev.isEmpty()) {
+                bus().disconnect(NM, m_dev, PROPS, "PropertiesChanged", this,
+                                 SLOT(onDeviceProps(QString,QVariantMap,QStringList)));
+                bus().disconnect(NM, m_dev, DEV_IFACE, "StateChanged", this, SLOT(onDeviceState(uint,uint,uint)));
+                m_dev.clear();
+                watchAp({});
+            }
             m_devState = 0;
             updateState();
             return;
@@ -386,7 +401,7 @@ void Wifi::Connect(const QString &ssid, const QString &password)
     NmSettings s;
     s["connection"] = QVariantMap{{"id", ssid}, {"type", "802-11-wireless"}};
     s["802-11-wireless"] = QVariantMap{{"ssid", ssid.toUtf8()}, {"mode", "infrastructure"}};
-    if (ap.secure)
+    if (ap.secure || !password.isEmpty())
         s["802-11-wireless-security"] = QVariantMap{{"key-mgmt", ap.sae ? "sae" : "wpa-psk"}, {"psk", password}};
     callAsync(NM, NM_PATH, NM, "AddAndActivateConnection", {QVariant::fromValue(s), path(m_dev), path({})},
               [this, ssid](const QDBusMessage &r) {
@@ -448,26 +463,41 @@ void Wifi::applyPowerSave()
         }
         return;
     }
+    if (m_iw) {
+        m_iwPending = true;
+        return;
+    }
     auto *p = new QProcess(this);
+    m_iw = p;
+    m_iwPending = false;
     auto handled = std::make_shared<bool>(false);
-    connect(p, &QProcess::finished, this, [this, p, handled, awake](int code, QProcess::ExitStatus status) {
+    auto finish = [this, p, handled] {
+        if (m_iw == p)
+            m_iw = nullptr;
+        p->deleteLater();
+        if (m_iwPending) {
+            m_iwPending = false;
+            applyPowerSave();
+        }
+    };
+    connect(p, &QProcess::finished, this, [this, p, handled, awake, finish](int code, QProcess::ExitStatus status) {
         if (*handled)
             return;
         *handled = true;
         const QByteArray err = p->readAllStandardError();
-        p->deleteLater();
         if (status != QProcess::NormalExit || code != 0) {
             qCWarning(lcWifi, "iw power_save %s: %s", awake ? "off" : "on", err.trimmed().constData());
-            return;
+        } else {
+            if (awake != prop("Awake").toBool())
+                qCInfo(lcWifi, "радио без сна: %s", awake ? "да" : "нет");
+            set("Awake", awake);
         }
-        if (awake != prop("Awake").toBool())
-            qCInfo(lcWifi, "радио без сна: %s", awake ? "да" : "нет");
-        set("Awake", awake);
+        finish();
     });
-    connect(p, &QProcess::errorOccurred, this, [p, handled](QProcess::ProcessError e) {
+    connect(p, &QProcess::errorOccurred, this, [handled, finish](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart && !*handled) {
             *handled = true;
-            p->deleteLater();
+            finish();
         }
     });
     p->start(iw, {"dev", wifiIface(), "set", "power_save", awake ? "off" : "on"});

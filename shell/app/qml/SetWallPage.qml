@@ -22,7 +22,7 @@ Item {
     property bool failed: false
 
     readonly property real maxZoom: 6
-    readonly property bool ready: pic.status === Image.Ready && pic.implicitHeight > 0
+    readonly property bool ready: pic.status === Image.Ready && pic.implicitWidth > 0 && pic.implicitHeight > 0
     readonly property real aspect: ready ? pic.implicitWidth / pic.implicitHeight : 1
     // размер картинки на экране при zoom 1: закрывает экран целиком
     readonly property real baseW: Math.max(width, height * aspect)
@@ -39,9 +39,13 @@ Item {
         cx = clamp(cx, mx, 1 - mx)
         cy = clamp(cy, my, 1 - my)
     }
-    function pan(dx, dy) { cx -= dx / picW; cy -= dy / picH; fit() }
+    function pan(dx, dy) {
+        if (picW <= 0 || picH <= 0) return
+        cx -= dx / picW; cy -= dy / picH; fit()
+    }
     // увеличить в f раз вокруг точки экрана (px, py): то, что под пальцами, остаётся под ними
     function zoomAt(px, py, f) {
+        if (picW <= 0 || picH <= 0) return
         const z = clamp(zoom * f, 1, maxZoom)
         if (z === zoom) return
         const u = (px - pic.x) / picW, v = (py - pic.y) / picH

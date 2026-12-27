@@ -385,7 +385,7 @@ Window {
             case "cycle": win.cycle(m.step); break
             case "select": {
                 const i = m.index < 0 ? win.tabs.length - 1 : m.index
-                if (i < win.tabs.length) win.activate(win.tabs[i].id)
+                if (i >= 0 && i < win.tabs.length) win.activate(win.tabs[i].id)
                 break
             }
             case "dismiss-download":
@@ -418,7 +418,7 @@ Window {
             case "previous": win.cycle(-1); break
             case "select": {
                 const i = index < 0 ? win.tabs.length - 1 : index
-                if (i < win.tabs.length) win.activate(win.tabs[i].id)
+                if (i >= 0 && i < win.tabs.length) win.activate(win.tabs[i].id)
                 break
             }
             case "reload": if (t) t.view.reload(); break

@@ -105,8 +105,15 @@ void AndroidScroll::scroll(QWaylandQuickItem *layer, QPointF at, QPointF d, bool
         QRectF r = reach();
         if (!r.contains(to)) {   // перехват: список в движении берёт новое касание сразу
             send(Qt::TouchPointReleased, m_at);
-            press(d);
+            if (!press(d)) {
+                m_down = false;
+                return;
+            }
             r = reach();
+            if (r.isEmpty()) {
+                m_down = false;
+                return;
+            }
             to = m_at + d;
             to = QPointF(std::clamp(to.x(), r.left(), r.right()), std::clamp(to.y(), r.top(), r.bottom()));
         }

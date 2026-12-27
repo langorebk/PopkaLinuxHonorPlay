@@ -227,9 +227,10 @@ void AndroidMove::frameWindow()
 qreal AndroidMove::px() const
 {
     auto *surface = qobject_cast<QWaylandQuickItem *>(m_surface.data());
-    return surface && surface->surface() && m_surface->width() > 0
-               ? surface->surface()->destinationSize().width() / m_surface->width()
-               : 1;
+    if (!surface || !surface->surface() || m_surface->width() <= 0)
+        return 1;
+    const qreal dstW = surface->surface()->destinationSize().width();
+    return dstW > 0 ? dstW / m_surface->width() : 1;
 }
 
 // Размер рамки тот же — с допуском 2 пикселя Android на округления (смена оформления — тень — десятки пикселей)
@@ -674,6 +675,8 @@ void AndroidMove::release()
 // раскладка окна под нашей полосой была бы другой; по бокам и снизу на столе остаётся 64 точки
 QPointF AndroidMove::keep(QPointF offset) const
 {
+    if (!m_surface)
+        return offset;
     QRectF all = m_task;   // задача Android; пока её нет — слои вместе (полоса лежит над приложением)
     if (all.isEmpty())
         for (QQuickItem *layer : m_surface->childItems())

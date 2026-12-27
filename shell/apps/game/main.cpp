@@ -388,10 +388,13 @@ void openAudio(double rate, const char *name)
         attr.minreq = uint32_t(-1);
         attr.fragsize = uint32_t(-1);
         audioStream = pa_stream_new(audioContext, name, &spec, nullptr);
-        pa_stream_set_state_callback(audioStream, audioStreamChanged, nullptr);
-        pa_stream_set_underflow_callback(audioStream, audioUnderflow, nullptr);
-        ok = audioStream
-             && pa_stream_connect_playback(audioStream, nullptr, &attr, PA_STREAM_NOFLAGS, nullptr, nullptr) == 0;
+        if (audioStream) {
+            pa_stream_set_state_callback(audioStream, audioStreamChanged, nullptr);
+            pa_stream_set_underflow_callback(audioStream, audioUnderflow, nullptr);
+            ok = pa_stream_connect_playback(audioStream, nullptr, &attr, PA_STREAM_NOFLAGS, nullptr, nullptr) == 0;
+        } else {
+            ok = false;
+        }
         while (ok) {
             const pa_stream_state_t state = pa_stream_get_state(audioStream);
             if (state == PA_STREAM_READY)

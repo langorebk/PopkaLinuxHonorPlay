@@ -82,6 +82,7 @@ bool VenusEncoder::open(const Settings &s)
     f.fmt.pix_mp.num_planes = 1;
     if (xioctl(m_fd, VIDIOC_S_FMT, &f) < 0) {
         fprintf(stderr, "venus: формат выхода: %s\n", strerror(errno));
+        close();
         return false;
     }
     m_packetSize = f.fmt.pix_mp.plane_fmt[0].sizeimage;
@@ -94,6 +95,7 @@ bool VenusEncoder::open(const Settings &s)
     f.fmt.pix_mp.num_planes = 1;
     if (xioctl(m_fd, VIDIOC_S_FMT, &f) < 0) {
         fprintf(stderr, "venus: формат входа: %s\n", strerror(errno));
+        close();
         return false;
     }
     m_layout = nv12Layout(s.width, s.height);
@@ -101,6 +103,7 @@ bool VenusEncoder::open(const Settings &s)
         || f.fmt.pix_mp.plane_fmt[0].sizeimage != m_layout.size) {
         fprintf(stderr, "venus: раскладка NV12 не та, что ждали: строка %u, буфер %u\n",
                 f.fmt.pix_mp.plane_fmt[0].bytesperline, f.fmt.pix_mp.plane_fmt[0].sizeimage);
+        close();
         return false;
     }
 

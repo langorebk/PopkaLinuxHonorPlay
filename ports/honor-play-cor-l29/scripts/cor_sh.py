@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Minimal raw TCP telnet shell client for Honor Play COR-L29 (192.168.2.15:23)."""
+import re
 import socket
 import sys
 import time
@@ -7,6 +8,7 @@ import time
 HOST = "192.168.2.15"
 PORT = 23
 END_MARKER = "__COR_END_MARKER_9917__"
+END_RE = re.compile(rb"(?:^|\n)" + END_MARKER.encode() + rb":\d+\r?\n")
 
 
 def run_cmd(cmd: str, timeout: float = 15.0) -> str:
@@ -35,8 +37,10 @@ def run_cmd(cmd: str, timeout: float = 15.0) -> str:
                         else:
                             buf.append(data[i])
                             i += 1
+                    if wait_s > 1.0 and END_RE.search(buf):
+                        return
                 except socket.timeout:
-                    if END_MARKER.encode() in buf:
+                    if END_RE.search(buf):
                         break
                 except OSError:
                     break

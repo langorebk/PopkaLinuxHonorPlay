@@ -25,6 +25,8 @@ Item {
         }
     }
     function answer(ok) {
+        if (!current)
+            return
         const q = current
         const text = field.text
         if (q.input)

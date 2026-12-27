@@ -29,11 +29,11 @@ Item {
     readonly property real colX: clockX + dotW(clock, cp) + 30.6     // правая колонка
     readonly property real hoursY: 131
     readonly property real iconW: 12 * 1.96
-    readonly property real k: (width - 2 * Theme.margin) / (5 * 60 + iconW)
+    readonly property real k: Math.max(0.1, (width - 2 * Theme.margin) / (5 * 60 + iconW))
     function sx(x) { return Theme.margin + (x - 19.6) * k }
     function sy(y) { return 50 + (y - 50) * k }
     function sk(v) { return v * k }
-    function sf(v) { return Math.round(v * k) }      // кегль — целый
+    function sf(v) { return Math.max(1, Math.round(v * k)) }      // кегль — целый
     function hh(h) { return Lang.en ? ((h % 12) || 12) + (h < 12 ? "a" : "p") : (h < 10 ? "0" : "") + h }
 
     width: parent ? parent.width : 393
@@ -46,6 +46,7 @@ Item {
         onDepsChanged: requestPaint()
         onPaint: {
             const ctx = getContext("2d")
+            if (!ctx || width <= 0 || height <= 0) return
             ctx.reset()
             // координаты ниже — макетные: перевод в экранные (sx, sy) — одним преобразованием холста
             ctx.translate(root.sx(0), root.sy(0)); ctx.scale(root.k, root.k)

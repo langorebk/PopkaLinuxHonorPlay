@@ -23,4 +23,4 @@ void VideoView::setPlaying(bool) {}
 void VideoView::seek(int) {}
 QSGNode *VideoView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) { return old; }
 void VideoView::stopThread() {}
-void VideoView::run(QString) {}
+void VideoView::run(QString, quint64) {}

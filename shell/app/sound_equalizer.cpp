@@ -230,7 +230,7 @@ void SoundEqualizer::tick()
 // звуке открытое окно звука не заставляет стол рисовать и сжимать кадры-повторы (у НаомиОС рисовалось каждые 33 мс)
 void SoundEqualizer::showDots()
 {
-    const int rows = std::max(int(height() / 3), 0);
+    const int rows = std::clamp(int(height() / 3), 0, 255);
     const size_t cols = size_t(m_cols);
     bool same = m_dotsOn.size() == cols && m_rows == rows;
     m_dotsOn.resize(cols);

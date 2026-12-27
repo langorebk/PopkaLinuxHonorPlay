@@ -111,7 +111,8 @@ void WebSurface::wheelEvent(QWheelEvent *event)
     auto *pointer = static_cast<QWaylandPointerPrivate *>(QObjectPrivate::get(seat->pointer()));
     const auto resources = pointer->resourceMap().values(surface()->client()->client());
     for (QtWaylandServer::wl_pointer::Resource *resource : resources)
-        pointer->send_frame(resource->handle);
+        if (resource->version() >= WL_POINTER_FRAME_SINCE_VERSION)
+            pointer->send_frame(resource->handle);
 }
 
 void WebSurface::setOpaque(bool opaque)

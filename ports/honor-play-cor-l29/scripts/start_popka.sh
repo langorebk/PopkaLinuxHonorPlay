@@ -70,8 +70,8 @@ if [ ! -f /run/.cor_hwc_restarted ]; then
     if [ -n "${COMP_PID:-}" ]; then
         kill -9 "$COMP_PID" 2>/dev/null || true
         sleep 2
+        touch /run/.cor_hwc_restarted
     fi
-    touch /run/.cor_hwc_restarted
 fi
 
 # 5. Silence verbose vendor HWC logging and ensure panel backlight is on

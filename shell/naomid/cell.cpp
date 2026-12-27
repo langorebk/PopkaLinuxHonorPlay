@@ -170,8 +170,10 @@ void Cell::apply()
         return;
     const bool on = enabled();
     callAsync(MM, m_modem, MODEM_IFACE, "Enable", {on}, [this, on](const QDBusMessage &r) {
-        if (r.type() == QDBusMessage::ErrorMessage)
+        if (r.type() == QDBusMessage::ErrorMessage) {
             qCWarning(lcCell, "модем: Enable(%d) не принят: %s", on, qPrintable(r.errorMessage()));
+            return;
+        }
         m_refresh.start();
     });
 }

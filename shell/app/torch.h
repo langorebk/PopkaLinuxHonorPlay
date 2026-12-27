@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QObject>
 #include <QtGlobal>
+#include <unistd.h>
 
 class Torch : public QObject {
     Q_OBJECT
@@ -12,7 +13,7 @@ class Torch : public QObject {
     Q_PROPERTY(bool on READ on NOTIFY onChanged)
 public:
     explicit Torch(QObject *parent = nullptr) : QObject(parent) {
-        m_available = QFile::exists(QStringLiteral("/sys/class/leds/torch/brightness"));
+        m_available = ::access("/sys/class/leds/torch/brightness", W_OK) == 0;
         m_max = readInt("/sys/class/leds/torch/max_brightness", 255);
         if (m_max <= 0)
             m_max = 255;
@@ -56,7 +57,7 @@ private:
 
     static bool writeVal(int val) {
         QFile f(QStringLiteral("/sys/class/leds/torch/brightness"));
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Unbuffered))
             return false;
         const QByteArray b = QByteArray::number(val) + '\n';
         return f.write(b) == b.size();

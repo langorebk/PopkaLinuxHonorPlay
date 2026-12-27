@@ -50,7 +50,7 @@ Item {
     readonly property string dimC: "" + DeskStyle.dim
     function u(t) { return ' <font color="' + dimC + '">' + t + "</font>" }       // единица — через пробел
     function grp(v) { return String(Math.round(Math.abs(v))).replace(/\B(?=(\d{3})+(?!\d))/g, " ") }
-    function sgn(v) { return v >= 0.5 ? "+" : v <= -0.5 ? "−" : "" }
+    function sgn(v, eps) { const e = eps === undefined ? 0.5 : eps; return v >= e ? "+" : v <= -e ? "−" : "" }
     function fx(v, d) { return v.toFixed(d).replace(".", ",") }
     function clock(t) {   // как часы панели: 6:52 PM
         const d = new Date(t * 1000), h = d.getHours(), m = d.getMinutes()
@@ -76,7 +76,7 @@ Item {
         const v = s.voltageMv || 0, q = s.chargeMah || 0, I = battery.currentMa
         switch (i) {
         case 0: return sgn(I) + grp(I) + u("мА")
-        case 1: return sgn(watts) + fx(Math.abs(watts), 2) + u("Вт")
+        case 1: return sgn(watts, 0.005) + fx(Math.abs(watts), 2) + u("Вт")
         case 2: return fx(v / 1000, 3) + u("В")
         case 3: return fx(s.batteryC || 0, 1) + u("°C")
         case 4: return grp(q) + u("мА·ч")

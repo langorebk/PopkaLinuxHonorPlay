@@ -182,6 +182,7 @@ void VideoView::setSource(const QUrl &u)
     if (u == m_source)
         return;
     stopThread();
+    const quint64 gen = ++m_gen;
     m_source = u;
     {
         QMutexLocker lock(&m_mutex);
@@ -197,7 +198,7 @@ void VideoView::setSource(const QUrl &u)
     emit sourceChanged();
     update();
     if (u.isLocalFile())
-        m_thread = std::thread([this, path = u.toLocalFile()] { run(path); });
+        m_thread = std::thread([this, path = u.toLocalFile(), gen] { run(path, gen); });
 }
 
 void VideoView::setPlaying(bool on)
@@ -230,10 +231,15 @@ void VideoView::seek(int ms)
 }
 
 // Поток файла: открыть, показать первый кадр, дальше — по просьбам (пуск, пауза, переход).
-void VideoView::run(QString path)
+void VideoView::run(QString path, quint64 gen)
 {
     Reader r;
-    auto ui = [this](std::function<void()> f) { QMetaObject::invokeMethod(this, std::move(f), Qt::QueuedConnection); };
+    auto ui = [this, gen](std::function<void()> f) {
+        QMetaObject::invokeMethod(this, [this, gen, fn = std::move(f)] {
+            if (gen == m_gen.load(std::memory_order_acquire))
+                fn();
+        }, Qt::QueuedConnection);
+    };
     auto show = [this, &r, &ui](bool tell) {
         QImage img = r.image();
         const int ms = int(r.frameMs());

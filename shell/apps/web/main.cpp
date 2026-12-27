@@ -250,7 +250,10 @@ static void boostFrameThreads()
             if (!stat.open(QIODevice::ReadOnly))
                 continue;
             const QByteArray line = stat.readAll();
-            const QByteArrayList rest = line.mid(line.lastIndexOf(')') + 2).split(' ');   // состояние, родитель, …
+            const int rp = line.lastIndexOf(')');
+            if (rp < 0)
+                continue;
+            const QByteArrayList rest = line.mid(rp + 2).split(' ');   // состояние, родитель, …
             if (rest.size() < 2 || rest[1] != self)
                 continue;
         }
@@ -259,8 +262,13 @@ static void boostFrameThreads()
             QFile comm(tasks + '/' + task + QStringLiteral("/comm"));
             if (!comm.open(QIODevice::ReadOnly) || !wanted.contains(comm.readAll().trimmed()))
                 continue;
-            const id_t tid = task.toUInt();
-            if (getpriority(PRIO_PROCESS, tid) > -8)
+            bool tidOk = false;
+            const id_t tid = task.toUInt(&tidOk);
+            if (!tidOk || tid == 0)
+                continue;
+            errno = 0;
+            const int prio = getpriority(PRIO_PROCESS, tid);
+            if (!(prio == -1 && errno != 0) && prio > -8)
                 setpriority(PRIO_PROCESS, tid, -8);
         }
     }
@@ -274,11 +282,18 @@ static void startBoost(QGuiApplication &app)
     if (qEnvironmentVariableIsSet("NAOMI_WEB_NO_BOOST"))
         return;
     static std::atomic_flag busy = ATOMIC_FLAG_INIT;
-    const auto inBackground = [] {
+    auto worker = std::make_shared<std::thread>();
+    const auto inBackground = [worker] {
         if (busy.test_and_set())
             return;
-        std::thread([] { boostFrameThreads(); busy.clear(); }).detach();
+        if (worker->joinable())
+            worker->join();
+        *worker = std::thread([] { boostFrameThreads(); busy.clear(); });
     };
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [worker] {
+        if (worker->joinable())
+            worker->join();
+    });
     QTimer::singleShot(1500, &app, inBackground);
     auto *again = new QTimer(&app);
     QObject::connect(again, &QTimer::timeout, &app, inBackground);
@@ -297,9 +312,9 @@ static int runApp(QGuiApplication &app, const QString &url, const QString &name)
     const QString downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     QDir().mkpath(downloads);
     KeyboardContext::setRealKeys(true);
+    WebAppLinks links;
     QQmlApplicationEngine engine;
     engine.addImportPath(app.applicationDirPath() + "/../../qml");   // Naomi.Ui: крутилка ожидания
-    WebAppLinks links;
     QQmlContext *ctx = engine.rootContext();
     ctx->setContextProperty("appUrl", QUrl(url));
     ctx->setContextProperty("appName", name);
@@ -464,9 +479,9 @@ int main(int argc, char **argv)
     // реклама и слежка — мимо (web_filter.h); раньше движка QML: профиль страниц держит его до конца
     WebFilter filter(data + "/filters.txt", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                                                 + "/naomi/web-shield.ini");
-    QQmlApplicationEngine engine;
-    WebStore store(data, &engine);   // «Избранное», история, значки, сеанс
+    WebStore store(data);            // «Избранное», история, значки, сеанс
     WebBridge bridge;                // связь со столом
+    QQmlApplicationEngine engine;
     QQmlContext *ctx = engine.rootContext();
     ctx->setContextProperty("webDataDir", data);
     ctx->setContextProperty("webCacheDir", cache);

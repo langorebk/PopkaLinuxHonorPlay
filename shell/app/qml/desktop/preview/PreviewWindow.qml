@@ -488,8 +488,11 @@ DeskWindow {
             onClicked: (m) => {
                 if (pv.kind !== "video" || !pv.video.active)
                     return
-                if (m.y >= height - pv.seekZone)
-                    pv.video.seek(m.x / width)
+                const x0 = Math.max(canvas.videoBox.x, 0)
+                const x1 = Math.min(canvas.videoBox.x + canvas.videoBox.width, canvas.width)
+                const y1 = Math.min(canvas.videoBox.y + canvas.videoBox.height, canvas.height)
+                if (x1 > x0 && m.x >= x0 && m.x <= x1 && m.y >= y1 - pv.seekZone && m.y <= y1)
+                    pv.video.seek((m.x - x0) / (x1 - x0))
                 else
                     pv.video.toggle()
             }

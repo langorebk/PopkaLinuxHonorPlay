@@ -91,7 +91,7 @@ int main(int argc, char **argv)
 
     const QString waylandSocket = "wayland-naomi";
     // плотность — от драйвера экрана (2,75 на полной ширине, меньше — в той же доле): у программ та же
-    const double density = app.primaryScreen()->devicePixelRatio();
+    const double density = app.primaryScreen() ? app.primaryScreen()->devicePixelRatio() : 1.0;
 
     // объекты для QML живут дольше движка: при его уничтожении QML ещё обращается к ним
     DisplayStats stats;
@@ -129,9 +129,9 @@ int main(int argc, char **argv)
         phone.setActive(power.displayOn() || streamService.connected(), power.dozing());
         power.setDesk(streamService.desktop());
     };
-    QObject::connect(&power, &Power::displayOnChanged, &app, onScreen);
-    QObject::connect(&power, &Power::dozingChanged, &app, onScreen);
-    QObject::connect(&streamService, &StreamService::changed, &app, onScreen);
+    QObject::connect(&power, &Power::displayOnChanged, &streamService, onScreen);
+    QObject::connect(&power, &Power::dozingChanged, &streamService, onScreen);
+    QObject::connect(&streamService, &StreamService::changed, &streamService, onScreen);
 
     Spell spell;   // исправление опечаток клавиатуры (spell.h); живёт дольше движка QML
     QQmlApplicationEngine engine;
@@ -254,12 +254,12 @@ int main(int argc, char **argv)
         streamService.setDecodersNear(android.state() == QLatin1String("on") && android.windows() && !android.asleep()
                                       && !android.frozen());
     };
-    QObject::connect(&android, &AndroidApps::windowsChanged, &app, decodersNear);
-    QObject::connect(&android, &AndroidApps::stateChanged, &app, decodersNear);
-    QObject::connect(&android, &AndroidApps::asleepChanged, &app, decodersNear);
-    QObject::connect(&android, &AndroidApps::frozenChanged, &app, decodersNear);
+    QObject::connect(&android, &AndroidApps::windowsChanged, &streamService, decodersNear);
+    QObject::connect(&android, &AndroidApps::stateChanged, &streamService, decodersNear);
+    QObject::connect(&android, &AndroidApps::asleepChanged, &streamService, decodersNear);
+    QObject::connect(&android, &AndroidApps::frozenChanged, &streamService, decodersNear);
     // Гости кодека сами называют свою долю: кодер стола оставляет её свободной
-    QObject::connect(&codecGuests, &CodecGuests::loadChanged, &app,
+    QObject::connect(&codecGuests, &CodecGuests::loadChanged, &streamService,
                      [&streamService](int load) { streamService.setCodecGuests(load); });
     if (trace)
         trace->attach(window);

@@ -22,7 +22,7 @@ Window {
     onPausedChanged: {
         if (paused) {
             view.visible = false
-            Qt.callLater(() => view.lifecycleState = WebEngineView.LifecycleState.Frozen)
+            Qt.callLater(() => { if (paused) view.lifecycleState = WebEngineView.LifecycleState.Frozen })
         } else {
             view.lifecycleState = WebEngineView.LifecycleState.Active
             view.visible = true

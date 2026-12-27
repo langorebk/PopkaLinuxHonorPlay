@@ -1539,15 +1539,17 @@ Item {
         dragPos = p
         const target = windowAt(p)
         for (const w of windows.children)
-            w.dragOver(w === target ? w.mapFromItem(desk, p.x, p.y) : null)
+            if (typeof w.dragOver === "function")
+                w.dragOver(w === target ? w.mapFromItem(desk, p.x, p.y) : null)
     }
     function dragEnd(p) {
         const target = windowAt(p), paths = dragPaths
         dragPaths = []
         dragInfo = null
         for (const w of windows.children)
-            w.dragOver(null)
-        if (target)
+            if (typeof w.dragOver === "function")
+                w.dragOver(null)
+        if (target && typeof target.dropAt === "function")
             target.dropAt(target.mapFromItem(desk, p.x, p.y), paths)
     }
     Item {   // у мыши — значок первого и число

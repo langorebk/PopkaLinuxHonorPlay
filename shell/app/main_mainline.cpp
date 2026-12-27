@@ -89,7 +89,7 @@ int main(int argc, char **argv)
     QGuiApplication::setFont(QFont(QStringLiteral("Google Sans")));
 
     const QString waylandSocket = "wayland-naomi";
-    const double density = app.primaryScreen()->devicePixelRatio();
+    const double density = app.primaryScreen() ? app.primaryScreen()->devicePixelRatio() : 1.0;
 
     DisplayStats stats;
     PhoneClient phone;
@@ -131,15 +131,20 @@ int main(int argc, char **argv)
         m << power.displayOn();
         QDBusConnection::systemBus().asyncCall(m);
     };
-    static QDBusServiceWatcher phoneBack(QStringLiteral("org.naomi.Phone"), QDBusConnection::systemBus(),
-                                         QDBusServiceWatcher::WatchForRegistration);
-    QObject::connect(&phoneBack, &QDBusServiceWatcher::serviceRegistered, &app, holdSmooth);
-    QObject::connect(&power, &Power::displayOnChanged, &app, holdSmooth);
+    QDBusServiceWatcher phoneBack(QStringLiteral("org.naomi.Phone"), QDBusConnection::systemBus(),
+                                  QDBusServiceWatcher::WatchForRegistration);
+    QObject::connect(&phoneBack, &QDBusServiceWatcher::serviceRegistered, &power, holdSmooth);
+    QObject::connect(&power, &Power::displayOnChanged, &power, holdSmooth);
     holdSmooth();
     QObject::connect(&power, &Power::displayOnChanged, &app, onScreen);
     QObject::connect(&power, &Power::dozingChanged, &app, onScreen);
 
     Spell spell;
+#ifdef NAOMI_WEB_INSIDE
+    const QString webData = QDir::homePath() + "/.local/share/naomi/web";
+    WebFilter webFilter(webData + "/filters.txt", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                                                      + "/naomi/web-shield.ini");
+#endif
     QQmlApplicationEngine engine;
     phone.setEngine(&engine);
     engine.addImportPath(app.applicationDirPath() + "/../qml");
@@ -166,9 +171,6 @@ int main(int argc, char **argv)
     ctx->setContextProperty("naomiWaylandSocket", waylandSocket);
     ctx->setContextProperty("naomiTrace", trace.get());
 #ifdef NAOMI_WEB_INSIDE
-    const QString webData = QDir::homePath() + "/.local/share/naomi/web";
-    WebFilter webFilter(webData + "/filters.txt", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-                                                      + "/naomi/web-shield.ini");
     ctx->setContextProperty("naomiWebInside", webInside);
     ctx->setContextProperty("webFilter", &webFilter);
     ctx->setContextProperty("webDataDir", webData);

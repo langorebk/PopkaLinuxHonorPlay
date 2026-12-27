@@ -285,20 +285,20 @@ SetPage {
     }
     Item {
         width: parent.width
-        height: 68
+        height: 96
         Rectangle { width: parent.width; height: 1; color: Theme.surfaceHigh }
         Text {
-            anchors.verticalCenter: parent.verticalCenter
+            y: 12
             text: Lang.t("Цвет акцента", "Accent color")
             font.family: Theme.soft
             font.variableAxes: Theme.softAxes
-            font.pixelSize: 20
-            color: Theme.text
+            font.pixelSize: 16
+            color: Theme.muted
         }
         Row {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
+            y: 42
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 14
             Repeater {
                 model: [
                     { id: "amber", color: "#d8b25a" },

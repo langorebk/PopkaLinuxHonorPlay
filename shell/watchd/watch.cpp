@@ -602,7 +602,8 @@ void Watch::applyReport(const Proto::Report &r)
             && pts.first().value("p").toInt() > pts.last().value("p").toInt())
             rate = (pts.first().value("p").toInt() - pts.last().value("p").toInt())
                  / ((pts.last().value("t").toLongLong() - pts.first().value("t").toLongLong()) / 3600.0);
-        else if (r.unpluggedPercent >= 0 && !pts.isEmpty() && pts.last().value("p").toInt() < r.unpluggedPercent)
+        else if (r.unpluggedPercent >= 0 && !pts.isEmpty() && pts.last().value("t").toLongLong() - u >= 1800
+                 && pts.last().value("p").toInt() < r.unpluggedPercent)
             rate = (r.unpluggedPercent - pts.last().value("p").toInt()) / ((pts.last().value("t").toLongLong() - u) / 3600.0);
     }
     set("Rate", rate);

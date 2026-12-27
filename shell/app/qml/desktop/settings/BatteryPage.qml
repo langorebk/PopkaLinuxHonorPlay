@@ -25,12 +25,15 @@ Item {
     readonly property var mode: modes.find(m => m.id === ch.mode) || modes[0]
     implicitHeight: col.height
 
+    property bool alive: true
+    Component.onDestruction: alive = false
+
     Timer {
         interval: 2000
         running: page.visible
         repeat: true
         triggeredOnStart: true
-        onTriggered: naomiPhone.battery.call("Sample", [], s => page.sample = s)
+        onTriggered: naomiPhone.battery.call("Sample", [], s => { if (page && page.alive) page.sample = s })
     }
 
     function comma(v, d) { return v.toFixed(d).replace(".", ",") }
