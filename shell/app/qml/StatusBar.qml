@@ -23,10 +23,10 @@ Item {
     readonly property var monsRu: ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЯ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"]
 
     readonly property color off: "#34322d"
-    readonly property bool wifiOn: naomiPhone.wifi.state === "connected"
-    readonly property bool cellOn: naomiPhone.cell.state === "registered" || naomiPhone.cell.state === "roaming"
-    readonly property real signal: cellOn ? Math.max(0.15, Math.min(1, naomiPhone.cell.strength / 100)) : 0
-    readonly property real charge: Math.max(0, Math.min(1, naomiPhone.battery.percent / 100))
+    readonly property bool wifiOn: !!(naomiPhone && naomiPhone.wifi && naomiPhone.wifi.state === "connected")
+    readonly property bool cellOn: !!(naomiPhone && naomiPhone.cell && (naomiPhone.cell.state === "registered" || naomiPhone.cell.state === "roaming"))
+    readonly property real signal: cellOn ? Math.max(0.15, Math.min(1, (naomiPhone.cell.strength ?? 0) / 100)) : 0
+    readonly property real charge: Math.max(0, Math.min(1, ((naomiPhone && naomiPhone.battery ? naomiPhone.battery.percent : 0) ?? 0) / 100))
     property bool camActive: false
     property real home: 0           // 0 — время, 1 — дата и место (главный экран)
 
@@ -70,25 +70,30 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: Theme.pageMargin
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 11
-        Rectangle {   // S09: индикатор «Не беспокоить»
-            visible: Theme.look.dnd
-            width: 7; height: 7; radius: 3.5
-            color: Theme.amber
+        spacing: 6
+        Row {   // Group status dots compactly so right ear stays clear of Honor Play notch
+            spacing: 4
             anchors.verticalCenter: parent.verticalCenter
-        }
-        Rectangle {   // P05: индикатор энергосбережения
-            visible: Theme.look.batterySaver
-            width: 7; height: 7; radius: 3.5
-            color: "#e0a94d"
-            border.width: 1; border.color: "#000000"
-            anchors.verticalCenter: parent.verticalCenter
-        }
-        Rectangle {   // P02: индикатор приватности камеры (зелёная точка)
-            visible: bar.camActive
-            width: 7; height: 7; radius: 3.5
-            color: "#3dd68c"
-            anchors.verticalCenter: parent.verticalCenter
+            visible: Theme.look.dnd || Theme.look.batterySaver || bar.camActive
+            Rectangle {   // S09: индикатор «Не беспокоить»
+                visible: Theme.look.dnd
+                width: 6; height: 6; radius: 3
+                color: Theme.amber
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {   // P05: индикатор энергосбережения
+                visible: Theme.look.batterySaver
+                width: 6; height: 6; radius: 3
+                color: "#e0a94d"
+                border.width: 1; border.color: "#000000"
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {   // P02: индикатор приватности камеры (зелёная точка)
+                visible: bar.camActive
+                width: 6; height: 6; radius: 3
+                color: "#3dd68c"
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
         Canvas {   // кольцо Wi-Fi с прозрачными разрывами (не чёрные заплатки поверх обоев)
             width: 19; height: 19

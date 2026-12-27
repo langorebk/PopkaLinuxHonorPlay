@@ -230,6 +230,12 @@ void Power::attach(QWindow *window)
 {
     window->installEventFilter(this);
     m_window = qobject_cast<QQuickWindow *>(window);
+    m_offFallback.setSingleShot(true);
+    m_offFallback.setInterval(150);
+    connect(&m_offFallback, &QTimer::timeout, this, [this] {
+        if (m_offSwaps > 0)
+            finishOff();
+    });
     if (m_window) {
         connect(m_window, &QQuickWindow::afterAnimating, this, &Power::aodFrame);
         connect(m_window, &QQuickWindow::afterAnimating, this, &Power::fadeFrame);
@@ -282,6 +288,7 @@ void Power::wake()
     if (m_toOff) {   // передумали посреди затухания — назад с того же места
         m_toOff = false;
         m_offSwaps = 0;
+        m_offFallback.stop();
         fadeTo(0, kScreenOnMs);
         userActivity();
         return;
@@ -393,13 +400,14 @@ void Power::fadeTo(qreal target, int fullMs)
     m_fadeTo = target;
     m_fadeMs = int(fullMs * qAbs(target - m_blackout));
     m_offSwaps = 0;
+    m_offFallback.stop();
     if (m_fadeMs <= 0 || !m_window) {
         m_fadeRunning = false;
         setBlackout(target);
         if (m_toOff && m_window) {
             m_offSwaps = 2;
             m_window->update();
-            QTimer::singleShot(150, this, [this] { if (m_offSwaps > 0) finishOff(); });   // кадр не вышел — всё равно гасить
+            m_offFallback.start();   // кадр не вышел — всё равно гасить
         }
         return;
     }
@@ -448,6 +456,7 @@ void Power::setBlackout(qreal value)
 void Power::finishOff()
 {
     m_offSwaps = 0;
+    m_offFallback.stop();
     if (!m_toOff)
         return;
     m_toOff = false;
@@ -494,6 +503,7 @@ void Power::setScreen(Screen screen)
     if (screen != Screen::Off && m_toOff) {   // включили, пока гас (setScreen извне) — без затухания
         m_toOff = false;
         m_offSwaps = 0;
+        m_offFallback.stop();
     }
     if (was == Screen::Off) {
         if (screen == Screen::Aod)   // AOD рисует свой экран — чёрный затухания не нужен

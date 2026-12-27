@@ -69,6 +69,7 @@ SetPage {
             Theme.look.batterySaver = next
             if (next) {
                 naomiPower.aod = false
+                naomiPower.autoBrightness = false
                 if (naomiPower.brightness > 0.35) naomiPower.brightness = 0.35
                 Theme.look.homeBlur = 0
             }
@@ -79,5 +80,11 @@ SetPage {
         sub: Lang.t("прячет нижнюю палочку внутри приложений", "hides bottom pill inside apps")
         on: Theme.look.hideNavPill
         onToggled: Theme.look.hideNavPill = !Theme.look.hideNavPill
+    }
+    SetChoice {   // V08: размытие обоев в жесте «домой»
+        title: Lang.t("Размытие обоев", "Wallpaper blur")
+        options: Lang.en ? ["off", "soft", "med", "high"] : ["выкл", "слабое", "среднее", "сильное"]
+        current: Theme.look.homeBlur <= 0 ? 0 : Theme.look.homeBlur <= 3 ? 1 : Theme.look.homeBlur <= 6 ? 2 : 3
+        onPicked: (i) => { Theme.look.homeBlur = Theme.look.batterySaver ? 0 : ([0, 2, 5, 8][i] ?? 0) }
     }
 }

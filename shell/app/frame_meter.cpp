@@ -32,13 +32,14 @@ qint64 nowNs()
 
 FrameMeter::FrameMeter(QObject *parent)
     : QObject(parent)
-    , m_ns(kRing, 0)
 {
 }
 
 void FrameMeter::attach(QQuickWindow *window)
 {
     m_window = window;
+    if (m_ns.empty())
+        m_ns.assign(kRing, 0);
     const double hz = window->screen() ? window->screen()->refreshRate() : 60.0;
     m_periodNs = 1e9 / (hz > 1 ? hz : 60.0);
     connect(window, &QQuickWindow::frameSwapped, this, [this] { swapped(); }, Qt::DirectConnection);
@@ -139,8 +140,9 @@ void FrameMeter::readColumns()
             m_colTime.assign(kColFrames, 0);
         }
     }
+    const int width = int(m_window->width() * m_window->effectiveDevicePixelRatio() + 0.5);
     const int height = int(m_window->height() * m_window->effectiveDevicePixelRatio() + 0.5);
-    if (height < kColTop + kColRows)
+    if (width <= kColX[3] || height < kColTop + kColRows)
         return;
     // Чтение отложенное: столбцы этого кадра видеочип сам кладёт в буфер (PBO), а забираем их кадром позже,
     // когда они точно готовы. Прямое чтение заставляло оболочку каждый кадр ждать видеочип — на тяжёлой странице

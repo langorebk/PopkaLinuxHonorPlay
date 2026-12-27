@@ -39,7 +39,7 @@ SetPage {
         onToggled: {
             const next = !Theme.look.dnd
             Theme.look.dnd = next
-            if (next && page.audio) page.audio.call("SetMuted", [true])
+            if (page.audio) page.audio.call("SetMuted", [next])
         }
     }
     SetSwitchRow {

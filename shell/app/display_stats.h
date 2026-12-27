@@ -40,7 +40,7 @@ public:
     qulonglong drops() const { return m_s.drops; }
     bool spin() const { return m_meter.spin(); }
     double measuredHz() { return m_meter.measuredHz(); }   // настоящая частота экрана (frame_meter.h)
-    void watch(QWaylandCompositor *compositor) { m_meter.watch(compositor); }
+    void watch(QWaylandCompositor *compositor) { if (!m_snapshot) m_meter.watch(compositor); }
     bool available() const { return m_snapshot != nullptr || m_meter.attached(); }
     // без своего драйвера экрана кадры считает FrameMeter по окну (frame_meter.h); звать после загрузки QML
     void attach(QQuickWindow *window);

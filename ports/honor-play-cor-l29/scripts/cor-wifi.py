@@ -6,9 +6,11 @@ kernel spinloop holding the nl80211 mutex on Kirin 970 Linux 4.9.148+.
 Uses `iw` for scanning and `wpa_supplicant -Dnl80211 -iwlan0 -c /etc/cor-wifi.conf`
 for connecting.
 """
+import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -72,7 +74,21 @@ def scan():
 def stop_wpa():
     run(["wpa_cli", "-p", CTRL_DIR, "-i", IFACE, "terminate"], timeout=5)
     time.sleep(0.3)
+    # Kill orphaned wpa_supplicant or DHCP clients bound to wlan0 so they do not fight Hi1102
+    for pat in (f"wpa_supplicant.*{IFACE}", f"dhclient.*{IFACE}", f"udhcpc.*{IFACE}"):
+        run(["pkill", "-TERM", "-f", pat], timeout=3)
+    time.sleep(0.2)
     run(["rm", "-f", os.path.join(CTRL_DIR, IFACE)], timeout=3)
+    run(["ip", "addr", "flush", "dev", IFACE], timeout=3)
+
+
+def iface_ipv4() -> str:
+    rc, out, _ = run(["ip", "-4", "-o", "addr", "show", "dev", IFACE], timeout=3)
+    if rc == 0:
+        m = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)", out)
+        if m:
+            return m.group(1)
+    return ""
 
 
 def status():
@@ -101,14 +117,13 @@ def connect(ssid: str, psk: str = ""):
     if psk:
         if any(ch in psk for ch in ("\n", "\r", "\x00")):
             return {"ok": False, "error": "invalid passphrase"}
-        rc, block, err = run(["wpa_passphrase", ssid, psk], timeout=5)
-        if rc != 0:
-            return {"ok": False, "error": err.strip() or "wpa_passphrase failed"}
-        ssid_hex = ssid.encode("utf-8").hex()
-        psk_lines = [ln for ln in block.splitlines() if ln.strip().startswith("psk=")]
-        if not psk_lines:
-            return {"ok": False, "error": "wpa_passphrase returned no psk"}
-        net_cfg = f"network={{\n\tssid={ssid_hex}\n\t{psk_lines[0].strip()}\n}}"
+        if not (8 <= len(psk) <= 63):
+            return {"ok": False, "error": "passphrase must be 8..63 characters"}
+        # Derive PMK in Python so plaintext PSK never appears in /proc/<pid>/cmdline
+        ssid_bytes = ssid.encode("utf-8")
+        ssid_hex = ssid_bytes.hex()
+        pmk = hashlib.pbkdf2_hmac("sha1", psk.encode("utf-8"), ssid_bytes, 4096, 32).hex()
+        net_cfg = f"network={{\n\tssid={ssid_hex}\n\tpsk={pmk}\n}}"
     else:
         ssid_hex = ssid.encode("utf-8").hex()
         net_cfg = f"network={{\n\tssid={ssid_hex}\n\tkey_mgmt=NONE\n}}"
@@ -138,14 +153,18 @@ def connect(ssid: str, psk: str = ""):
         if st["connected"]:
             break
     # Request IPv4 lease via dhclient / udhcpc / busybox udhcpc
-    if status()["connected"]:
-        if run(["which", "dhclient"], timeout=3)[0] == 0:
+    st = status()
+    if st["connected"]:
+        if shutil.which("dhclient"):
             run(["dhclient", "-1", IFACE], timeout=15)
-        elif run(["which", "udhcpc"], timeout=3)[0] == 0:
+        elif shutil.which("udhcpc"):
             run(["udhcpc", "-n", "-q", "-i", IFACE], timeout=15)
-        elif run(["which", "busybox"], timeout=3)[0] == 0:
+        elif shutil.which("busybox"):
             run(["busybox", "udhcpc", "-n", "-q", "-i", IFACE], timeout=15)
-    return {"ok": status()["connected"], "status": status()}
+        st = status()
+        if not st.get("ip"):
+            st["ip"] = iface_ipv4()
+    return {"ok": bool(st["connected"] and st.get("ip")), "status": st}
 
 
 def main():
@@ -158,7 +177,10 @@ def main():
         if len(sys.argv) < 3:
             sys.stderr.write("usage: cor-wifi.py connect <ssid> [psk]\n")
             return 1
-        res = connect(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "")
+        psk = sys.argv[3] if len(sys.argv) > 3 else ""
+        if psk == "-":
+            psk = sys.stdin.readline().rstrip("\r\n")
+        res = connect(sys.argv[2], psk)
     elif cmd == "disconnect":
         stop_wpa()
         res = {"ok": True, "state": "DISCONNECTED"}

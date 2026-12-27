@@ -332,6 +332,7 @@ struct StreamService::Shared {
     // обои заставки без дока — экранам, что рисуют её сами (Wallpaper): хэш и JPEG (пусто — обоев нет)
     std::string wallHash;
     std::vector<uint8_t> wallJpeg;
+    std::atomic<uint64_t> wallSeq{0};
     bool wallDirty = false;
     // яркость экранов, у которых её можно ставить (планшет): экран → сам ли ведёт, уровень % (ScreenLight)
     std::map<std::string, std::pair<bool, int>> lights;
@@ -3743,7 +3744,8 @@ void StreamService::setWallpaper(const QString &file)
     QString path = file.section(QLatin1Char('?'), 0, 0);
     if (path.startsWith(QLatin1String("file:")))
         path = QUrl(path).toLocalFile();
-    std::thread([s = m_shared, path] {
+    const uint64_t seq = m_shared->wallSeq.fetch_add(1, std::memory_order_acq_rel) + 1;
+    std::thread([s = m_shared, path, seq] {
         std::string hash = "none";
         std::vector<uint8_t> jpeg;
         if (QImage img(path); !path.isEmpty() && !img.isNull()) {
@@ -3759,6 +3761,8 @@ void StreamService::setWallpaper(const QString &file)
         }
         {
             std::lock_guard lock(s->m);
+            if (seq != s->wallSeq.load(std::memory_order_acquire))
+                return;
             s->wallHash = hash;
             s->wallJpeg = std::move(jpeg);
             s->wallDirty = true;

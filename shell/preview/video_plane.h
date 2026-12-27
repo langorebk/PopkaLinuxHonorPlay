@@ -19,6 +19,7 @@ class VideoPlane : public QQuickItem
 public:
     explicit VideoPlane(QQuickItem *parent = nullptr);
     ~VideoPlane() override;
+    void releaseResources() override;
 
     PreviewVideo *video() const { return m_video; }
     void setVideo(PreviewVideo *video);

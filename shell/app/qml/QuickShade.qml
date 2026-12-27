@@ -96,53 +96,64 @@ Item {
             // Шапка: время и батарея
             Row {
                 width: parent.width
-                Text {
-                    text: Qt.formatTime(shade.now, "HH:mm")
-                    font.family: Theme.soft
-                    font.variableAxes: Theme.softAxes
-                    font.pixelSize: 28
-                    font.weight: Font.Medium
-                    color: Theme.text
+            // Заголовок: время + дата слева, батарея + шестерня справа (без жесткого отступа — не режется на 393 dp)
+            Item {
+                width: parent.width
+                height: 36
+                Row {
+                    anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                }
-                Item { width: 12; height: 1 }
-                Text {
-                    text: {
-                        const d = shade.now
-                        const day = (Lang.en ? shade.daysEn : shade.daysRu)[d.getDay()]
-                        const mon = (Lang.en ? shade.monsEn : shade.monsRu)[d.getMonth()]
-                        return day + " " + d.getDate() + " " + mon
+                    spacing: 10
+                    Text {
+                        text: Qt.formatTime(shade.now, "HH:mm")
+                        font.family: Theme.soft
+                        font.variableAxes: Theme.softAxes
+                        font.pixelSize: 26
+                        font.weight: Font.Medium
+                        color: Theme.text
+                        anchors.verticalCenter: parent.verticalCenter
                     }
-                    font.family: Theme.term
-                    font.pixelSize: 11
-                    font.letterSpacing: 1
-                    color: Theme.muted
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Item { width: Math.max(1, parent.width - 236); height: 1 }
-                Text {
-                    text: (shade.batChg ? "⚡ " : "") + shade.batPct + "%"
-                    font.family: Theme.term
-                    font.pixelSize: 12
-                    color: shade.batPct < 15 && !shade.batChg ? Theme.bad : Theme.amber
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Item { width: 10; height: 1 }
-                // Иконка шестерни (точками) для перехода в Настройки
-                Item {
-                    width: 34; height: 34
-                    anchors.verticalCenter: parent.verticalCenter
-                    DotIcon {
-                        anchors.centerIn: parent
-                        name: "settings"
-                        p: 2.0
-                        color: gearMa.pressed ? Theme.amber : Theme.text
-                        accent: Theme.amber
+                    Text {
+                        text: {
+                            const d = shade.now
+                            const day = (Lang.en ? shade.daysEn : shade.daysRu)[d.getDay()]
+                            const mon = (Lang.en ? shade.monsEn : shade.monsRu)[d.getMonth()]
+                            return day + " " + d.getDate() + " " + mon
+                        }
+                        font.family: Theme.term
+                        font.pixelSize: 11
+                        font.letterSpacing: 1
+                        color: Theme.muted
+                        anchors.verticalCenter: parent.verticalCenter
                     }
-                    MouseArea {
-                        id: gearMa
-                        anchors.fill: parent
-                        onClicked: { shade.open = false; shade.openSettings("") }
+                }
+                Row {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+                    Text {
+                        text: (shade.batChg ? "⚡ " : "") + shade.batPct + "%"
+                        font.family: Theme.term
+                        font.pixelSize: 12
+                        color: shade.batPct < 15 && !shade.batChg ? Theme.bad : Theme.amber
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    // Иконка шестерни (точками) для перехода в Настройки
+                    Item {
+                        width: 34; height: 34
+                        anchors.verticalCenter: parent.verticalCenter
+                        DotIcon {
+                            anchors.centerIn: parent
+                            name: "settings"
+                            p: 2.0
+                            color: gearMa.pressed ? Theme.amber : Theme.text
+                            accent: Theme.amber
+                        }
+                        MouseArea {
+                            id: gearMa
+                            anchors.fill: parent
+                            onClicked: { shade.open = false; shade.openSettings("") }
+                        }
                     }
                 }
             }
@@ -155,23 +166,36 @@ Item {
                 rowSpacing: 10
 
                 Repeater {
-                    model: [
-                        { key: "wifi", icon: shade.wifiOn ? "wifi" : "wifi_off", label: "WI-FI", on: shade.wifiOn },
-                        { key: "bt", icon: shade.btOn ? "bluetooth" : "bluetooth_disabled", label: "BT", on: shade.btOn },
-                        { key: "mute", icon: shade.muted ? "volume_off" : "volume_up", label: shade.muted ? Lang.t("ТИХО", "MUTE") : Lang.t("ЗВУК", "SOUND"), on: !shade.muted },
-                        { key: "auto", icon: "brightness_auto", label: Lang.t("АВТО", "AUTO"), on: naomiPower.autoBrightness },
-                        { key: "aod", icon: "bedtime", label: "AOD", on: naomiPower.aod },
-                        { key: "sbx", icon: "shield", label: shade.activeSbx > 0 ? Lang.t("АКТ: ", "ACT: ") + shade.activeSbx : Lang.t("ЗАЩИТА", "SANDBOX"), on: shade.activeSbx > 0 }
-                    ]
+                    // Static key model prevents delegate recreation & preserves press scale animation
+                    model: ["wifi", "bt", "mute", "auto", "aod", "sbx"]
                     delegate: Rectangle {
                         id: tile
-                        required property var modelData
+                        required property string modelData
+                        readonly property string key: modelData
+                        readonly property bool on: key === "wifi" ? shade.wifiOn
+                                                 : key === "bt" ? shade.btOn
+                                                 : key === "mute" ? !shade.muted
+                                                 : key === "auto" ? naomiPower.autoBrightness
+                                                 : key === "aod" ? naomiPower.aod
+                                                 : shade.activeSbx > 0
+                        readonly property string icon: key === "wifi" ? (shade.wifiOn ? "wifi" : "wifi_off")
+                                                     : key === "bt" ? (shade.btOn ? "bluetooth" : "bluetooth_disabled")
+                                                     : key === "mute" ? (shade.muted ? "volume_off" : "volume_up")
+                                                     : key === "auto" ? "brightness_auto"
+                                                     : key === "aod" ? "bedtime"
+                                                     : "shield"
+                        readonly property string label: key === "wifi" ? "WI-FI"
+                                                      : key === "bt" ? "BT"
+                                                      : key === "mute" ? (shade.muted ? Lang.t("ТИХО", "MUTE") : Lang.t("ЗВУК", "SOUND"))
+                                                      : key === "auto" ? Lang.t("АВТО", "AUTO")
+                                                      : key === "aod" ? "AOD"
+                                                      : (shade.activeSbx > 0 ? Lang.t("АКТ: ", "ACT: ") + shade.activeSbx : Lang.t("ЗАЩИТА", "SANDBOX"))
                         width: (contentCol.width - 20) / 3
                         height: 62
                         radius: 16
-                        color: tile.modelData.on ? Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.16) : "#161616"
+                        color: tile.on ? Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.16) : "#161616"
                         border.width: 1
-                        border.color: tile.modelData.on ? Theme.amber : "#2b2b2b"
+                        border.color: tile.on ? Theme.amber : "#2b2b2b"
                         scale: tileMa.pressed ? 0.94 : 1.0
                         Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
@@ -180,25 +204,25 @@ Item {
                             spacing: 4
                             DotIcon {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                name: tile.modelData.icon
+                                name: tile.icon
                                 p: 1.8
-                                color: tile.modelData.on ? Theme.amber : Theme.text
-                                accent: tile.modelData.on ? Theme.amber : Theme.muted
+                                color: tile.on ? Theme.amber : Theme.text
+                                accent: tile.on ? Theme.amber : Theme.muted
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: tile.modelData.label
+                                text: tile.label
                                 font.family: Theme.term
                                 font.pixelSize: 10
                                 font.letterSpacing: 0.8
-                                color: tile.modelData.on ? Theme.amber : Theme.muted
+                                color: tile.on ? Theme.amber : Theme.muted
                             }
                         }
                         MouseArea {
                             id: tileMa
                             anchors.fill: parent
                             onClicked: {
-                                const k = tile.modelData.key
+                                const k = tile.key
                                 if (k === "wifi") naomiPhone.wifi.call("SetEnabled", [!shade.wifiOn])
                                 else if (k === "bt") naomiPhone.bluetooth.call("SetPowered", [!shade.btOn])
                                 else if (k === "mute") naomiPhone.audio.call("SetMuted", [!shade.muted])
@@ -207,7 +231,7 @@ Item {
                                 else if (k === "sbx") { shade.open = false; shade.openSettings("sandboxes") }
                             }
                             onPressAndHold: {
-                                const k = tile.modelData.key
+                                const k = tile.key
                                 if (k === "wifi") { shade.open = false; shade.openSettings("wifi") }
                                 else if (k === "bt") { shade.open = false; shade.openSettings("bluetooth") }
                                 else if (k === "mute") { shade.open = false; shade.openSettings("sound") }

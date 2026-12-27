@@ -28,8 +28,9 @@ Rectangle {
     Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
     Timer { id: hide; interval: 1600; onTriggered: root.shown = false }
 
-    readonly property bool muted: naomiPhone.audio.muted
-    readonly property real level: muted ? 0 : Math.max(0, Math.min(1, naomiPhone.audio.volume / 100))
+    readonly property bool muted: !!(naomiPhone && naomiPhone.audio && naomiPhone.audio.muted)
+    readonly property int volPct: (naomiPhone && naomiPhone.audio && naomiPhone.audio.volume !== undefined) ? Math.round(naomiPhone.audio.volume) : 0
+    readonly property real level: muted ? 0 : Math.max(0, Math.min(1, volPct / 100))
     property bool primed: false
     Component.onCompleted: Qt.callLater(() => root.primed = true)
     onLevelChanged: if (primed && naomiPower.displayOn) show()
@@ -68,7 +69,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: 34
         horizontalAlignment: Text.AlignRight
-        text: root.muted ? "—" : naomiPhone.audio.volume + "%"
+        text: root.muted ? "—" : root.volPct + "%"
         font.family: Theme.term
         font.pixelSize: 11
         color: root.muted ? Theme.dim : Theme.amber

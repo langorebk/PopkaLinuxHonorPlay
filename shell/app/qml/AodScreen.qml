@@ -124,6 +124,33 @@ Item {
                 font.letterSpacing: 2.4
                 color: Theme.dim
             }
+            Item { width: 1; height: 18 }
+            Row {   // V04: AOD статус-индикаторы (батарея, DND, энергосбережение)
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 10
+                Rectangle {
+                    visible: Theme.look.dnd
+                    width: 6; height: 6; radius: 3
+                    color: Theme.amber
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Rectangle {
+                    visible: Theme.look.batterySaver
+                    width: 6; height: 6; radius: 3
+                    color: "#e0a94d"
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    readonly property var bat: (typeof naomiPhone !== "undefined" && naomiPhone && naomiPhone.battery) ? naomiPhone.battery : null
+                    visible: bat !== null && (bat.charging || bat.percent <= 25)
+                    text: bat ? ((bat.charging ? "⚡ " : "") + bat.percent + "%") : ""
+                    font.family: Theme.term
+                    font.pixelSize: 10
+                    font.letterSpacing: 1.2
+                    color: (bat && bat.percent <= 15) ? Theme.bad : Theme.dim
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
         }
     }
     Item {   // свой экран Always On проекта

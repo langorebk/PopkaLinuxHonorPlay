@@ -2,7 +2,7 @@
 
 Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verified incrementally on live Honor Play (`COR-L29`, Kirin 970, `4.9.148+ #14`, Qt 6.8.2, `eglfs_naomi` 60 Hz).
 
-## Completed Live (26 / 50)
+## Completed Live (29 / 50)
 
 - **G01** Edge back swipe (OnePlus-style both-edge bubble, `ShellView.qml`)
 - **G02** Optional 3-finger swipe-down screenshot (`cor_features.threeFingerShot`, default OFF)
@@ -14,6 +14,7 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 - **M02** Drag-to-split (collapsed top bar + amber divider + full app picker, `ShellView.qml`)
 - **M03** Floating window drag + edge/corner resize (`min 220x240`, `ShellView.qml`)
 - **M04** Split-screen draggable divider w/ `30/50/70` snap (`ShellView.qml`)
+- **M05** Floating window snap-to-edge on drag release (`ShellView.qml`)
 - **M07** Recents close-all + per-app swipe-up dismiss (`RecentsOverlay.qml`)
 - **S01** QuickShade pull-down panel w/ dot-matrix gear Settings button (`QuickShade.qml`)
 - **S02** Animated VolumeOSD w/ hardware volume keys (`cor-volkeys.py`, `VolumeOsd.qml`)
@@ -28,8 +29,10 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 - **V01** Swipeable multi-page HomeScreen w/ pinned 4-icon dock & dot indicator (`HomeScreen.qml`)
 - **V02** Optional global haptics (`haptics.h` clamped `30..60 ms`, `55 ms` cooldown, default OFF)
 - **V03** Multi-Audio CLI (`cor-multi-audio.py`, PulseAudio `module-combine-sink`) + toggle in `SetSoundPage.qml`
+- **V04** Enhanced AOD status/notification dots (DND, BatterySaver, charging/low battery %, `AodScreen.qml`)
 - **V06** QuickShade audio volume control & output state
 - **V07** Expanded 5-color Accent Picker (Amber / Teal / Coral / Sage / White, `Theme.qml`, `SetThemesPage.qml`)
+- **V08** Wallpaper blur intensity selector (`off/soft/med/high` -> `Theme.look.homeBlur`, `SetDisplayPage.qml`)
 
 ## Hardware Status (Verified Live)
 
@@ -55,5 +58,8 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 
 - Prior commit `a18ee60`: **60 verified fixes** (`BUG_FIX_LOG.md`)
 - Session `1bca510..9c7a3f7`: **18 verified fixes** (`ShellView` crash, split/float exclusivity, `Recents` scrim/scroll/hold-timer, `VolumeOsd` auto-show, `Settings.location`, `wl_subsurface` 1/2.75 double-scale, `naomi-sandbox` DNS & warm resume, `SetHeroPhone` overlap, `start_popka.sh` `wpa_supplicant -u` guard, `cor-wifi.py` `p2p_disabled=1`, `charge.cpp` `qBound`, `sandbox_store.cpp` `beginBusy`/`--`/JSON, `camera_stub.cpp` `QSGNode`, `kernel v6` `CONFIG_BT_HCIVHCI=y`)
-- Current Wave 1-19 batch: **333 verified fixes** (prior 312 through `ae37bcb` + Wave 19 **+21 Neon-audited Desktop QML fixes**: `DeskWindow` close when `opacity===0`, `BatteryIcon` null `battery` guard, `BluetoothPopover` clear `ours`, `DeskBattery` backward-clock `now<takenAt` + `if (b)` callback guards, `InternetPopover` `nets.some` + `selNet` guard, `MonitorPopover` horizontal scroll skip, `ShotSelect` `onCanceled`, `TermWindow` close when `opacity===0`, `AndroidWindow` null `toplevel`, `SettingsWindow` `sizes` filtered by `monitor.w`, `FilesWindow` `itemCancel`+`bgMouse.onCanceled`+`anchorRow`+`autoScroll` delta+`confirmKeys`+`callLater` null guards+`setMode` `endRename`+`gridView.columns`, `TermStrip` null `slot.info`, `TermTab` `!overClose`, `WebBookmarks` `editing>=0`, `WebState` `pendingNav` queue)
-- **Total verified & live-deployed: 411 real fixes** (zero padded/fake entries)
+- Current Wave 1-21 batch: **388 verified fixes** (prior 340 through Wave 20 + Wave 21 **+48 Neon Pass 2A/2B/2C fixes**:
+  - Pass 2A display/perf (`+8`): `main_mainline.cpp` skip double `BeatGate` on `eglfs_naomi`, `thread_boost.cpp` async D-Bus `RealtimeThread` + skip generic `QThread` scan on `eglfs_naomi`, `present_timer.cpp` stderr logging outside `m_mutex`, `naomi_hwc.cpp` null-check `m_layer`, `frame_meter.cpp` lazy `m_ns` alloc + `width > kColX[3]` OOB guard, `display_stats.h` skip `m_meter.watch()` when `m_snapshot != nullptr`.
+  - Pass 2B sandbox/scripts (`+21`): `naomi-sandbox` (`nsenter` warm resume & stop, bind `droiduin/system.sock` & hide `/run/{xdg,dbus,user,naomid}`, block `192.168.2.15/32` & `192.168.240.0/24` under `allow_lan`, block port 53 when `!allow_dns`, disable IPv6 inside netns, verify both host `vh` & ns `eth0`, dangling `resolv.conf` fix, skip unchanged `permissions.toml` write, drop `--verbose`), `cor-wifi.py` (Python PBKDF2-SHA1, kill orphan wpa/DHCP/flush IP, `shutil.which`, verify IPv4), `cor-volkeys.py` (auto-discover `hisi_gpio_key`, async dispatch + repeat debounce), `cor-multi-audio.py` (`timeout=5`, filter `auto_null`, skip combine-sink own inputs, catch INI errors), `cor-alsa.pa` (`bluetooth-policy`/`bluez5-discover`/`udev-detect`), `start_popka.sh` (`setsid` for `droiduin-system`).
+  - Pass 2C core QML (`+19`): `ShellView.qml` (warm sandbox `appReady` P0, `shotFlash` after `grabToImage`, `appSurface.visible && !sandboxConfigOnly`, `openApp` clears split, `goHome(keepOverlays)` clears overlays/split/float, slow swipe-up `recentsHoldTimer` restart, `waveCanvas` 56×220, float drag clamp + `floatWin.x` resize seed, exclude `"web"` from split/float, `removeWindow` on Recents sandbox stop, fullscreen/screen/`shadeAllowed` guard on StatusBar tap, `aod.homeUnder` overlay guard), `QuickShade.qml` (no-clip header + static tile key model), `StatusBar.qml` (null-safe `?? 0` + compact notch-safe dot group), `VolumeOsd.qml` (null-safe `volPct`/`muted`), `SetSoundPage.qml` (unmute on DND off), `SetDisplayPage.qml` (`autoBrightness = false` on Battery Saver), `HomeScreen.qml` (background `TapHandler` replacing `sleepMa` `MouseArea`).)
+- **Total verified & live-deployed: 466 real fixes** (zero padded/fake entries)

@@ -46,9 +46,9 @@ Item {
             naomiHaptics.pulse(ms || 35)
     }
     function takeScreenshot() {
-        root.shotFlash = 0.85
-        shotFlashAnim.restart()
         root.grabToImage(function(result) {
+            root.shotFlash = 0.85
+            shotFlashAnim.restart()
             if (!result) return
             const ts = Math.floor(Date.now() / 1000)
             const dir = "/home/droidian/Pictures/Screenshots"
@@ -261,10 +261,26 @@ Item {
         w[name] = { pid: pid, xdgSurface: xdgSurface, toplevel: toplevel,
                     below: under && under.pid === pid && under.xdgSurface && under.xdgSurface.surface ? under : null }
         windows = w
+        // Track surface teardown per window so background sandbox/external apps don't leak stale entries
+        if (xdgSurface && xdgSurface.surface && xdgSurface.surface.surfaceDestroyed) {
+            xdgSurface.surface.surfaceDestroyed.connect(() => root.removeWindow(name, xdgSurface))
+        }
     }
-    function removeWindow(name) {
+    function removeWindow(name, onlySurface) {
+        const cur = windows[name]
+        if (!cur) return
+        if (onlySurface) {
+            if (cur.xdgSurface !== onlySurface) {
+                if (cur.below && cur.below.xdgSurface === onlySurface) {
+                    const wb = Object.assign({}, windows)
+                    wb[name] = Object.assign({}, cur, { below: null })
+                    windows = wb
+                }
+                return
+            }
+        }
         const w = Object.assign({}, windows)
-        const below = w[name] ? w[name].below : null
+        const below = cur.below
         if (below && below.xdgSurface && below.xdgSurface.surface) {   // закрылось верхнее окно — снова первое
             w[name] = below
             windows = w
@@ -368,6 +384,10 @@ Item {
         }
         if (name === "camera")
             cameraUsed = true
+        if (root.splitTopApp !== "") {
+            root.splitTopApp = ""
+            root.splitBottomApp = ""
+        }
         if (name.startsWith("sandbox:")) {
             sandboxConfigOnly = false
             const pkg = name.substring(8)
@@ -393,7 +413,7 @@ Item {
         if (name === "camera")
             return cameraLoader.status === Loader.Ready
         if (name.startsWith("sandbox:"))
-            return sandboxLoader.status === Loader.Ready
+            return sandboxConfigOnly ? sandboxLoader.status === Loader.Ready : (drawn(name) || appLoader.status === Loader.Ready)
         return drawn(name) || appLoader.status === Loader.Ready
     }
     function drawn(name) {          // у программы-процесса есть окно с картинкой
@@ -494,12 +514,23 @@ Item {
         }
     }
     // на главный сразу, без перехода (экран погас или ушёл в чёрный по пути в AOD): программа живёт дальше
-    function goHome() {
+    function goHome(keepOverlays) {
         recentsHoldTimer.stop()
         recentsOpenAfterHaptic.stop()
         homeDrag.hapticFired = false
         setAppActive(false)
         Qt.inputMethod.hide()
+        if (!keepOverlays) {
+            root.recentsOpen = false
+            recentsOverlay.pulling = false
+            recentsOverlay.progress = 0
+            quickShade.open = false
+            quickShade.progress = 0
+            powerMenu.open = false
+            root.splitTopApp = ""
+            root.splitBottomApp = ""
+            root.floatingApp = ""
+        }
         if (app !== "") {
             appAx.jump(0)
             app = ""
@@ -654,7 +685,7 @@ Item {
         // пересчитывая (мышь — пересчитывая); при размере в точках палец попадал в 2,75 раза ближе к углу.
         ShellSurfaceItem {
             id: appSurface
-            visible: root.appWindow !== null && surface !== null && surface.hasContent
+            visible: root.appWindow !== null && !root.sandboxConfigOnly && surface !== null && surface.hasContent
             shellSurface: root.appWindow ? root.appWindow.xdgSurface : null
             // экран погашен — новые кадры программы не берём: оболочке нечего перерисовывать (Main.qml, WaylandOutput)
             bufferLocked: !naomiPower.displayOn
@@ -686,7 +717,7 @@ Item {
                     }
                 }
             }
-            onSurfaceDestroyed: root.removeWindow(root.app)
+            onSurfaceDestroyed: if (shellSurface) root.removeWindow(root.app, shellSurface)
             onVisibleChanged: {
                 if (visible) {
                     root.setAppActive(true)
@@ -831,7 +862,7 @@ Item {
                     root.recentsOpen = true
                     recentsOverlay.pulling = false
                     recentsOverlay.progress = 1
-                    root.goHome()
+                    root.goHome(true)
                     return
                 }
                 hapticFired = false
@@ -866,9 +897,13 @@ Item {
                 if (!active) return
                 dy = centroid.scenePosition.y - ty0
                 vy = centroid.velocity.y
-                if (Math.abs(vy) > 420 && !hapticFired) {
-                    if (dy < -28) recentsHoldTimer.restart()
-                    else recentsHoldTimer.stop()
+                if (!hapticFired) {
+                    if (dy < -28) {
+                        if (!recentsHoldTimer.running)
+                            recentsHoldTimer.restart()
+                    } else {
+                        recentsHoldTimer.stop()
+                    }
                 }
                 if (wasRecentsOpen) {
                     recentsOverlay.pulling = true
@@ -933,9 +968,12 @@ Item {
 
         Canvas {
             id: waveCanvas
-            anchors.fill: parent
+            width: 56
+            height: 220
+            x: backHud.fromRight ? parent.width - width : 0
+            y: Math.max(0, Math.min(parent.height - height, backHud.anchorY - height / 2))
             property real p: backHud.pull
-            property real ay: backHud.anchorY
+            property real ay: backHud.anchorY - y
             property bool fr: backHud.fromRight
             property bool cm: backHud.committed
             property color amb: Theme.amber
@@ -1168,10 +1206,19 @@ Item {
                 target: null
                 property real ox: 0
                 property real oy: 0
-                onActiveChanged: if (active) { ox = root.floatX; oy = root.floatY }
+                onActiveChanged: {
+                    if (active) { ox = floatWin.x; oy = floatWin.y; return }
+                    // M05: snap floating window cleanly to nearest horizontal edge if released close
+                    const maxRight = Math.max(8, root.width - root.floatW - 8)
+                    if (root.floatX < 36) root.floatX = 8
+                    else if (root.floatX > maxRight - 28) root.floatX = maxRight
+                    if (root.floatY < Theme.statusBarHeight + 24) root.floatY = Theme.statusBarHeight + 6
+                }
                 onTranslationChanged: if (active) {
-                    root.floatX = ox + translation.x
-                    root.floatY = oy + translation.y
+                    const maxX = Math.max(8, root.width - root.floatW - 8)
+                    const maxY = Math.max(Theme.statusBarHeight + 6, root.height - root.floatH - 36)
+                    root.floatX = Math.max(8, Math.min(maxX, ox + translation.x))
+                    root.floatY = Math.max(Theme.statusBarHeight + 6, Math.min(maxY, oy + translation.y))
                 }
             }
         }
@@ -1204,7 +1251,7 @@ Item {
                 target: null
                 yAxis.enabled: false
                 property real sx0: 0; property real x0: 0; property real w0: 0
-                onActiveChanged: if (active) { sx0 = centroid.scenePosition.x; x0 = root.floatX; w0 = root.floatW }
+                onActiveChanged: if (active) { sx0 = centroid.scenePosition.x; x0 = floatWin.x; w0 = root.floatW }
                 onTranslationChanged: if (active) {
                     const dx = centroid.scenePosition.x - sx0
                     const nw = Math.max(floatWin.minFloatW, Math.min(floatWin.maxFloatW, w0 - dx))
@@ -1543,22 +1590,27 @@ Item {
         onZoneEntered: () => root.haptic(30)
         onPickApp: (id) => root.openApp(id)
         onSplitApp: (id) => {
+            if (id === "web") { root.recentsOpen = false; root.openApp(id); return }
             root.recentsOpen = false
             root.floatingApp = ""
+            root.goHome(true)
             root.splitTopApp = id
             root.splitBottomApp = ""
-            root.goHome()
         }
         onFloatApp: (id) => {
+            if (id === "web") { root.recentsOpen = false; root.openApp(id); return }
             root.recentsOpen = false
             root.splitTopApp = ""
             root.splitBottomApp = ""
+            root.goHome(true)
             root.floatingApp = id
-            root.goHome()
         }
         onCloseAppItem: (id, isSandbox, pkg) => {
             root.recentApps = root.recentApps.filter(x => x !== id)
-            if (isSandbox && pkg) naomiSandbox.stop(pkg)
+            if (isSandbox && pkg) {
+                naomiSandbox.stop(pkg)
+                root.removeWindow("sandbox:" + pkg)
+            }
             if (root.app === id) root.goHome()
             if (root.splitTopApp === id) { root.splitTopApp = ""; root.splitBottomApp = "" }
             if (root.splitBottomApp === id) root.splitBottomApp = ""
@@ -1567,8 +1619,10 @@ Item {
         onCloseAll: () => {
             const sbxs = naomiSandbox.apps ?? []
             for (let i = 0; i < sbxs.length; ++i)
-                if (sbxs[i].status && sbxs[i].status.state === "running")
+                if (sbxs[i].status && sbxs[i].status.state === "running") {
                     naomiSandbox.stop(sbxs[i].pkg)
+                    root.removeWindow("sandbox:" + sbxs[i].pkg)
+                }
             root.recentApps = []
             root.splitTopApp = ""
             root.splitBottomApp = ""
@@ -1630,7 +1684,7 @@ Item {
         width: parent.width
         height: Theme.statusBarHeight
         z: 59
-        visible: !quickShade.open && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0
+        visible: !quickShade.open && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !root.appFull && !root.app.startsWith("screen:") && root.shadeAllowed
         TapHandler {   // S08: тап по строке состояния открывает шторку быстрых настроек
             onTapped: {
                 root.haptic(25)
@@ -1668,7 +1722,7 @@ Item {
         amount: root.aodAmount
         screen: root.projectAod
         // на экране главный, ничего поверх: AOD — на месте; иначе — через чёрный, под ним — на главный
-        homeUnder: root.app === "" && appAx.atRest
+        homeUnder: root.app === "" && appAx.atRest && !quickShade.open && !root.recentsOpen && !powerMenu.open && root.splitTopApp === "" && root.floatingApp === ""
         deep: naomiPower.deep
         now: root.now
         onCovered: root.goHome()

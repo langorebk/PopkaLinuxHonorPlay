@@ -285,7 +285,7 @@ def sync_netns_resolv(pol: dict) -> dict:
     os.makedirs(nd, mode=0o755, exist_ok=True)
     rp = netns_resolv_path(ns)
 
-    if allow_dns or allow_inet:
+    if allow_dns:
         servers = ["1.1.1.1", "8.8.8.8"]
         dns_mode = "public"
         if allow_lan:
@@ -350,11 +350,14 @@ def apply_firewall(pol: dict) -> dict:
     app_ip = f"{IP_PREFIX}.{slot}.2"
     fw = pol.get("firewall", {})
 
-    # Create namespace + veth if missing
+    # Create namespace + veth if missing or stale (verify both host vh and ns eth0)
     if not netns_exists(pkg):
         run(["ip", "netns", "add", ns], check=True)
-    if run(["ip", "link", "show", vh]).returncode != 0:
+    host_ok = run(["ip", "link", "show", vh]).returncode == 0
+    ns_ok = run(["ip", "netns", "exec", ns, "ip", "link", "show", "eth0"]).returncode == 0
+    if not (host_ok and ns_ok):
         run(["ip", "link", "del", vh])
+        run(["ip", "netns", "exec", ns, "ip", "link", "del", "eth0"])
         run(["ip", "link", "add", vh, "type", "veth", "peer", "name", "eth0", "netns", ns], check=True)
     run(["ip", "addr", "replace", f"{host_ip}/30", "dev", vh], check=True)
     run(["ip", "link", "set", vh, "up"], check=True)
@@ -373,11 +376,13 @@ def apply_firewall(pol: dict) -> dict:
     run(ipt + ["-P", "FORWARD", "DROP"], check=True)
     run(ipt + ["-P", "OUTPUT", "DROP"], check=True)
 
-    # Best-effort IPv6 default-deny (keep loopback aligned with IPv4 allow_localhost)
+    # Best-effort IPv6 default-deny + disable IPv6 inside netns so link-local/fallback cannot bypass
     run(ipt6 + ["-F"])
     run(ipt6 + ["-P", "INPUT", "DROP"])
     run(ipt6 + ["-P", "FORWARD", "DROP"])
     run(ipt6 + ["-P", "OUTPUT", "DROP"])
+    run(["ip", "netns", "exec", ns, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1"])
+    run(["ip", "netns", "exec", ns, "sysctl", "-qw", "net.ipv6.conf.default.disable_ipv6=1"])
     if run(ipt6 + ["-A", "INPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"]).returncode != 0:
         run(ipt6 + ["-A", "INPUT", "-m", "state", "--state", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
     if run(ipt6 + ["-A", "OUTPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"]).returncode != 0:
@@ -404,6 +409,9 @@ def apply_firewall(pol: dict) -> dict:
         run(ipt + ["-A", "OUTPUT", "-o", "lo", "-j", "ACCEPT"], check=True)
         run(ipt + ["-A", "INPUT", "-i", "lo", "-j", "ACCEPT"], check=True)
 
+    # Always block host rescue telnet & Waydroid bridge even when allow_lan is enabled
+    run(ipt + ["-A", "OUTPUT", "-d", "192.168.2.15/32", "-j", "DROP"], check=True)
+    run(ipt + ["-A", "OUTPUT", "-d", "192.168.240.0/24", "-j", "DROP"], check=True)
     # Block RFC1918 LAN & rescue shell IP unless explicitly allowed
     if not fw.get("allow_lan", False):
         for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", "169.254.0.0/16"):
@@ -412,11 +420,14 @@ def apply_firewall(pol: dict) -> dict:
         for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"):
             run(ipt + ["-A", "OUTPUT", "-d", net, "-j", "ACCEPT"], check=True)
 
-    # Explicit DNS rule
+    # Explicit DNS rule (enforce DROP when allow_dns=False even if allow_internet=True)
     if fw.get("allow_dns", False):
         for dns_ip in ("1.1.1.1", "8.8.8.8"):
             run(ipt + ["-A", "OUTPUT", "-d", dns_ip, "-p", "udp", "--dport", "53", "-j", "ACCEPT"])
             run(ipt + ["-A", "OUTPUT", "-d", dns_ip, "-p", "tcp", "--dport", "53", "-j", "ACCEPT"])
+    else:
+        run(ipt + ["-A", "OUTPUT", "-p", "udp", "--dport", "53", "-j", "DROP"], check=True)
+        run(ipt + ["-A", "OUTPUT", "-p", "tcp", "--dport", "53", "-j", "DROP"], check=True)
 
     # Explicit allowlist rules (domains resolved on host -> IP allow rules)
     resolved_count = 0
@@ -692,7 +703,8 @@ def build_isolated_sh(pol: dict, inner_cmd: str) -> str:
     # Ensure sandbox /etc/resolv.conf matches policy even when host path is a symlink.
     if os.path.exists(rp):
         lines.append(
-            f"if [ -e /etc/resolv.conf ] || [ -L /etc/resolv.conf ]; then "
+            f"if [ -f /etc/resolv.conf ] || [ -L /etc/resolv.conf ]; then "
+            f"[ -e /etc/resolv.conf ] || {{ rm -f /etc/resolv.conf && touch /etc/resolv.conf; }}; "
             f"mount --bind {shlex.quote(rp)} /etc/resolv.conf 2>/dev/null && "
             f"mount -o remount,bind,ro /etc/resolv.conf 2>/dev/null || true; fi"
         )
@@ -728,11 +740,15 @@ def build_isolated_sh(pol: dict, inner_cmd: str) -> str:
         lines.append("for d in /dev/video* /dev/media*; do [ -e \"$d\" ] && mount --bind /dev/null \"$d\" 2>/dev/null || true; done")
     if not iso.get("allow_mic", False):
         lines.append("for d in /dev/snd/pcm*C*; do [ -e \"$d\" ] && mount --bind /dev/null \"$d\" 2>/dev/null || true; done")
-    # Wayland-only runtime dir inside sandbox (blocks host dbus-1 / pulse sockets unless mic allowed)
-    lines.append("mkdir -p /tmp/xdg 2>/dev/null || true")
-    lines.append("chmod 700 /tmp/xdg 2>/dev/null || true")
-    lines.append(f"chown {int(pol['uid'])}:{int(pol['uid'])} /tmp/xdg 2>/dev/null || true")
+    # Wayland-only runtime dir inside sandbox + Droiduin Binder socket; hide host /run/xdg, /run/dbus, /run/user, /run/naomid
+    lines.append("mkdir -p /tmp/xdg /tmp/xdg/droiduin 2>/dev/null || true")
+    lines.append("chmod 700 /tmp/xdg /tmp/xdg/droiduin 2>/dev/null || true")
+    lines.append(f"chown {int(pol['uid'])}:{int(pol['uid'])} /tmp/xdg /tmp/xdg/droiduin 2>/dev/null || true")
     lines.append("if [ -S /run/xdg/wayland-naomi ]; then touch /tmp/xdg/wayland-naomi && mount --bind /run/xdg/wayland-naomi /tmp/xdg/wayland-naomi 2>/dev/null && chmod 666 /tmp/xdg/wayland-naomi 2>/dev/null || true; fi")
+    lines.append("if [ -S /run/xdg/droiduin/system.sock ]; then touch /tmp/xdg/droiduin/system.sock && mount --bind /run/xdg/droiduin/system.sock /tmp/xdg/droiduin/system.sock 2>/dev/null || true; fi")
+    for hide_run in ("/run/xdg", "/run/dbus", "/run/user", "/run/naomid"):
+        if os.path.isdir(hide_run):
+            lines.append(f"mount -t tmpfs -o size=1m,ro,mode=0555 tmpfs {shlex.quote(hide_run)} 2>/dev/null || true")
     lines.append(
         f"unset DBUS_SESSION_BUS_ADDRESS\n"
         f"export HOME={shlex.quote(home_env)} XDG_RUNTIME_DIR=/tmp/xdg TMPDIR=/tmp "
@@ -814,9 +830,11 @@ def ensure_droiduin_full_access(pkg: str):
     if not os.path.isdir(parent):
         return
     try:
+        orig_text = ""
         if os.path.exists(toml_path):
             with open(toml_path, "r", encoding="utf-8") as f:
-                text = f.read()
+                orig_text = f.read()
+            text = orig_text
         else:
             text = "# Droiduin runtime permissions.\n\n[default]\nversion = \"3\"\n"
         header = f'[app."{pkg}"]'
@@ -841,6 +859,8 @@ def ensure_droiduin_full_access(pkg: str):
             if in_sec and not has_fa:
                 out.append('full_access = "true"')
             text = "\n".join(out) + "\n"
+        if text == orig_text:
+            return
         tmp = f"{toml_path}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(text)
@@ -869,19 +889,22 @@ def kill_sandbox_pgrp(pid: int):
                 time.sleep(0.05)
 
 
-def forward_droiduin_resume(dr_bin: str, pkg: str) -> bool:
-    """Forward a launch intent to an already-running Droiduin app via its instance socket."""
+def forward_droiduin_resume(dr_bin: str, pkg: str, sandbox_pid: int) -> bool:
+    """Forward a launch intent inside the running sandbox's mount/net/pid/ipc/uts namespaces
+    so resume never spawns an unsandboxed host instance."""
+    if not pid_alive(sandbox_pid):
+        return False
     env = {
         "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         "LANG": "C.UTF-8",
         "DROIDUIN_ROOT": "/userdata/droiduin",
         "DROIDUIN_JAVA_HOME": "/userdata/droiduin/jre",
-        "XDG_RUNTIME_DIR": "/run/xdg",
+        "XDG_RUNTIME_DIR": "/tmp/xdg",
         "WAYLAND_DISPLAY": "wayland-naomi",
     }
     try:
         r = subprocess.run(
-            [dr_bin, "run", pkg],
+            ["nsenter", "-t", str(sandbox_pid), "-m", "-n", "-i", "-u", "-p", "--", dr_bin, "run", pkg],
             env=env,
             text=True,
             capture_output=True,
@@ -905,7 +928,7 @@ def launch(pkg: str, restart: bool = False) -> dict:
         prev_pid = int(prev_st.get("pid") or 0)
         # Warm keep-alive: if already running and not explicitly restarting, forward intent cleanly
         if not restart and prev_st.get("state") == "running" and prev_st.get("mode") == "droiduin" and pid_alive(prev_pid):
-            resumed = forward_droiduin_resume(dr_bin, pkg)
+            resumed = forward_droiduin_resume(dr_bin, pkg, prev_pid)
             note = f"APK уже запущен в Droiduin ARM64 (PID {prev_pid}, warm resume)."
             return {
                 "pkg": pkg,
@@ -923,7 +946,11 @@ def launch(pkg: str, restart: bool = False) -> dict:
         if prev_pid > 1 and pid_alive(prev_pid):
             try:
                 subprocess.run(
-                    ["env", "DROIDUIN_ROOT=/userdata/droiduin", "DROIDUIN_JAVA_HOME=/userdata/droiduin/jre", dr_bin, "stop", pkg],
+                    [
+                        "nsenter", "-t", str(prev_pid), "-m", "-n", "-i", "-u", "-p", "--",
+                        "env", "DROIDUIN_ROOT=/userdata/droiduin", "DROIDUIN_JAVA_HOME=/userdata/droiduin/jre",
+                        "XDG_RUNTIME_DIR=/tmp/xdg", dr_bin, "stop", pkg,
+                    ],
                     text=True,
                     capture_output=True,
                     timeout=8,
@@ -939,7 +966,7 @@ def launch(pkg: str, restart: bool = False) -> dict:
         inner_cmd = (
             f"env DROIDUIN_ROOT=/userdata/droiduin DROIDUIN_JAVA_HOME=/userdata/droiduin/jre "
             f"XDG_RUNTIME_DIR=/tmp/xdg WAYLAND_DISPLAY=wayland-naomi "
-            f"{shlex.quote(dr_bin)} run --verbose --log {shlex.quote(pkg)}"
+            f"{shlex.quote(dr_bin)} run --log {shlex.quote(pkg)}"
         )
         inner = build_isolated_sh(pol_run, inner_cmd)
         env = {

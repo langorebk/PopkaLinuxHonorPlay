@@ -121,34 +121,67 @@ void PresentTimer::run()
         if (!ts)
             ts = monotonicNs();
 
-        std::lock_guard<std::mutex> lock(m_mutex);
-        // Пропуск — пауза от 1,5 до 6 периодов: кадр не успел к vsync посреди анимации. Длиннее — это
-        // покой: оболочка не рисует, когда ничего не меняется (так и задумано, ради батареи).
-        const int64_t gap = ts - m_last;
-        const bool idle = gap > m_periodNs * 6;
-        if (m_logDrops && m_dropAt && idle)
-            logDrop(m_last, true);
-        const bool drop = m_last && gap > m_periodNs * 3 / 2 && !idle;
-        if (drop)
-            ++m_drops;
-        if (ts > m_last)
-            m_last = ts;
-        ++m_frames;
-        m_stamps.push_back(ts);
-        if (m_logDrops) {
-            if (m_dropAt && ++m_afterDrop > 8)
-                logDrop(ts, false);
-            if (drop && !m_dropAt) {
-                m_dropAt = ts;
-                m_afterDrop = 0;
+        std::string dropMsg;
+        std::string secMsg;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            // Пропуск — пауза от 1,5 до 6 периодов: кадр не успел к vsync посреди анимации. Длиннее — это
+            // покой: оболочка не рисует, когда ничего не меняется (так и задумано, ради батареи).
+            const int64_t gap = ts - m_last;
+            const bool idle = gap > m_periodNs * 6;
+            auto buildDrop = [&](int64_t end, bool idleAfter) {
+                const auto at = std::find(m_stamps.begin(), m_stamps.end(), m_dropAt);
+                m_dropAt = 0;
+                if (at == m_stamps.end())
+                    return;
+                const size_t idx = size_t(at - m_stamps.begin());
+                std::string line;
+                char buf[32];
+                for (size_t i = idx > 9 ? idx - 9 : 1; i < m_stamps.size() && m_stamps[i] <= end; ++i) {
+                    const double ms = (m_stamps[i] - m_stamps[i - 1]) / 1e6;
+                    const bool idleBefore = m_stamps[i] - m_stamps[i - 1] > m_periodNs * 6;
+                    snprintf(buf, sizeof buf, i == idx ? " [%.1f]" : idleBefore ? " покой→" : " %.1f", ms);
+                    line += buf;
+                }
+                dropMsg = "naomi-drop:" + line + (idleAfter ? " →покой\n" : "\n");
+            };
+            if (m_logDrops && m_dropAt && idle)
+                buildDrop(m_last, true);
+            const bool drop = m_last && gap > m_periodNs * 3 / 2 && !idle;
+            if (drop)
+                ++m_drops;
+            if (ts > m_last)
+                m_last = ts;
+            ++m_frames;
+            m_stamps.push_back(ts);
+            if (m_logDrops) {
+                if (m_dropAt && ++m_afterDrop > 8)
+                    buildDrop(ts, false);
+                if (drop && !m_dropAt) {
+                    m_dropAt = ts;
+                    m_afterDrop = 0;
+                }
+            }
+            while (!m_stamps.empty() && m_stamps.front() < ts - 2000000000)
+                m_stamps.pop_front();
+            if (m_log && ts - m_lastLog >= 1000000000) {
+                m_lastLog = ts;
+                NaomiFrameSnapshot s{};
+                windowStats(m_stamps, ts - 1000000000, s);
+                char sbuf[192];
+                snprintf(sbuf, sizeof sbuf,
+                         "naomi-frames: %.0f к/с, медиана %.2f мс, p95 %.2f мс, максимум %.2f мс, "
+                         "всего %llu, пропусков %llu\n",
+                         s.fps, s.medianMs, s.p95Ms, s.maxMs, (unsigned long long)m_frames,
+                         (unsigned long long)m_drops);
+                secMsg = sbuf;
             }
         }
-        while (!m_stamps.empty() && m_stamps.front() < ts - 2000000000)
-            m_stamps.pop_front();
-        if (m_log && ts - m_lastLog >= 1000000000) {
-            m_lastLog = ts;
-            logSecond(ts);
-        }
+        // Emit stderr logs outside m_mutex so slow pipes never stall HWC2 present()
+        if (!dropMsg.empty())
+            fputs(dropMsg.c_str(), stderr);
+        if (!secMsg.empty())
+            fputs(secMsg.c_str(), stderr);
     }
 }
 

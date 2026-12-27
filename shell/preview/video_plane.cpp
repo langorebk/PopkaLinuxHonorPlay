@@ -4,6 +4,8 @@
 
 #include <QLoggingCategory>
 #include <QMutex>
+#include <QQuickWindow>
+#include <QRunnable>
 #include <QSGTexture>
 #include <QSGTextureProvider>
 #include <rhi/qrhi.h>
@@ -126,7 +128,30 @@ VideoPlane::VideoPlane(QQuickItem *parent)
 
 VideoPlane::~VideoPlane()
 {
-    delete m_provider;
+    if (m_provider) {
+        if (QQuickWindow *w = window()) {
+            PlaneProvider *p = m_provider;
+            m_provider = nullptr;
+            p->setVideo(nullptr);
+            w->scheduleRenderJob(QRunnable::create([p] { delete p; }), QQuickWindow::BeforeSynchronizingStage);
+        } else {
+            delete m_provider;
+            m_provider = nullptr;
+        }
+    }
+}
+
+void VideoPlane::releaseResources()
+{
+    if (!m_provider)
+        return;
+    PlaneProvider *p = m_provider;
+    m_provider = nullptr;
+    p->setVideo(nullptr);
+    if (QQuickWindow *w = window())
+        w->scheduleRenderJob(QRunnable::create([p] { delete p; }), QQuickWindow::BeforeSynchronizingStage);
+    else
+        delete p;
 }
 
 void VideoPlane::setVideo(PreviewVideo *video)

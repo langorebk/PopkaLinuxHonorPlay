@@ -24,8 +24,11 @@ def pactl(*args):
     env = os.environ.copy()
     env.setdefault("XDG_RUNTIME_DIR", "/run/xdg")
     env.setdefault("PULSE_SERVER", f"unix:{env['XDG_RUNTIME_DIR']}/pulse/native")
-    p = subprocess.run(["pactl", *args], env=env, capture_output=True, text=True, check=False)
-    return p.returncode, p.stdout.strip(), p.stderr.strip()
+    try:
+        p = subprocess.run(["pactl", *args], env=env, capture_output=True, text=True, timeout=5, check=False)
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 124, "", str(exc)
 
 
 def list_physical_sinks():
@@ -38,7 +41,7 @@ def list_physical_sinks():
         if len(parts) < 2:
             continue
         name = parts[1].strip()
-        if name == COMBINE_NAME:
+        if name == COMBINE_NAME or name == "auto_null":
             continue
         sinks.append({"index": parts[0].strip(), "name": name, "state": parts[4].strip() if len(parts) > 4 else ""})
     return sinks
@@ -56,13 +59,25 @@ def find_combine_module():
 
 
 def move_all_inputs_to(target: str):
-    rc, out, _ = pactl("list", "short", "sink-inputs")
+    combine_mod = find_combine_module()
+    rc, out, _ = pactl("list", "sink-inputs")
     if rc != 0:
         return
+    cur_id = ""
+    cur_mod = ""
+    def maybe_move():
+        if cur_id and cur_id.isdigit() and (not combine_mod or cur_mod != combine_mod):
+            pactl("move-sink-input", cur_id, target)
     for line in out.splitlines():
-        parts = line.split("\t")
-        if parts and parts[0].strip().isdigit():
-            pactl("move-sink-input", parts[0].strip(), target)
+        if line.startswith("Sink Input #"):
+            maybe_move()
+            cur_id = line.split("#", 1)[1].strip()
+            cur_mod = ""
+        else:
+            s = line.strip()
+            if s.startswith("Owner Module:"):
+                cur_mod = s.split(":", 1)[1].strip()
+    maybe_move()
 
 
 def disable():
@@ -112,8 +127,11 @@ def sync_from_conf():
     want = False
     if os.path.exists(CONF_PATH):
         cp = configparser.ConfigParser()
-        cp.read(CONF_PATH, encoding="utf-8")
-        want = cp.getboolean("cor_features", "multiAudio", fallback=False)
+        try:
+            cp.read(CONF_PATH, encoding="utf-8")
+            want = cp.getboolean("cor_features", "multiAudio", fallback=False)
+        except (configparser.Error, ValueError, OSError):
+            want = False
     return enable() if want else disable()
 
 

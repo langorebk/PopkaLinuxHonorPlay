@@ -7,3 +7,12 @@ load-module module-default-device-restore
 load-module module-always-sink
 load-module module-suspend-on-idle
 load-module module-dbus-protocol
+.ifexists module-bluetooth-policy.so
+load-module module-bluetooth-policy
+.endif
+.ifexists module-bluez5-discover.so
+load-module module-bluez5-discover
+.endif
+.ifexists module-udev-detect.so
+load-module module-udev-detect
+.endif

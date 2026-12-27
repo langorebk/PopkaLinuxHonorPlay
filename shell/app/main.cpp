@@ -134,6 +134,7 @@ int main(int argc, char **argv)
     QObject::connect(&streamService, &StreamService::changed, &streamService, onScreen);
 
     Spell spell;   // исправление опечаток клавиатуры (spell.h); живёт дольше движка QML
+    SystemMonitor monitor;   // монитор системы — живёт дольше движка QML
     QQmlApplicationEngine engine;
     phone.setEngine(&engine);
     engine.addImportPath(app.applicationDirPath() + "/../qml");
@@ -192,7 +193,6 @@ int main(int argc, char **argv)
     power.attach(window);
     // рабочий стол — второй экран только для трансляции (docs/DESKTOP.md): 1280 × 720 точек, кадр 1920 × 1080; высоту
     // потом задаёт форма окна зрителя (DeskSize)
-    SystemMonitor monitor;   // монитор системы — окно под индикатором подключения; живёт дольше сцены стола
     DesktopScreen desktop(&engine, app.applicationDirPath() + "/qml/desktop/Desktop.qml", QSize(1280, 720), 1.5);
     ctx->setContextProperty("naomiDesk", &desktop);   // масштаб стола — программам стола (Desktop.qml)
     monitor.setDesk(&desktop);
@@ -280,5 +280,7 @@ int main(int argc, char **argv)
         apps.closeAll();
     });
     const int code = app.exec();
+    ctx->setContextProperty("naomiDesk", nullptr);
+    ctx->setContextProperty("naomiMonitor", nullptr);
     return restart ? kRestartExitCode : code;
 }

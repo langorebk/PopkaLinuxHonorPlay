@@ -204,8 +204,9 @@ int main(int argc, char **argv)
     if (!qEnvironmentVariableIsSet("NAOMI_NO_MOTION_HOLD"))
         motion.attach(window);   // ядра не засыпают, пока идут кадры (motion_hold.h)
     BeatGate beat;
-    if (!qEnvironmentVariableIsSet("NAOMI_NO_BEAT"))
-        beat.attach(window, compositor);   // кадр оболочки — по такту экрана, поток интерфейса не ждёт (beat_gate.h)
+    if (!qEnvironmentVariableIsSet("NAOMI_NO_BEAT")
+        && qEnvironmentVariable("QT_QPA_EGLFS_INTEGRATION") != QLatin1String("eglfs_naomi"))
+        beat.attach(window, compositor);   // skip double frame-gating on eglfs_naomi (beat_gate.h)
     if (!qEnvironmentVariableIsSet("NAOMI_NO_BOOST")) {
         boostDisplayThreads(window);   // кадр экрану — вне очереди (thread_boost.h)
         boostMainThread(window);       // касания программе — вне очереди

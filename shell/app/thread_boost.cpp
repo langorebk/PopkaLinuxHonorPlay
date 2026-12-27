@@ -2,6 +2,9 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
 #include <QDir>
 #include <QFile>
@@ -10,6 +13,7 @@
 
 #include <atomic>
 #include <csignal>
+#include <functional>
 #include <sched.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -20,6 +24,7 @@ namespace {
 constexpr int kMax = 4;
 std::atomic<int> g_tids[kMax];
 std::atomic<bool> g_asked{false};
+std::atomic<int> g_tidCount{0};
 
 // SIGXCPU: какой-то поток с приоритетом занял процессор слишком надолго — снять приоритет со всех (понижать можно
 // без прав). Только то, что разрешено в обработчике сигнала.
@@ -33,45 +38,62 @@ void demote(int)
     errno = saved;
 }
 
-bool realtime(int tid, const char *name)
+void realtimeAsync(QObject *ctx, int tid, const char *name, std::function<void(bool)> done = {})
 {
     QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.naomi.Phone"),
                                                     QStringLiteral("/org/naomi/Phone/Perf"),
                                                     QStringLiteral("org.naomi.Phone.Perf"),
                                                     QStringLiteral("RealtimeThread"));
     m << tid;
-    const QDBusMessage reply = QDBusConnection::systemBus().call(m, QDBus::Block, 1000);
-    if (reply.type() == QDBusMessage::ErrorMessage || !reply.arguments().value(0).toBool()) {
-        qWarning("naomi.boost: %s (поток %d) — приоритет не дан: %s", name, tid, qPrintable(reply.errorMessage()));
-        return false;
-    }
-    qInfo("naomi.boost: %s (поток %d) — кадр экрану вне очереди", name, tid);
-    return true;
+    QDBusPendingCall call = QDBusConnection::systemBus().asyncCall(m, 1000);
+    auto *watcher = new QDBusPendingCallWatcher(call, ctx);
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, ctx, [watcher, tid, name, done] {
+        QDBusPendingReply<bool> reply = *watcher;
+        watcher->deleteLater();
+        const bool ok = !reply.isError() && reply.value();
+        if (!ok) {
+            qWarning("naomi.boost: %s (поток %d) — приоритет не дан: %s", name, tid, qPrintable(reply.error().message()));
+        } else {
+            const int idx = g_tidCount.fetch_add(1);
+            if (idx < kMax)
+                g_tids[idx] = tid;
+            qInfo("naomi.boost: %s (поток %d) — кадр экрану вне очереди", name, tid);
+        }
+        if (done)
+            done(ok);
+    });
 }
 
-bool ask(int renderTid)
+void askAsync(QQuickWindow *window, int renderTid, std::function<void(bool)> onRenderDone)
 {
     // служба (naomid) даёт приоритет только тому, кто сам ограничил себе непрерывную работу
     rlimit limit{150000, 200000};   // мкс: сигнал и предел
     if (setrlimit(RLIMIT_RTTIME, &limit) != 0) {
         qWarning("naomi.boost: RLIMIT_RTTIME не задан — без приоритета");
-        return true;
+        if (onRenderDone)
+            onRenderDone(true);
+        return;
     }
     std::signal(SIGXCPU, demote);
-    int n = 0;
-    if (realtime(renderTid, "поток отрисовки"))
-        g_tids[n++] = renderTid;
-    else
-        return false;   // служба ещё не поднялась — попросим снова, когда появится на шине
-    // читатель событий экрана (eglfs_kms) — поток Qt без своего имени
-    const QDir tasks(QStringLiteral("/proc/self/task"));
-    for (const QString &tid : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        QFile comm(tasks.filePath(tid) + "/comm");
-        if (n < kMax && comm.open(QIODevice::ReadOnly) && comm.readAll().trimmed() == "QThread"
-            && realtime(tid.toInt(), "читатель событий экрана"))
-            g_tids[n++] = tid.toInt();
-    }
-    return true;
+    const bool isHwc = qEnvironmentVariable("QT_QPA_EGLFS_INTEGRATION") == QLatin1String("eglfs_naomi");
+    realtimeAsync(window, renderTid, "поток отрисовки", [window, isHwc, onRenderDone](bool ok) {
+        if (ok && !isHwc) {
+            // читатель событий экрана (eglfs_kms) — skip generic QThread scan on eglfs_naomi
+            const QDir tasks(QStringLiteral("/proc/self/task"));
+            int left = kMax - 1;
+            for (const QString &tid : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                if (left <= 0)
+                    break;
+                QFile comm(tasks.filePath(tid) + "/comm");
+                if (comm.open(QIODevice::ReadOnly) && comm.readAll().trimmed() == "QThread") {
+                    --left;
+                    realtimeAsync(window, tid.toInt(), "читатель событий экрана");
+                }
+            }
+        }
+        if (onRenderDone)
+            onRenderDone(ok);
+    });
 }
 
 } // namespace
@@ -83,13 +105,17 @@ void boostDisplayThreads(QQuickWindow *window)
             return;
         const int tid = int(syscall(SYS_gettid));
         QMetaObject::invokeMethod(window, [window, tid] {
-            if (ask(tid))
-                return;
-            auto *back = new QDBusServiceWatcher(QStringLiteral("org.naomi.Phone"), QDBusConnection::systemBus(),
-                                                 QDBusServiceWatcher::WatchForRegistration, window);
-            QObject::connect(back, &QDBusServiceWatcher::serviceRegistered, window, [back, tid] {
-                if (ask(tid))
-                    back->deleteLater();
+            askAsync(window, tid, [window, tid](bool ok) {
+                if (ok)
+                    return;
+                auto *back = new QDBusServiceWatcher(QStringLiteral("org.naomi.Phone"), QDBusConnection::systemBus(),
+                                                     QDBusServiceWatcher::WatchForRegistration, window);
+                QObject::connect(back, &QDBusServiceWatcher::serviceRegistered, window, [window, back, tid] {
+                    askAsync(window, tid, [back](bool ok2) {
+                        if (ok2)
+                            back->deleteLater();
+                    });
+                });
             });
         }, Qt::QueuedConnection);
     }, Qt::DirectConnection);

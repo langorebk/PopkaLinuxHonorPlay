@@ -202,13 +202,11 @@ Item {
             readonly property int rows: Math.max(1, Math.ceil(items.length / root.cols))
             readonly property real gridH: rows * root.rowH + (rows - 1) * root.rowGap
 
-            MouseArea {   // G06: двойной тап по пустому месту главного экрана усыпляет экран / AOD
+            TapHandler {   // G06: двойной тап по пустому месту главного экрана усыпляет экран / AOD
                 id: sleepMa
-                anchors.fill: parent
-                z: -1
                 enabled: !root.menuOpen && naomiPower.displayOn
                 property real lastTapMs: 0
-                onClicked: {
+                onTapped: {
                     const t = Date.now()
                     if (lastTapMs > 0 && t - lastTapMs < 400) {
                         lastTapMs = 0

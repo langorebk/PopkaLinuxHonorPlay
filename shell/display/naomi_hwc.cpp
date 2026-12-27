@@ -195,6 +195,8 @@ void NaomiHwcIntegration::platformInit()
     m_density = (d.isEmpty() ? 2.75 : d.toDouble()) * m_size.width() / m_panel.width();
 
     m_layer = hwc2_compat_display_create_layer(m_display);
+    if (!m_layer)
+        qFatal("naomi.hwc: hwc2_compat_display_create_layer failed");
     hwc2_compat_layer_set_composition_type(m_layer, m_scaled ? HWC2_COMPOSITION_DEVICE : HWC2_COMPOSITION_CLIENT);
     hwc2_compat_layer_set_blend_mode(m_layer, HWC2_BLEND_MODE_NONE);
     hwc2_compat_layer_set_source_crop(m_layer, 0, 0, m_size.width(), m_size.height());

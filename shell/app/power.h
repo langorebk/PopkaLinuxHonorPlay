@@ -171,6 +171,7 @@ private:
     qreal m_fadeT = 0;
     QElapsedTimer m_fadeClock;
     int m_offSwaps = 0;                     // сколько ещё выведенных кадров ждать до выключения панели
+    QTimer m_offFallback;                   // страховка: кадр с чёрным не вышел — всё равно гасить (отменяется при wake/setScreen)
     QEasingCurve m_fadeOut{QEasingCurve::InCubic};    // гаснет: держится, потом быстро в чёрный
     QEasingCurve m_fadeIn{QEasingCurve::OutCubic};    // включается: быстро появляется, мягко садится
     QPointer<QQuickWindow> m_window;        // ход перехода — по его кадрам
