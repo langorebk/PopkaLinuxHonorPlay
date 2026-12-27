@@ -93,9 +93,6 @@ Item {
             width: parent.width - 2 * Theme.pageMargin
             spacing: 16
 
-            // Шапка: время и батарея
-            Row {
-                width: parent.width
             // Заголовок: время + дата слева, батарея + шестерня справа (без жесткого отступа — не режется на 393 dp)
             Item {
                 width: parent.width
