@@ -93,6 +93,8 @@ Item {
     }
     function expand(ssid, how) {
         collapse()
+        if (!nets.some(n => n.ssid === ssid))
+            return
         if (!mine.some(n => n.ssid === ssid))   // сеть из «рядом» — показать их
             nearOpen = true
         sel = ssid
@@ -101,7 +103,7 @@ Item {
             return
         if (!keysBack)
             keysBack = pop.Window.activeFocusItem
-        Qt.callLater(() => { if (pop.mode === "password") field.forceActiveFocus() })
+        Qt.callLater(() => { if (pop && pop.mode === "password" && pop.selNet !== null) field.forceActiveFocus() })
     }
     function collapse() {
         const typing = field.activeFocus

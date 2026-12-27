@@ -119,7 +119,10 @@ DeskWindow {
     }
     readonly property bool monitorKnown: monitor.port !== ""
     readonly property bool docked: naomiStream.connected && naomiStream.viewers.indexOf("pi") >= 0
-    readonly property var sizes: [1280, 1440, 1600, 1800, 2048]
+    readonly property var sizes: {
+        const list = [1280, 1440, 1600, 1800, 2048].filter(w => w <= monitor.w)
+        return list.length > 0 ? list : [Math.min(1280, monitor.w)]
+    }
     readonly property var sharpShare: [0.75, 0.84375, 0.9375, 1]
     readonly property var sharpNames: ["Лёгкая", "Средняя", "Чёткая", "Родная"]
     function deskH(w) { return Math.max(720, Math.min(1280, Math.round(w * monitor.h / monitor.w / 4) * 4)) }

@@ -18,6 +18,7 @@ QtObject {
     property bool focused: false          // в строке печатают (web_focused)
     property bool newTabPending: false    // «+» нажали, браузер ещё не прислал новую вкладку (web_new_tab_pending)
     property int pendingFrom: -1          // какая была открыта, когда нажали «+»
+    property string pendingNav: ""        // адрес, отправленный пока ждали новую вкладку
     property string sent: ""              // ушло Enter-ом из пустой вкладки (web_sent) — пока браузер не скажет адрес
     readonly property Timer sentTimer: Timer {
         interval: DeskStyle.webSentMs
@@ -55,6 +56,13 @@ QtObject {
         blurField(true)
         if (!String(text).trim())
             return
+        if (newTabPending) {
+            pendingNav = text
+            sent = text
+            sentTimer.restart()
+            raiseRequested()
+            return
+        }
         if (activeTab && activeTab.url === "") {
             sent = text
             sentTimer.restart()
@@ -77,7 +85,7 @@ QtObject {
     }
     readonly property Timer pendingTimer: Timer {
         interval: 1000
-        onTriggered: st.newTabPending = false
+        onTriggered: { st.newTabPending = false; st.pendingNav = "" }
     }
 
     // ---------- вкладки ----------
@@ -120,6 +128,7 @@ QtObject {
         const now = Date.now()
         if (t.id !== active || newTabPending) {
             newTabPending = false
+            pendingNav = ""
             pendingTimer.stop()
             naomiWeb.send({ type: "activate", id: t.id })
         } else if (!t.pinned && tabClickId === t.id && now - tabClickAt < DeskStyle.doubleClickMs) {
@@ -170,6 +179,11 @@ QtObject {
         if (newTabPending && id !== pendingFrom) {
             newTabPending = false
             pendingTimer.stop()
+            if (pendingNav !== "") {
+                const nav = pendingNav
+                pendingNav = ""
+                naomiWeb.send({ type: "navigate", id: id, text: nav })
+            }
         }
         const t = tabs.find(o => o.id === id)
         if (sent && t && t.url !== "")

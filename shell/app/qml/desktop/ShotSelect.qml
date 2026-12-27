@@ -61,6 +61,7 @@ MouseArea {
         selecting = false
         taken(area)
     }
+    onCanceled: pulling = false
 
     // Рамка — в пикселях кадра (то же округление, что у снимка: round(x·s)): каждая сторона — ровно один пиксель
     readonly property real s: naomiDesk.pixelScale   // как сцена ложится в кадр (DesktopScreen::pixelScale)

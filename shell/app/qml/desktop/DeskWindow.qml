@@ -40,6 +40,8 @@ Item {
             return
         closing = true
         shown = false
+        if (opacity === 0)
+            Qt.callLater(closed)
     }
     function toggleMaximize() {
         if (!maximized) {

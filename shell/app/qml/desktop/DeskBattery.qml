@@ -64,7 +64,7 @@ QtObject {
 
     function take(s) {
         const now = Date.now()
-        if (!known || now - takenAt > 120000) {
+        if (!known || now < takenAt || now - takenAt > 120000) {
             // первое — среднее датчика (мгновенный ток может прийти всплеском); после смены зарядки — нынешний
             currentMa = reseed ? s.currentMa : s.currentAvgMa
             known = true
@@ -89,13 +89,13 @@ QtObject {
         running: b.live && (b.open || !b.plugged)
         repeat: true
         triggeredOnStart: true
-        onTriggered: naomiPhone.battery.call("Sample", [], s => b.take(s))
+        onTriggered: naomiPhone.battery.call("Sample", [], s => { if (b) b.take(s) })
     }
 
     function loadHistory() {
         const r = range
         naomiPhone.battery.call("History", r === "week" ? [7 * 86400, 168] : [86400, 96], h => {
-            if (b.range === r)
+            if (b && b.range === r)
                 b.history = h
         })
     }

@@ -12,9 +12,10 @@ Item {
     property bool lit: false            // под мышью или окно открыто — светлее, как у соседних значков
     property font font                  // шрифт надписей панели
 
+    readonly property bool has: !!battery
     readonly property color ink: lit ? DeskStyle.text : DeskStyle.muted
-    readonly property color tone: battery.low ? DeskStyle.bad : battery.plugged ? DeskStyle.teal : ink
-    readonly property string label: !battery.plugged && battery.clockText !== "" ? battery.clockText : battery.percent + "%"
+    readonly property color tone: has && battery.low ? DeskStyle.bad : has && battery.plugged ? DeskStyle.teal : ink
+    readonly property string label: has && !battery.plugged && battery.clockText !== "" ? battery.clockText : (has ? battery.percent : 0) + "%"
 
     // корпус: 18 × 10 по середине линии (1,5), скругление 2,4; пупочка 1,5 × 4,5; заливка — внутри с зазором 1,5
     readonly property real bodyW: 19.5
@@ -31,7 +32,7 @@ Item {
         verticalAlignment: Text.AlignVCenter
         font: icon.font
         text: icon.label
-        color: icon.battery.low ? DeskStyle.bad : icon.ink
+        color: icon.has && icon.battery.low ? DeskStyle.bad : icon.ink
     }
     Rectangle {   // корпус
         id: body
@@ -55,14 +56,14 @@ Item {
     Rectangle {   // заливка по заряду: внутри 13,5 × 5,5
         x: body.x + 3
         anchors.verticalCenter: parent.verticalCenter
-        width: icon.battery.percent > 0 ? Math.max(1.2, 13.5 * Math.min(100, icon.battery.percent) / 100) : 0
+        width: icon.has && icon.battery.percent > 0 ? Math.max(1.2, 13.5 * Math.min(100, icon.battery.percent) / 100) : 0
         height: 5.5
         radius: 1
         color: icon.tone
     }
     Shape {   // молния поверх корпуса: сначала прорезь цвета панели, потом сама молния
         id: bolt
-        visible: icon.battery.plugged
+        visible: icon.has && icon.battery.plugged
         x: body.x + body.width / 2
         y: icon.height / 2
         preferredRendererType: Shape.CurveRenderer

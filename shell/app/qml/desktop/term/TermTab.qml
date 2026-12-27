@@ -136,6 +136,6 @@ Item {
             else
                 tab.pressed(m.button)
         }
-        onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) tab.doubleClicked() }
+        onDoubleClicked: (m) => { if (m.button === Qt.LeftButton && !tab.overClose) tab.doubleClicked() }
     }
 }

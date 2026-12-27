@@ -62,10 +62,13 @@ Item {
                 if (mode === "display") {
                     pop.codes = Object.assign({}, pop.codes, { [address]: args[2] })
                 } else if (mode === "confirm") {
-                    if (pop.ours[address])
+                    if (pop.ours[address]) {
+                        pop.ours = pop.without(pop.ours, address)
                         pop.bt.call("ConfirmPairing", [true])
+                    }
                 } else if (address === "") {   // cancel: вопрос ушёл у всех
                     pop.codes = {}
+                    pop.ours = {}
                 } else {
                     pop.codes = pop.without(pop.codes, address)
                     pop.ours = pop.without(pop.ours, address)
@@ -89,6 +92,7 @@ Item {
             openAnim.stop()
             closeT = 0
             closeAnim.restart()
+            ours = {}
             if (bt.discovering)   // panel_close: закрыли окно — поиск остановлен
                 bt.call("StopScan")
         }

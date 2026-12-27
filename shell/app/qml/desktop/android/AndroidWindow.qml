@@ -57,7 +57,8 @@ FocusScope {
     function closeButton(mods) {
         if (mods & Qt.ShiftModifier) {
             closeAsked = true
-            toplevel.sendClose()
+            if (toplevel)
+                toplevel.sendClose()
         } else {
             minimized = true
         }

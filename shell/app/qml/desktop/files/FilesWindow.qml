@@ -179,7 +179,7 @@ DeskWindow {
             Keys.onReturnPressed: fw.endRename(true)
             Keys.onEnterPressed: fw.endRename(true)
             Keys.onEscapePressed: fw.endRename(false)
-            onActiveFocusChanged: if (!activeFocus && fw.renameField === rf) Qt.callLater(() => fw.endRename(true))
+            onActiveFocusChanged: if (!activeFocus && fw.renameField === rf) Qt.callLater(() => { if (fw) fw.endRename(true) })
             Component.onCompleted: {
                 fw.renameField = rf
                 forceActiveFocus()
@@ -237,6 +237,7 @@ DeskWindow {
         selectPath(from)   // наверх — выделена папка, из которой пришли
     }
     function setMode(m) {
+        endRename(true)
         mode = m
         naomiFiles.setSetting("view/mode", m)
         if (cursor >= 0)
@@ -333,6 +334,8 @@ DeskWindow {
             setSelection(keep)
         if (cursor >= files.count)
             cursor = files.count - 1
+        if (anchorRow >= files.count)
+            anchorRow = files.count - 1
     }
     function reveal(row) {
         view.positionViewAtIndex(row, GridView.Contain)
@@ -355,7 +358,7 @@ DeskWindow {
     }
 
     // ---------- стрелки ----------
-    readonly property int cols: listMode ? 1 : Math.max(1, Math.floor(gridView.width / gridView.cellWidth))
+    readonly property int cols: listMode ? 1 : gridView.columns
     function moveTo(row, extend) {
         if (files.count === 0)
             return
@@ -639,6 +642,13 @@ DeskWindow {
         }
         pressRow = -1
     }
+    function itemCancel() {
+        if (dragging) {
+            dragging = false
+            desk.dragEnd(Qt.point(-1, -1))
+        }
+        pressRow = -1
+    }
 
     // ---------- перетаскивание: куда бросят (зовёт стол) ----------
     property string dropKey          // что подсвечено: путь папки или «place:путь»
@@ -788,7 +798,7 @@ DeskWindow {
                             fw.say("НЕТ ТАКОЙ ПАПКИ")
                         }
                     }
-                    onActiveFocusChanged: if (!activeFocus) Qt.callLater(() => { pathEdit.active = false })
+                    onActiveFocusChanged: if (!activeFocus) Qt.callLater(() => { if (pathEdit) pathEdit.active = false })
                 }
             }
         }
@@ -819,7 +829,7 @@ DeskWindow {
         anchors.fill: parent
         Keys.onPressed: (e) => fw.key(e)
     }
-    onActiveChanged: if (active && !renaming && !pathEdit.active) keys.forceActiveFocus()
+    onActiveChanged: if (active && !renaming && !pathEdit.active) (confirm.visible ? confirmKeys : keys).forceActiveFocus()
 
     // ---------- слева: места (фон — окна: у края окна ничего своего не рисуется) ----------
     Item {
@@ -910,6 +920,7 @@ DeskWindow {
                 autoScroll.dy = m.y < 0 ? -12 : m.y > height ? 12 : 0
             }
             onReleased: { banding = false; autoScroll.dy = 0 }
+            onCanceled: { banding = false; autoScroll.dy = 0 }
             // колесо и трекпад (WheelHandler столу событий колеса не получает — проверено, MouseArea получает)
             onWheel: (e) => fw.scrollBy(e.pixelDelta.y !== 0 ? -e.pixelDelta.y : -e.angleDelta.y / 120 * 60)
             function toContent(x, y) {   // точка вида → точка содержимого
@@ -924,7 +935,12 @@ DeskWindow {
             interval: 16
             repeat: true
             running: dy !== 0 && bgMouse.banding
-            onTriggered: { fw.scrollBy(dy); band.to.y += dy; band.update() }
+            onTriggered: {
+                const v = fw.view, y0 = v.contentY
+                fw.scrollBy(dy)
+                band.to.y += v.contentY - y0
+                band.update()
+            }
         }
 
         // ---------- плитка ----------
@@ -1015,6 +1031,7 @@ DeskWindow {
                     onPressed: (m) => fw.itemPress(tile.index, m, mapToItem(fw.desk, m.x, m.y))
                     onPositionChanged: (m) => { if (pressed) fw.itemMove(mapToItem(fw.desk, m.x, m.y)) }
                     onReleased: (m) => fw.itemRelease(tile.index, m, mapToItem(fw.desk, m.x, m.y))
+                    onCanceled: fw.itemCancel()
                     onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) fw.openRow(tile.index) }
                 }
                 Loader {
@@ -1142,6 +1159,7 @@ DeskWindow {
                         onPressed: (m) => fw.itemPress(row.index, m, mapToItem(fw.desk, m.x, m.y))
                         onPositionChanged: (m) => { if (pressed) fw.itemMove(mapToItem(fw.desk, m.x, m.y)) }
                         onReleased: (m) => fw.itemRelease(row.index, m, mapToItem(fw.desk, m.x, m.y))
+                        onCanceled: fw.itemCancel()
                         onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) fw.openRow(row.index) }
                     }
                     FileIcon {

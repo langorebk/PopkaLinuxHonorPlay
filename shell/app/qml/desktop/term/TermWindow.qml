@@ -44,6 +44,8 @@ Item {
             return
         closing = true
         shown = false
+        if (opacity === 0)
+            closed()
     }
     // перетаскивание файлов (Desktop.qml): пути — в строку, каждый в кавычках, как их вставил бы терминал Linux
     function dragOver(p) {}

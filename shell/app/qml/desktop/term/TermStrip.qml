@@ -67,10 +67,10 @@ Item {
                 info: slot.info || { id: -1, label: "", pinned: false, running: false, cwd: "" }
                 isActive: slot.info !== null && slot.info.id === strip.active
                 renaming: slot.info !== null && slot.info.id === strip.renaming
-                onPressed: (button) => strip.tabPressed(slot.info.id, button)
-                onDoubleClicked: strip.tabDoubleClicked(slot.info.id)
-                onCloseClicked: strip.tabClosed(slot.info.id)
-                onRenamed: (name) => strip.tabRenamed(slot.info.id, name)
+                onPressed: (button) => { if (slot.info) strip.tabPressed(slot.info.id, button) }
+                onDoubleClicked: { if (slot.info) strip.tabDoubleClicked(slot.info.id) }
+                onCloseClicked: { if (slot.info) strip.tabClosed(slot.info.id) }
+                onRenamed: (name) => { if (slot.info) strip.tabRenamed(slot.info.id, name) }
                 onRenameCancelled: strip.renameCancelled()
             }
         }

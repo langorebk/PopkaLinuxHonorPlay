@@ -108,7 +108,7 @@ FocusScope {
             id: row
             required property int index
             readonly property var b: list.items[index] || { id: -1, title: "", url: "", icon: "" }
-            readonly property bool edit: list.editing === b.id
+            readonly property bool edit: list.editing >= 0 && list.editing === b.id
             readonly property bool hovered: area.containsMouse
             readonly property real penX: 208 - 30
             readonly property real trashX: penX - 24          // корзина — левее ручки, через N_ITEM_GAP

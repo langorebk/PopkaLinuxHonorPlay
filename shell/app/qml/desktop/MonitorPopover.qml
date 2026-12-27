@@ -365,7 +365,10 @@ Item {
                         onPressed: (e) => apply(e.x)
                         onPositionChanged: (e) => { if (pressed) apply(e.x) }
                         onWheel: (e) => {   // колесо над шкалой — ±5 за щелчок
-                            const step = (e.pixelDelta.y !== 0 ? e.pixelDelta.y : e.angleDelta.y / 120 * 100) > 0 ? 5 : -5
+                            const d = e.pixelDelta.y !== 0 ? e.pixelDelta.y : e.angleDelta.y
+                            if (d === 0)
+                                return
+                            const step = d > 0 ? 5 : -5
                             naomiStream.setScreenLight(row.scr.id, false, Math.max(1, Math.min(100, (row.scr.lightLevel || 60) + step)))
                         }
                     }
