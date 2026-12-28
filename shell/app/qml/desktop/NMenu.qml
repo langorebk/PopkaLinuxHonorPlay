@@ -69,7 +69,7 @@ Item {
     Behavior on opacity { NumberAnimation { duration: menu.open ? 180 : 140; easing.type: Easing.OutCubic } }
     Behavior on scale { NumberAnimation { duration: menu.open ? 180 : 140; easing.type: Easing.OutCubic } }
 
-    MouseArea { anchors.fill: parent }   // щелчок по самому меню — не мимо него
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (e) => {} }   // щелчок и колесо по меню — не мимо него
 
     readonly property real innerW: width - 2 * DeskStyle.padX
     readonly property int icon: DeskStyle.appH   // SYS_ICON

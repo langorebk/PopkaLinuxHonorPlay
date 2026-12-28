@@ -86,7 +86,7 @@ DeskWindow {
             video.open(p)
             if (fresh) {
                 // окно — по первому кадру (он через 0,15–0,3 с), не дольше 600 мс
-                place(Qt.size(Math.round(desk.width * 0.6), Math.round(desk.height * 0.6)), true)
+                place(desk ? Qt.size(Math.max(480, Math.round(desk.width * 0.6)), Math.max(280, Math.round(desk.height * 0.6))) : Qt.size(640, 360), true)
                 waitingFrame = true
                 frameWait.restart()
             }
@@ -186,7 +186,7 @@ DeskWindow {
     readonly property point origin: Qt.point(x + (parent ? parent.x : 0), y + (parent ? parent.y : 0) + barH)
     function rectFor(pw, ph) {
         const cw = canvas.width, ch = canvas.height, ox = origin.x, oy = origin.y
-        if (pw <= 0 || ph <= 0 || cw <= 0 || ch <= 0)
+        if (!(pw > 0) || !(ph > 0) || !(cw > 0) || !(ch > 0) || !(s > 0))
             return Qt.rect(0, 0, 0, 0)
         const iw = pw / s, ih = ph / s
         let k = Math.min(cw / iw, ch / ih)
@@ -349,7 +349,7 @@ DeskWindow {
                 property string file: ""
                 readonly property var fi: file ? pv.infoOf(file) : null
                 readonly property bool current: file !== "" && file === pv.path && pv.kind === "image" && !pv.info.animated
-                readonly property rect box: current ? pv.rectFor(fi.width, fi.height) : Qt.rect(0, 0, 0, 0)
+                readonly property rect box: current && fi ? pv.rectFor(fi.width, fi.height) : Qt.rect(0, 0, 0, 0)
                 visible: current && status === Image.Ready
                 x: box.x; y: box.y; width: box.width; height: box.height
                 source: file ? pv.url(file) : ""
@@ -413,11 +413,11 @@ DeskWindow {
             readonly property real x0: Math.max(canvas.videoBox.x, 0)
             readonly property real x1: Math.min(canvas.videoBox.x + canvas.videoBox.width, canvas.width)
             readonly property real y1: Math.min(canvas.videoBox.y + canvas.videoBox.height, canvas.height)
-            x: x0; y: y1 - 3; width: x1 - x0; height: 3   // VIDEO_BAR_H
+            x: x0; y: y1 - 3; width: Math.max(0, x1 - x0); height: 3   // VIDEO_BAR_H
             Rectangle { anchors.fill: parent; color: Qt.rgba(1, 1, 1, 0.06) }
             Rectangle {
                 height: parent.height
-                width: parent.width * (pv.video.duration > 0 ? Math.min(1, pv.video.position / pv.video.duration) : 0)
+                width: parent.width * (pv.video.duration > 0 ? Math.max(0, Math.min(1, pv.video.position / pv.video.duration)) : 0)
                 color: DeskStyle.amberA(0.75)
             }
         }
@@ -624,6 +624,11 @@ DeskWindow {
             if (it && keep.indexOf(it.file) < 0 && it.file !== path)
                 return it
         }
-        return slots.itemAt(0)
+        for (let i = 0; i < slots.count; ++i) {
+            const it = slots.itemAt(i)
+            if (it && it.file !== path)
+                return it
+        }
+        return null
     }
 }

@@ -79,5 +79,5 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 
 - Prior commit `a18ee60`: **60 verified fixes** (`BUG_FIX_LOG.md`)
 - Session `1bca510..9c7a3f7`: **18 verified fixes** (`ShellView` crash, split/float exclusivity, `Recents` scrim/scroll/hold-timer, `VolumeOsd` auto-show, `Settings.location`, `wl_subsurface` 1/2.75 double-scale, `naomi-sandbox` DNS & warm resume, `SetHeroPhone` overlap, `start_popka.sh` `wpa_supplicant -u` guard, `cor-wifi.py` `p2p_disabled=1`, `charge.cpp` `qBound`, `sandbox_store.cpp` `beginBusy`/`--`/JSON, `camera_stub.cpp` `QSGNode`, `kernel v6` `CONFIG_BT_HCIVHCI=y`)
-- Current Wave 1-43 batch: **710 verified fixes** (prior 702 through Wave 42 + Wave 43 Pass 10C **+8**: `power.cpp` `goDark`/`attach`/overflow/`KeyRelease`, `web_settings.cpp` allow+3p, `main_mainline.cpp` `display()`, `app_launcher.cpp` `m_closing`, `display_stats.cpp` `m_meter.attached()`).
-- **Total verified & live-deployed: 788 real fixes** (zero padded/fake entries)
+- Current Wave 1-45 batch: **736 verified fixes** (prior 725 through Wave 44 + Wave 45 Pass 10A **+11**: `PreviewWindow.qml` `+5`, `FilesWindow.qml` `+5`, `FilesMenu.qml` `+1`).
+- **Total verified & live-deployed: 814 real fixes** (zero padded/fake entries)

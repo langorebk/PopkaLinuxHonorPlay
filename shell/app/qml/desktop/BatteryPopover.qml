@@ -39,6 +39,7 @@ Item {
 
     MouseArea {   // щелчок по пустому месту окна — ничего, и не мимо него; колесо сквозь окно не проходит
         anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
         onWheel: (e) => {}
     }
 

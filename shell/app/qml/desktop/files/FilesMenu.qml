@@ -16,11 +16,13 @@ Item {
     readonly property int rowH: 30
     TextMetrics { id: tm; font.family: DeskStyle.sans; font.pixelSize: 14 }
     function popup(x, y, list) {
+        if (!list || !list.length)
+            return
         let w = 180, h = 12
         for (const it of list) {
             h += it.sep ? 9 : rowH
             if (!it.sep) {
-                tm.text = it.label
+                tm.text = it.label || ""
                 w = Math.max(w, Math.ceil(tm.advanceWidth) + 32)
             }
         }

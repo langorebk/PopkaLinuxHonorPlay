@@ -379,14 +379,16 @@ DeskWindow {
 
     // ---------- открыть ----------
     function openRow(row) {
-        if (files.trash || row < 0)
+        if (files.trash || row < 0 || row >= files.count)
             return
         const it = files.get(row)
+        if (!it || !it.path)
+            return
         if (it.isDir)
             go(it.path)
-        else if (naomiPreview.previewable(it.path))
-            desk.openPreview(fw, it.path)   // фото и видео — «Просмотр»
-        else
+        else if (naomiPreview.previewable(it.path)) {
+            if (desk) desk.openPreview(fw, it.path)   // фото и видео — «Просмотр»
+        } else
             say("НЕЧЕМ ОТКРЫТЬ")
     }
     function openSelected() {
@@ -507,8 +509,9 @@ DeskWindow {
         keys.forceActiveFocus()
     }
     function renameSelected() {
-        if (selCount === 1 && realDir)
-            startRename(selectedPaths()[0])
+        const paths = selectedPaths()
+        if (paths.length === 1 && realDir)
+            startRename(paths[0])
     }
 
     // ---------- меню ----------
@@ -1583,7 +1586,7 @@ DeskWindow {
         case Qt.Key_Space:   // «Просмотр»: открыть выделенное, открыт — закрыть
             if (none) {
                 const row = cursor >= 0 ? cursor : firstSelected()
-                desk.togglePreview(fw, row >= 0 ? files.pathAt(row) : "")
+                if (desk) desk.togglePreview(fw, row >= 0 ? files.pathAt(row) : "")
                 return
             }
             break

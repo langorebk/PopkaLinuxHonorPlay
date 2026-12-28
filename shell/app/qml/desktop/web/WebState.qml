@@ -58,6 +58,7 @@ QtObject {
             return
         if (newTabPending) {
             pendingNav = text
+            pendingTimer.restart()
             sent = text
             sentTimer.restart()
             raiseRequested()
@@ -123,6 +124,8 @@ QtObject {
             tabMenu(t.id)
             return
         }
+        if (button !== Qt.LeftButton)
+            return
         if (focused)
             blurField(false)
         const now = Date.now()

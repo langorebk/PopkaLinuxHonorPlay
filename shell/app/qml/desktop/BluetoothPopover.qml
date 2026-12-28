@@ -52,13 +52,15 @@ Item {
     Connections {
         target: pop.bt
         function onBusSignal(name, args) {
+            if (!args || args.length === 0)
+                return
             const address = args[0]
             if (name === "Failed") {
-                pop.errors = Object.assign({}, pop.errors, { [address]: args[1] })
+                pop.errors = Object.assign({}, pop.errors, { [address]: args.length > 1 ? args[1] : "" })
                 pop.codes = pop.without(pop.codes, address)
                 pop.ours = pop.without(pop.ours, address)
             } else if (name === "Pairing") {
-                const mode = args[3]
+                const mode = args.length > 3 ? args[3] : ""
                 if (mode === "display") {
                     pop.codes = Object.assign({}, pop.codes, { [address]: args[2] })
                 } else if (mode === "confirm") {
@@ -104,7 +106,7 @@ Item {
     scale: open ? 0.98 + 0.02 * (1 - Math.pow(1 - openT, 3)) : 1 - 0.01 * (1 - Math.pow(1 - closeT, 3))
     opacity: open ? 1 : (Math.exp(-closeT * 150 / 38) - Math.exp(-150 / 38)) / (1 - Math.exp(-150 / 38))
 
-    MouseArea { anchors.fill: parent }   // щелчок по пустому месту окна — ничего, и не мимо него
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (e) => {} }   // щелчок и колесо по окну — не мимо него
 
     DeskModule { anchors.fill: parent }
 

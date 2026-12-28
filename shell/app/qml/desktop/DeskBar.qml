@@ -176,13 +176,15 @@ Item {
         id: androidRow
         x: bar.pinnedRight + DeskStyle.itemGap
         y: bar.by
+        width: Math.max(0, bar.webSepRight - x)
+        clip: true
         spacing: DeskStyle.itemGap
         Repeater {
             model: bar.androidApps
             delegate: BarItem {
                 id: appItem
                 required property var modelData
-                readonly property string label: modelData.name.toUpperCase()
+                readonly property string label: (modelData.name || "").toUpperCase()
                 TextMetrics { id: appWidth; font: time.font; text: appItem.label }
                 // как у FILE и WEB: по видимым буквам (межбуквенный интервал шрифт панели уже содержит); подпись —
                 // своей шириной, многоточие — только длинной (у FILE за краем последней буквы — ещё интервал)

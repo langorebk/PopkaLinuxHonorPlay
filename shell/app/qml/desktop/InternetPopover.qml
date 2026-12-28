@@ -201,7 +201,7 @@ Item {
     scale: open ? 0.98 + 0.02 * (1 - Math.pow(1 - openT, 3)) : 1 - 0.01 * (1 - Math.pow(1 - closeT, 3))
     opacity: open ? 1 : (Math.exp(-closeT * 150 / 38) - Math.exp(-150 / 38)) / (1 - Math.exp(-150 / 38))
 
-    MouseArea { anchors.fill: parent }   // щелчок по пустому месту окна — ничего, и не мимо него
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (e) => {} }   // щелчок и колесо по окну — не мимо него
 
     DeskModule { anchors.fill: parent }
 

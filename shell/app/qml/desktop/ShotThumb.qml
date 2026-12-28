@@ -94,7 +94,7 @@ Item {
             fillColor: "transparent"
             strokeColor: DeskStyle.amberA(DeskStyle.line)
             strokeWidth: 1
-            PathPolyline { path: DeskStyle.outline(0.5, 0.5, th.width - 1, th.height - 1, th.e) }
+            PathPolyline { path: th.width > 1 && th.height > 1 ? DeskStyle.outline(0.5, 0.5, th.width - 1, th.height - 1, th.e) : [] }
         }
     }
     MouseArea {
@@ -102,6 +102,7 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.AllButtons
+        onWheel: (e) => {}
         cursorShape: Qt.PointingHandCursor
         onClicked: (m) => {
             if (m.button !== Qt.LeftButton)

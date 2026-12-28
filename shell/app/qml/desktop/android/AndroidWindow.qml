@@ -303,15 +303,16 @@ FocusScope {
         }
         MouseArea {   // нажали — окно наверх; тащат — стол; двойной щелчок — развернуть и обратно
             anchors.fill: parent
-            acceptedButtons: Qt.LeftButton
+            acceptedButtons: Qt.AllButtons
             onPressed: (m) => {
+                if (m.button !== Qt.LeftButton) return
                 win.pressedAt(mapToItem(win, m.x, m.y))
                 mover.press(mapToItem(mover, m.x, m.y))
             }
-            onPositionChanged: (m) => mover.drag(mapToItem(mover, m.x, m.y))
-            onReleased: mover.release()
+            onPositionChanged: (m) => { if (m.buttons & Qt.LeftButton) mover.drag(mapToItem(mover, m.x, m.y)) }
+            onReleased: (m) => { if (m.button === Qt.LeftButton) mover.release() }
             onCanceled: mover.release()
-            onDoubleClicked: mover.toggleMaximized()
+            onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) mover.toggleMaximized() }
         }
         WinButton {   // на весь экран — как у браузера: кнопка переезжает на панель стола
             x: caption.width - 6 - 2 * 30 - 2; y: (caption.h - 30) / 2

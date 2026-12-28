@@ -26,7 +26,8 @@ MouseArea {
     readonly property int minSize: 4   // SHOT_MIN
     visible: selecting
     hoverEnabled: true
-    acceptedButtons: Qt.LeftButton | Qt.RightButton
+    acceptedButtons: Qt.AllButtons
+    onWheel: (e) => {}
     cursorShape: Qt.CrossCursor
 
     property bool pulling: false

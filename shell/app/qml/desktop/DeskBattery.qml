@@ -64,15 +64,18 @@ QtObject {
 
     function take(s) {
         const now = Date.now()
-        if (!known || now < takenAt || now - takenAt > 120000) {
+        const rawMa = Number(s.currentMa)
+        const rawAvg = Number(s.currentAvgMa)
+        if (!known || !isFinite(currentMa) || now < takenAt || now - takenAt > 120000) {
             // первое — среднее датчика (мгновенный ток может прийти всплеском); после смены зарядки — нынешний
-            currentMa = reseed ? s.currentMa : s.currentAvgMa
-            known = true
+            const seed = reseed ? rawMa : (isFinite(rawAvg) ? rawAvg : rawMa)
+            currentMa = isFinite(seed) ? seed : 0
+            known = isFinite(seed)
             if (reseed)
                 settleUntil = now + 20000
-        } else {
+        } else if (isFinite(rawMa)) {
             const dt = Math.min(30, (now - takenAt) / 1000)
-            currentMa += (s.currentMa - currentMa) * (1 - Math.exp(-dt / (now < settleUntil ? 5 : 60)))
+            currentMa += (rawMa - currentMa) * (1 - Math.exp(-dt / (now < settleUntil ? 5 : 60)))
         }
         reseed = false
         settling = now < settleUntil
