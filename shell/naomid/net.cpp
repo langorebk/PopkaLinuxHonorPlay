@@ -101,7 +101,7 @@ QString Net::SshInterface(uint port)
             if (!has)
                 continue;
             for (unsigned long inode : mine)
-                if (auto it = socks.find(inode); it != socks.end() && it->second.port == 22)
+                if (auto it = socks.find(inode); it != socks.end() && it->second.port == 22 && it->second.ip != 0)
                     local = it->second.ip;
         }
         closedir(proc);

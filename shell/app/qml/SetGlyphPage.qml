@@ -51,7 +51,7 @@ SetPage {
         const current = ++revision
         const frame = light.map(level => String(Math.round(level * 255 / 100)))
         glyph.call("SetFrame", [frame], ok => {
-            if (alive && current === revision)
+            if (page && page.alive && current === revision)
                 writeFailed = !ok
         })
     }
@@ -61,7 +61,7 @@ SetPage {
         const current = ++recordingRevision
         const level = recordingOn ? Math.round(recordingLevel * recordingLimit / 100) : 0
         glyph.call("SetRecording", [level], ok => {
-            if (alive && current === recordingRevision)
+            if (page && page.alive && current === recordingRevision)
                 recordingFailed = !ok
         })
     }
@@ -278,7 +278,7 @@ SetPage {
                                 required property int index
                                 readonly property bool selected: page.selectedSegment === index
                                 readonly property bool lit: page.light[index + 4] > 0
-                                width: Math.floor((keys.width - (keys.columns - 1) * keys.spacing) / keys.columns)
+                                width: Math.max(0, Math.floor((keys.width - (keys.columns - 1) * keys.spacing) / keys.columns))
                                 height: 46
                                 radius: 10
                                 color: selected ? Theme.amberFaint : Theme.surface

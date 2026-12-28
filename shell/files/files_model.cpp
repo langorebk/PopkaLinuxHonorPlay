@@ -238,7 +238,7 @@ QList<FilesModel::Item> FilesModel::load() const
                 info.seek(0);
                 for (const QByteArray &line : info.readAll().split('\n'))
                     if (line.startsWith("Path="))
-                        it.name = QFileInfo(QUrl::fromPercentEncoding(line.mid(5))).fileName();
+                        it.name = QFileInfo(QDir::cleanPath(QUrl::fromPercentEncoding(line.mid(5).trimmed()))).fileName();
             }
             items.append(it);
         }
@@ -328,7 +328,8 @@ void FilesModel::apply(QList<Item> items, bool reset)
                     endMoveRows();
                 }
                 const Item &o = m_items[i], &n = items[i];
-                if (o.size != n.size || o.date != n.date || o.name != n.name) {
+                if (o.size != n.size || o.date != n.date || o.name != n.name
+                    || o.dir != n.dir || o.type != n.type || o.dateText != n.dateText) {
                     m_items[i] = n;
                     emit dataChanged(index(i), index(i));
                 }

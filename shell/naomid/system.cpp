@@ -23,6 +23,8 @@ bool dispatchNonSystemd(const QString &systemctlArg, const char *fallbackCmd)
         if (::syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
                       LINUX_REBOOT_CMD_RESTART2, "bootloader") == 0)
             return true;
+        qCWarning(lcSystem, "SYS_reboot(bootloader) failed — refusing normal reboot fallback");
+        return false;
     }
     const QString bb = QStandardPaths::findExecutable(QStringLiteral("busybox"));
     if (!bb.isEmpty() && QProcess::startDetached(bb, {QString::fromLatin1(fallbackCmd), QStringLiteral("-f")}, QStringLiteral("/"))) {
@@ -66,6 +68,7 @@ bool tryPower(const QString &systemctlArg, const QStringList &sysArgs, const cha
                     *done = true;
                     timer->stop();
                     proc->deleteLater();
+                    QTimer::singleShot(15000, [] { g_powerBusy = false; });
                     return;
                 }
                 qCWarning(lcSystem, "systemctl '%s' exited %d, trying fallback", qPrintable(systemctlArg), code);

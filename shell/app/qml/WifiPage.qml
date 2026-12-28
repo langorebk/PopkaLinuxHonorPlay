@@ -33,13 +33,14 @@ Item {
         if (mode === "password") {
             password.text = ""
             show.on = false
-            Qt.callLater(() => { if (root.active && root.sheetMode === "password") { password.forceActiveFocus(); Qt.inputMethod.show() } })
+            Qt.callLater(() => { if (root && root.active && root.sheetMode === "password") { password.forceActiveFocus(); Qt.inputMethod.show() } })
         } else {
             Qt.inputMethod.hide()
         }
     }
     function closeSheet() {
         sheetMode = ""
+        password.text = ""
         Qt.inputMethod.hide()
         if (root.active)
             root.forceActiveFocus()
@@ -86,6 +87,13 @@ Item {
         }
     }
     onActiveChanged: if (!active && sheetMode !== "") closeSheet()
+    Connections {
+        target: root.wifi
+        function onEnabledChanged() {
+            if (!(root.wifi && root.wifi.enabled) && root.sheetMode !== "")
+                root.closeSheet()
+        }
+    }
 
     Rectangle { anchors.fill: parent; color: Theme.canvas }
 

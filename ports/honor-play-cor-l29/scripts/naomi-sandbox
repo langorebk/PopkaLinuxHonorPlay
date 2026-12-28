@@ -1062,6 +1062,11 @@ def launch(pkg: str, restart: bool = False) -> dict:
             "WAYLAND_DISPLAY": "wayland-naomi",
         }
         log_path = os.path.join(RUN_DIR, f"{pkg}.log")
+        try:
+            if os.path.exists(log_path) and os.path.getsize(log_path) > 512 * 1024:
+                os.replace(log_path, log_path + ".old")
+        except OSError:
+            pass
         with open(log_path, "wb") as log_f:
             proc = subprocess.Popen(
                 ["ip", "netns", "exec", ns, "unshare", "-m", "-p", "-i", "-u", "-f", "--mount-proc", "/bin/sh", "-c", inner],
@@ -1153,6 +1158,11 @@ def launch(pkg: str, restart: bool = False) -> dict:
             "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1",
         }
         log_path = os.path.join(RUN_DIR, f"{pkg}.log")
+        try:
+            if os.path.exists(log_path) and os.path.getsize(log_path) > 512 * 1024:
+                os.replace(log_path, log_path + ".old")
+        except OSError:
+            pass
         with open(log_path, "wb") as log_f:
             proc = subprocess.Popen(
                 ["ip", "netns", "exec", ns, "unshare", "-m", "-p", "-i", "-u", "-f", "--mount-proc", "/bin/sh", "-c", inner],

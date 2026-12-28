@@ -19,7 +19,7 @@ public:
     // сжимает тем быстрее, чем она выше (2400 × 1348: 75 — 11,2 мс, 120 — 8,6, 150 — 7,9)
     static int maxOperatingRate(int width, int height)
     {
-        const int blocks = ((width + 15) / 16) * ((height + 15) / 16);
+        const int blocks = std::max(1, ((std::max(1, width) + 15) / 16) * ((std::max(1, height) + 15) / 16));
         return std::clamp(1958400 * 98 / 100 / blocks, 30, 240);
     }
     // То же, но с местом для декодеров. Видеокодек у телефона один, и запас его частоты делят все сеансы: каждый
@@ -29,13 +29,13 @@ public:
     // мерили, 120 и 100 — идёт); цена — сжатие 8,7 → 9,8 мс. Доля — нагрузка кадра 2400 × 1348 на 120
     static int sharedOperatingRate(int width, int height)
     {
-        const int blocks = ((width + 15) / 16) * ((height + 15) / 16);
+        const int blocks = std::max(1, ((std::max(1, width) + 15) / 16) * ((std::max(1, height) + 15) / 16));
         return std::clamp(1530000 / blocks, 30, maxOperatingRate(width, height));
     }
     // То, что осталось кадру, когда другие программы заняли taken блоков в секунду (гости кодека)
     static int leftOperatingRate(int width, int height, int taken)
     {
-        const int blocks = ((width + 15) / 16) * ((height + 15) / 16);
+        const int blocks = std::max(1, ((std::max(1, width) + 15) / 16) * ((std::max(1, height) + 15) / 16));
         return std::clamp((1958400 * 98 / 100 - taken) / blocks, 30, maxOperatingRate(width, height));
     }
 

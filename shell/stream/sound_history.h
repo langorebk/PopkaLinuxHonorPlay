@@ -17,8 +17,12 @@ public:
     // кусок вперемешку по каналам → моно (среднее каналов)
     void push(const float *data, size_t frames, int channels)
     {
+        if (!data || channels <= 0)
+            return;
         std::lock_guard lock(m_m);
         const size_t size = m_ring.size();
+        if (size == 0)
+            return;
         const float k = 1.f / float(channels);
         for (size_t i = 0; i < frames; ++i) {
             float v = 0;
@@ -36,7 +40,7 @@ public:
     size_t latest(float *out, size_t n, int64_t maxAgeUs) const
     {
         std::lock_guard lock(m_m);
-        if (!m_filled || nowUs() - m_lastUs > maxAgeUs)
+        if (!out || !m_filled || m_ring.empty() || nowUs() - m_lastUs > maxAgeUs)
             return 0;
         const size_t size = m_ring.size();
         n = std::min(n, m_filled);

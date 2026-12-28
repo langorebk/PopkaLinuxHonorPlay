@@ -143,6 +143,12 @@ def connect(ssid: str, psk: str = ""):
             f"{net_cfg}\n"
         )
     os.chmod(CONF, 0o600)
+    try:
+        if os.path.exists(LOG) and os.path.getsize(LOG) > 512 * 1024:
+            with open(LOG, "wb"):
+                pass
+    except OSError:
+        pass
     rc, _, err = run(
         ["wpa_supplicant", "-B", "-Dnl80211", f"-i{IFACE}", "-c", CONF, "-f", LOG],
         timeout=10,

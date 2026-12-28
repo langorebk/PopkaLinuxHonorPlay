@@ -295,7 +295,7 @@ DeskWindow {
             id: nameText
             x: 16
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, parent.width - x - 120)
+            width: Math.max(0, Math.min(implicitWidth, parent.width - x - 120))
             text: pv.info.name || ""
             elide: Text.ElideMiddle
             font.family: DeskStyle.sans
@@ -378,7 +378,7 @@ DeskWindow {
             readonly property rect box: pv.kind === "image" ? pv.rectFor(pv.info.width, pv.info.height) : Qt.rect(0, 0, 0, 0)
             visible: pv.kind === "image" && !pv.info.animated && !pv.imageReady && status === Image.Ready
             x: box.x; y: box.y; width: box.width; height: box.height
-            source: pv.kind === "image" && !pv.imageReady ? pv.url(pv.info.path) : ""
+            source: pv.kind === "image" && !pv.info.animated && !pv.imageReady && pv.info.path ? pv.url(pv.info.path) : ""
             sourceSize: Qt.size(192, 144)   // как у плитки (FileIcon): тот же ключ кэша Qt
             fillMode: Image.PreserveAspectFit
             asynchronous: true
@@ -388,7 +388,7 @@ DeskWindow {
             readonly property rect box: pv.kind === "image" ? pv.rectFor(pv.info.width, pv.info.height) : Qt.rect(0, 0, 0, 0)
             visible: pv.kind === "image" && pv.info.animated === true
             x: box.x; y: box.y; width: box.width; height: box.height
-            source: visible ? pv.url(pv.info.path) : ""
+            source: visible && pv.info.path ? pv.url(pv.info.path) : ""
             asynchronous: true
             cache: false
             smooth: true
@@ -457,7 +457,7 @@ DeskWindow {
             }
             Text {
                 x: 32
-                width: parent.width - 64
+                width: Math.max(0, parent.width - 64)
                 topPadding: 10
                 bottomPadding: 12
                 horizontalAlignment: Text.AlignHCenter
@@ -470,7 +470,7 @@ DeskWindow {
             }
             Text {
                 x: 32
-                width: parent.width - 64
+                width: Math.max(0, parent.width - 64)
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: parent.failed ? pv.video.error.toLowerCase() : pv.info.hint || ""

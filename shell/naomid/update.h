@@ -76,4 +76,5 @@ private:
     QFileSystemWatcher m_watch;
     QTimer m_reload;   // скрипт пишет файлы пачкой — читаем один раз, когда утихнет
     QTimer m_auto;
+    bool m_launching = false;
 };

@@ -236,6 +236,8 @@ Item {
             desk: desk, area: windows, start: naomiFiles.home, parked: true,
             x: -100000, y: 0, width: s.width, height: s.height }, Qt.Asynchronous)
         const done = () => {
+            if (!desk)
+                return
             if (inc.status === Component.Ready && inc.object) {
                 filesSpare = inc.object
                 filesSpare.warm = true   // один кадр почти прозрачным (DeskWindow, warm)
@@ -266,6 +268,7 @@ Item {
             o.active = o === w
         w.minimized = false
         w.z = ++topZ
+        ++windowsTick
     }
     // FILE на панели и плитка FILES — как в НаомиОС: окон нет — открыть; на виду и в фокусе — свернуть все;
     // иначе — показать все, последнее сверху
@@ -469,7 +472,7 @@ Item {
         if (r.width >= DeskStyle.webMin.width && r.height >= DeskStyle.webMin.height
                 && r.x + r.width > 40 && r.x < aw - 40 && r.y >= 0 && r.y < ah - 40)
             return Qt.rect(r.x, r.y, Math.min(r.width, aw), Math.min(r.height, ah))
-        const w = Math.min(aw - 64, 1600), h = Math.min(ah - 64, 1040)
+        const w = Math.max(1, Math.min(aw - 64, 1600)), h = Math.max(1, Math.min(ah - 64, 1040))
         return Qt.rect(Math.round((aw - w) / 2), Math.round((ah - h) / 2), w, h)
     }
     property real webPid: -1
@@ -544,6 +547,7 @@ Item {
                 return
             w.activated.connect(() => raise(w))
             w.closed.connect(() => {
+                w.closing = true
                 w.destroy()
                 if (desk.webWindow === w)
                     desk.webWindow = null
@@ -559,9 +563,9 @@ Item {
             })
             w.starClicked.connect((x, y) => bookmarks.open ? bookmarks.close() : bookmarks.show(x, y))
             w.downloadActivated.connect((d) => {
-                if (d.state === "completed")
+                if (d && d.state === "completed" && d.path)
                     openFiles(d.path.substring(0, d.path.lastIndexOf("/")))
-                naomiWeb.send({ type: "dismiss-download", id: d.id })
+                if (d) naomiWeb.send({ type: "dismiss-download", id: d.id })
             })
             w.minimizedChanged.connect(() => {
                 ++windowsTick
@@ -635,7 +639,7 @@ Item {
         const r = termSettings.window, aw = windows.width, ah = windows.height
         if (r.width >= 480 && r.height >= 280 && r.x + r.width > 40 && r.x < aw - 40 && r.y >= 0 && r.y < ah - 40)
             return Qt.rect(r.x, r.y, Math.min(r.width, aw), Math.min(r.height, ah))
-        const w = Math.min(aw - 64, 960), h = Math.min(ah - 64, 600)
+        const w = Math.max(1, Math.min(aw - 64, 960)), h = Math.max(1, Math.min(ah - 64, 600))
         return Qt.rect(Math.round((aw - w) / 2), Math.round((ah - h) / 2), w, h)
     }
     property var termWindow: null
@@ -748,7 +752,7 @@ Item {
         const r = gameSettings.window, aw = windows.width, ah = windows.height
         if (r.width >= 320 && r.height >= 280 && r.x + r.width > 40 && r.x < aw - 40 && r.y >= 0 && r.y < ah - 40)
             return Qt.rect(r.x, r.y, Math.min(r.width, aw), Math.min(r.height, ah))
-        const sh = Math.min(ah - 64 - DeskStyle.webBarH, 720), w = Math.min(aw - 64, Math.round(sh * (system === "nes" ? 256 / 240 * 8 / 7 : 4 / 3)))
+        const sh = Math.max(1, Math.min(ah - 64 - DeskStyle.webBarH, 720)), w = Math.max(1, Math.min(aw - 64, Math.round(sh * (system === "nes" ? 256 / 240 * 8 / 7 : 4 / 3))))
         const h = sh + DeskStyle.webBarH
         return Qt.rect(Math.round((aw - w) / 2), Math.round((ah - h) / 2), w, h)
     }
@@ -823,6 +827,7 @@ Item {
             return
         w.activated.connect(() => raise(w))
         w.closed.connect(() => {
+            w.closing = true
             w.destroy()
             if (desk.gameWindow === w)
                 desk.gameWindow = null
@@ -843,7 +848,8 @@ Item {
         })
         w.minimizedChanged.connect(() => {
             ++windowsTick
-            naomiApps.pause(desk.gamePid, w.minimized)
+            if (desk.gamePid > 0)
+                naomiApps.pause(desk.gamePid, w.minimized)
             if (w.minimized && w.active) {
                 w.active = false
                 const rest = windows.children.filter(o => o !== w && !o.minimized && !o.closing && !o.parked)
@@ -976,7 +982,7 @@ Item {
     }
     function winArrived(toplevel, xdgSurface) {
         const aw = windows.width, ah = windows.height, n = winWindows.length
-        const bw = Math.min(aw - 64, 1024), bh = Math.min(ah - 64, 768 + DeskStyle.webBarH)
+        const bw = Math.max(1, Math.min(aw - 64, 1024)), bh = Math.max(1, Math.min(ah - 64, 768 + DeskStyle.webBarH))
         const w = gameWindowComponent.createObject(windows, {
             area: windows, toplevel: toplevel, xdgSurface: xdgSurface, system: "win", label: "WINDOWS",
             title: Qt.binding(() => toplevel ? toplevel.title : ""),
@@ -985,6 +991,7 @@ Item {
             return
         w.activated.connect(() => raise(w))
         w.closed.connect(() => {
+            w.closing = true
             desk.winWindows = desk.winWindows.filter(o => o !== w)
             w.destroy()
             ++windowsTick
@@ -1055,9 +1062,8 @@ Item {
     function activateClaude() {
         const w = claudeWindows[0]
         if (!w) {
-            const pid = naomiApps.run("claude", claudeProgram, naomiDesk.scale, [], false)
             if (claudePid < 0)
-                claudePid = pid
+                claudePid = naomiApps.run("claude", claudeProgram, naomiDesk.scale, [], false)
             return
         }
         toggleClaude(0)
@@ -1077,7 +1083,7 @@ Item {
         const r = claudeSettings.window, aw = windows.width, ah = windows.height
         if (n === 0 && r.width >= 320 && r.height >= 280 && r.x + r.width > 40 && r.x < aw - 40 && r.y >= 0 && r.y < ah - 40)
             return Qt.rect(r.x, r.y, Math.min(r.width, aw), Math.min(r.height, ah))
-        const w = Math.min(aw - 64, 1400), h = Math.min(ah - 64, 940)
+        const w = Math.max(1, Math.min(aw - 64, 1400)), h = Math.max(1, Math.min(ah - 64, 940))
         return Qt.rect(Math.round((aw - w) / 2) + n * 28, Math.round((ah - h) / 2) + n * 28, w, h)
     }
     function claudeArrived(toplevel, xdgSurface) {
@@ -1090,6 +1096,7 @@ Item {
             return
         w.activated.connect(() => raise(w))
         w.closed.connect(() => {
+            w.closing = true
             desk.claudeWindows = desk.claudeWindows.filter(o => o !== w)
             w.destroy()
             ++windowsTick
@@ -1449,6 +1456,7 @@ Item {
                     g[w.pkg] = { z: w.z, active: w.active, at: Date.now(), minimized: w.minimized }
                     desk.androidGone = g
                 }
+                w.closing = true
                 w.destroy()
                 ++windowsTick
                 const rest = windows.children.filter(o => o !== w && !o.minimized && !o.closing && !o.parked)

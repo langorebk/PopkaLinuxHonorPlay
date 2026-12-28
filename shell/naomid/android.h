@@ -34,6 +34,7 @@ class Android : public BusObject
 
 public:
     explicit Android(QObject *parent = nullptr);
+    ~Android() override;
     QString tasks() const { return prop("Tasks").toString(); }
 
 public slots:

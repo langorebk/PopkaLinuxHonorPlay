@@ -175,7 +175,7 @@ std::vector<Nal> nals(const std::vector<uint8_t> &d, bool hevc)
         const size_t begin = i + code;
         size_t nextCode = 0;
         const size_t next = nextStart(begin, nextCode);
-        if (begin < d.size())
+        if (begin < next)
             out.push_back({begin, next, hevc ? (d[begin] >> 1) & 0x3f : d[begin] & 0x1f});
         i = next;
         code = nextCode;
@@ -426,7 +426,8 @@ void StreamService::capture(int source)
             glBindFramebuffer(GL_FRAMEBUFFER, g.srcFbo);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g.srcTex, 0);
             ok = ok && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-            glBindFramebuffer(GL_FRAMEBUFFER, QOpenGLContext::currentContext()->defaultFramebufferObject());
+            QOpenGLContext *curCtx = QOpenGLContext::currentContext();
+            glBindFramebuffer(GL_FRAMEBUFFER, curCtx ? curCtx->defaultFramebufferObject() : 0);
         }
         if (!ok) {
             qCWarning(lcStream, "буферы кадра для кодера не выделены (%s, %dx%d: строка %d — у буферов %d, %zu байт "
@@ -488,8 +489,9 @@ void StreamService::capture(int source)
     // (NAOMI_STREAM_FENCE=1): ради неё кадр и упаковка уходили видеочипу двумя заданиями (glFlush между ними), и под
     // нагрузкой каждое стояло в его очереди отдельно; без неё кадр стола — одно задание
     static const bool split = qEnvironmentVariableIntValue("NAOMI_STREAM_FENCE") != 0;
+    const bool canSync = createSync && destroySync && dupFence;
     int frameFence = -1;
-    if (EGLSyncKHR fs = split && createSync ? createSync(g.dpy, EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr) : EGL_NO_SYNC_KHR;
+    if (EGLSyncKHR fs = split && canSync ? createSync(g.dpy, EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr) : EGL_NO_SYNC_KHR;
         fs != EGL_NO_SYNC_KHR) {
         glFlush();
         frameFence = dupFence(g.dpy, fs);
@@ -497,7 +499,8 @@ void StreamService::capture(int source)
     }
     GLuint frame = g.srcTex;
     if (source == Phone) {   // кадр окна → своя текстура, затем — упаковка в буфер кодера
-        const GLuint fb0 = QOpenGLContext::currentContext()->defaultFramebufferObject();
+        QOpenGLContext *curCtx = QOpenGLContext::currentContext();
+        const GLuint fb0 = curCtx ? curCtx->defaultFramebufferObject() : 0;
         glBindFramebuffer(GL_READ_FRAMEBUFFER, fb0);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g.srcFbo);
         glDisable(GL_SCISSOR_TEST);
@@ -508,7 +511,7 @@ void StreamService::capture(int source)
     }
     g.packer.pack(frame, true, g.in[slot].fbo);   // у кадра окна и цели Qt Quick первая строка — низ
     int fence = -1;
-    EGLSyncKHR sync = createSync ? createSync(g.dpy, EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr) : EGL_NO_SYNC_KHR;
+    EGLSyncKHR sync = canSync ? createSync(g.dpy, EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr) : EGL_NO_SYNC_KHR;
     glFlush();
     if (sync != EGL_NO_SYNC_KHR) {
         fence = dupFence(g.dpy, sync);
@@ -2068,7 +2071,7 @@ void StreamService::Worker::closePath(size_t i)
         v->activeFd = -1;
         // запасной путь есть — основной он (зритель обычно переводит сам, раньше; это — если не успел)
         for (size_t k = 0; k < m_paths.size(); ++k)
-            if (m_paths[k].viewer == vid && m_paths[k].joined) {
+            if (m_paths[k].viewer == vid && m_paths[k].joined && !m_paths[k].direct) {
                 activate(k);
                 return;
             }
@@ -2145,6 +2148,8 @@ void StreamService::Worker::stopEncoding()
                 ::close(fd);
     m_pending.clear();
     m_inEncoder.clear();
+    m_tickOf.clear();
+    m_awayOf.clear();
     // кадры прошлого потока, ещё не ушедшие, — выбросить: новый поток начнётся с опорного кадра
     for (Path &p : m_paths)
         for (auto it = p.out.begin(); it != p.out.end();)
@@ -2343,6 +2348,8 @@ void StreamService::Worker::stopSession()
                 ::close(fd);
     m_pending.clear();
     m_inEncoder.clear();
+    m_tickOf.clear();
+    m_awayOf.clear();
     closeDirectListener();
     if (!m_session)
         return;
@@ -2598,6 +2605,8 @@ bool StreamService::Worker::readPath(size_t i)
     uint8_t buf[4096];
     for (;;) {
         const ssize_t n = recv(m_paths[i].fd, buf, sizeof buf, 0);
+        if (n < 0 && errno == EINTR)
+            continue;
         if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
             closePath(i);
             return false;
@@ -2900,7 +2909,8 @@ void StreamService::Worker::handle(size_t i, uint8_t type, const uint8_t *p, siz
             if (std::any_of(m_viewers.begin(), m_viewers.end(),
                             [&](const Viewer &o) { return &o != &v && o.live && o.buttons; }))
                 break;
-            const int buttons = v.buttons = p[0];
+            v.buttons = p[0] & 7;
+            const int buttons = p[0];
             const double x = getF(p + 1), y = getF(p + 5);
             post([input, buttons, x, y] { input->pointer(buttons, x, y); });
             if (liveCount() > 1)
@@ -3161,7 +3171,7 @@ void StreamService::checkIdleExit()
 // страница меняет форму и сама (ссылка появилась под стоящей мышью)
 void StreamService::checkCursor()
 {
-    if (m_source != Desktop || !m_desktop)
+    if (m_source != Desktop || !m_desktop || !m_desktop->window())
         return;
     uint8_t shape = stream::CursorArrow;
     switch (m_desktop->window()->cursor().shape()) {
@@ -3315,6 +3325,8 @@ void StreamService::attach(QQuickWindow *window)
 // рабочий стол — до attach() (служба начинает слушать в attach)
 void StreamService::attachDesktop(StreamScreen *desktop)
 {
+    if (!desktop || !desktop->window())
+        return;
     m_desktop = desktop;
     m_gl[Desktop]->source = desktop->pixelSize();
     {
@@ -3917,7 +3929,12 @@ void StreamService::onViewer(bool connected, const QString &name)
         m_input->releaseAll();
         onSource(Phone);
         // буферы стола — в его контексте, в этом же потоке; стол больше не рисует — освободить сейчас
-        if (m_desktop && m_gl[Desktop]->ready && m_desktop->makeCurrent()) {
+        bool canFreeDesktop = false;
+        {
+            std::lock_guard lock(m_shared->m);
+            canFreeDesktop = !m_shared->want && !m_shared->running;
+        }
+        if (canFreeDesktop && m_desktop && m_gl[Desktop]->ready && m_desktop->makeCurrent()) {
             {
                 std::lock_guard lock(m_shared->m);
                 if (m_shared->owner == Desktop) {
@@ -3972,7 +3989,7 @@ void StreamService::onSource(int source)
 // Такт зрителя: кадр стола — сейчас (рисуется здесь же, в tick(); его снимает capture — со значением такта)
 void StreamService::onTick(uint64_t value)
 {
-    if (m_source != Desktop || !m_desktop)
+    if (m_source != Desktop || !m_desktop || !m_desktop->window())
         return;
     m_tickValue = value;
     m_desktop->tick(value);

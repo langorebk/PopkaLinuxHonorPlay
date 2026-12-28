@@ -159,8 +159,9 @@ void Wifi::loadDevice()
 // сохранённые подключения Wi-Fi: имя сети → пути (их немного, читаем каждое)
 void Wifi::loadKnown()
 {
-    callAsync(NM, NM_SETTINGS, SETTINGS_IFACE, "ListConnections", {}, [this](const QDBusMessage &r) {
-        if (r.type() != QDBusMessage::ReplyMessage)
+    const quint64 gen = ++m_knownGen;
+    callAsync(NM, NM_SETTINGS, SETTINGS_IFACE, "ListConnections", {}, [this, gen](const QDBusMessage &r) {
+        if (gen != m_knownGen || r.type() != QDBusMessage::ReplyMessage)
             return;
         const QVariantList paths = plain(r.arguments().value(0)).toList();
         auto known = std::make_shared<QHash<QString, QStringList>>();
@@ -171,7 +172,9 @@ void Wifi::loadKnown()
         }
         for (const QVariant &p : paths) {
             const QString conn = p.toString();
-            callAsync(NM, conn, CONN_IFACE, "GetSettings", {}, [this, conn, known, left](const QDBusMessage &r) {
+            callAsync(NM, conn, CONN_IFACE, "GetSettings", {}, [this, gen, conn, known, left](const QDBusMessage &r) {
+                if (gen != m_knownGen)
+                    return;
                 if (r.type() == QDBusMessage::ReplyMessage) {
                     const QVariantMap s = plainMap(r.arguments().value(0));
                     if (s.value("connection").toMap().value("type") == "802-11-wireless") {
@@ -179,7 +182,7 @@ void Wifi::loadKnown()
                         (*known)[QString::fromUtf8(ssid)] << conn;
                     }
                 }
-                if (--*left == 0) {
+                if (--*left == 0 && gen == m_knownGen) {
                     m_known = *known;
                     publishNetworks();
                 }
@@ -396,19 +399,25 @@ void Wifi::Connect(const QString &ssid, const QString &password)
         fail(ssid, "password");
         return;
     }
-    for (const QString &old : known)   // новый пароль — новое подключение вместо старого
-        callAsync(NM, old, CONN_IFACE, "Delete", {});
+    const QStringList oldConns = known;
     NmSettings s;
     s["connection"] = QVariantMap{{"id", ssid}, {"type", "802-11-wireless"}};
     s["802-11-wireless"] = QVariantMap{{"ssid", ssid.toUtf8()}, {"mode", "infrastructure"}};
     if (ap.secure || !password.isEmpty())
         s["802-11-wireless-security"] = QVariantMap{{"key-mgmt", ap.sae ? "sae" : "wpa-psk"}, {"psk", password}};
     callAsync(NM, NM_PATH, NM, "AddAndActivateConnection", {QVariant::fromValue(s), path(m_dev), path({})},
-              [this, ssid](const QDBusMessage &r) {
-                  if (r.type() == QDBusMessage::ErrorMessage)
+              [this, ssid, oldConns](const QDBusMessage &r) {
+                  if (r.type() == QDBusMessage::ErrorMessage) {
                       fail(ssid, "error");
-                  else if (m_pendingSsid == ssid)
-                      m_pendingNew = plain(r.arguments().value(0)).toString();
+                      return;
+                  }
+                  const QString added = plain(r.arguments().value(0)).toString();
+                  if (m_pendingSsid == ssid)
+                      m_pendingNew = added;
+                  for (const QString &old : oldConns) {
+                      if (old != added)
+                          callAsync(NM, old, CONN_IFACE, "Delete", {});
+                  }
               });
 }
 

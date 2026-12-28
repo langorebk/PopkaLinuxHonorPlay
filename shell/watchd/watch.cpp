@@ -76,6 +76,7 @@ Watch::Watch()
     connect(&m_safety, &QTimer::timeout, this, [this] {
         qInfo("naomi-watchd: обмен завис — кладу трубку");
         hangUp();
+        endExchange();
     });
     m_searchStop.setSingleShot(true);
     m_searchStop.setInterval(60000);
@@ -91,6 +92,20 @@ Watch::Watch()
         m_chars.clear();
         m_connecting = false;
         m_discovering = false;
+        m_searching = false;
+        m_finding = false;
+        m_pairing.clear();
+        m_searchStop.stop();
+        m_retry.stop();
+        m_safety.stop();
+        m_exchanging = false;
+        ++m_exchangeGen;
+        m_gotReport = false;
+        m_devPath.clear();
+        m_reportPath.clear();
+        m_answerPath.clear();
+        m_outbox.clear();
+        m_writing = false;
         if (m_bluez)
             start();
         else
@@ -205,6 +220,8 @@ void Watch::onRemoved(const QDBusMessage &msg)
         m_chars.remove(path);
     if (ifaces.contains(DEVICE_IFACE)) {
         m_devs.remove(path);
+        if (m_exchanging && path == m_devPath)
+            endExchange();
         if (m_searching)
             publishNearby();
     }
@@ -222,6 +239,10 @@ void Watch::onProps(const QDBusMessage &msg)
                 m_connecting = false;
                 m_discovering = false;
                 m_searching = false;
+                m_finding = false;
+                m_pairing.clear();
+                m_searchStop.stop();
+                endExchange();
             }
             updateState();
             wait();
@@ -298,6 +319,8 @@ void Watch::discovery(bool on)
     // только LE и только сервис часов; DuplicateData — сила сигнала идёт и дальше, пока ищем
     QVariantMap filter{{"UUIDs", QStringList{Proto::Service}}, {"Transport", "le"}, {"DuplicateData", true}};
     call(ADAPTER, ADAPTER_IFACE, "SetDiscoveryFilter", {filter}, [this](const QDBusMessage &) {
+        if (!m_discovering || !m_powered)
+            return;
         call(ADAPTER, ADAPTER_IFACE, "StartDiscovery", {}, [this](const QDBusMessage &r) {
             if (r.type() == QDBusMessage::ErrorMessage && !r.errorName().endsWith("InProgress")) {
                 qWarning("naomi-watchd: поиск не начался: %s", qPrintable(r.errorMessage()));
@@ -512,8 +535,11 @@ void Watch::writeNext()
         return;
     }
     m_writing = true;
+    const quint64 gen = m_exchangeGen;
     const QByteArray piece = m_outbox.takeFirst();
-    call(m_answerPath, CHAR_IFACE, "WriteValue", {piece, QVariantMap{{"type", "request"}}}, [this](const QDBusMessage &r) {
+    call(m_answerPath, CHAR_IFACE, "WriteValue", {piece, QVariantMap{{"type", "request"}}}, [this, gen](const QDBusMessage &r) {
+        if (gen != m_exchangeGen)
+            return;
         if (r.type() == QDBusMessage::ErrorMessage) {
             if (m_exchanging)   // (после последнего куска часы кладут трубку, не дождавшись подтверждения, — это не ошибка)
                 qWarning("naomi-watchd: ответ не записан: %s", qPrintable(r.errorMessage()));
@@ -526,6 +552,7 @@ void Watch::writeNext()
 void Watch::endExchange()
 {
     m_safety.stop();
+    ++m_exchangeGen;
     if (m_exchanging) {
         const double secs = (QDateTime::currentMSecsSinceEpoch() - m_startedMs) / 1000.0;
         if (m_gotReport) {

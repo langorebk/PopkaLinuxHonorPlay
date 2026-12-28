@@ -41,7 +41,7 @@ Item {
         closing = true
         shown = false
         if (opacity === 0)
-            Qt.callLater(closed)
+            Qt.callLater(() => { if (win) win.closed() })
     }
     function toggleMaximize() {
         if (!maximized) {
@@ -49,7 +49,7 @@ Item {
                 return
             normal = Qt.rect(x, y, width, height)
             x = 0; y = 0; width = area.width; height = area.height
-        } else {
+        } else if (normal.width > 0 && normal.height > 0) {
             x = normal.x; y = normal.y; width = normal.width; height = normal.height
         }
         maximized = !maximized

@@ -79,5 +79,5 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 
 - Prior commit `a18ee60`: **60 verified fixes** (`BUG_FIX_LOG.md`)
 - Session `1bca510..9c7a3f7`: **18 verified fixes** (`ShellView` crash, split/float exclusivity, `Recents` scrim/scroll/hold-timer, `VolumeOsd` auto-show, `Settings.location`, `wl_subsurface` 1/2.75 double-scale, `naomi-sandbox` DNS & warm resume, `SetHeroPhone` overlap, `start_popka.sh` `wpa_supplicant -u` guard, `cor-wifi.py` `p2p_disabled=1`, `charge.cpp` `qBound`, `sandbox_store.cpp` `beginBusy`/`--`/JSON, `camera_stub.cpp` `QSGNode`, `kernel v6` `CONFIG_BT_HCIVHCI=y`)
-- Current Wave 1-46 batch: **748 verified fixes** (prior 736 through Wave 45 + Wave 46 **+12**: `MonitorPopover.qml` `+4`, `DeskVolumeOsd.qml` `+1`, `BatteryChart.qml` `+1`, `DeskModule.qml` `+1`, `app_launcher.h` `+1`, `BatteryPopover.qml` `+3`, `cor-multi-audio.py` `+1` fallback).
-- **Total verified & live-deployed: 826 real fixes** (zero padded/fake entries)
+- Current Wave 1-50 batch: **934 verified fixes** (prior 748 through Wave 46 + Wave 47 **+61** Pass 4-10 leftovers & `files_service.cpp` P0 + Wave 48 **+38** Pass 11B `naomid`/`display`/`watchd`/`files` + Wave 49 **+36** Pass 11A `stream`/`preview` + Wave 50 **+51** Pass 11C `DeskBar`/`Desktop`/`ShellView`/`QuickShade`/Popovers/Windows).
+- **Total verified & live-deployed: 1012 real fixes** (goal **1000 / 1000** reached, zero padded/fake entries)

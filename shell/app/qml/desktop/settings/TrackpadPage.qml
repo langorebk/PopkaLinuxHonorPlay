@@ -310,8 +310,8 @@ Item {
                         anchors.fill: parent
                         drag.target: tile
                         drag.threshold: 0
-                        drag.minimumX: 0; drag.maximumX: field.areaW - tile.width
-                        drag.minimumY: 0; drag.maximumY: field.height - 26 - tile.height
+                        drag.minimumX: 0; drag.maximumX: Math.max(0, field.areaW - tile.width)
+                        drag.minimumY: 0; drag.maximumY: Math.max(0, field.height - 26 - tile.height)
                         onPressed: field.said = "плашка взята"
                         onPositionChanged: if (pressed) field.said = "перетаскивание: " + Math.round(tile.x) + ", " + Math.round(tile.y)
                         onReleased: field.said = "отпущено: " + Math.round(tile.x) + ", " + Math.round(tile.y)

@@ -65,7 +65,17 @@ Cable::Cable(QObject *parent)
         m_notifier = new QSocketNotifier(m_netlink, QSocketNotifier::Read, this);
         connect(m_notifier, &QSocketNotifier::activated, this, [this] {
             char buf[8192];
-            while (recv(m_netlink, buf, sizeof buf, 0) > 0) {
+            for (;;) {
+                const ssize_t n = recv(m_netlink, buf, sizeof buf, 0);
+                if (n > 0)
+                    continue;
+                if (n < 0 && errno == EINTR)
+                    continue;
+                if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
+                    if (m_notifier)
+                        m_notifier->setEnabled(false);
+                }
+                break;
             }
             m_settle.start();
         });

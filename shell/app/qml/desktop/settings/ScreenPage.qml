@@ -13,7 +13,7 @@ Item {
     readonly property int deskW: s.deskWidth
     readonly property var frame: sw.frameSize(deskW, s.sharp)
     readonly property var meas: sw.measured[frame[0]]
-    readonly property int hzOn: sw.rates.reduce((a, b) => Math.abs(b - s.hz) < Math.abs(a - s.hz) ? b : a, sw.rates[0])
+    readonly property int hzOn: sw.rates && sw.rates.length ? sw.rates.reduce((a, b) => Math.abs(b - s.hz) < Math.abs(a - s.hz) ? b : a, sw.rates[0]) : s.hz
     implicitHeight: col.height
 
     component Seg: NButton { height: 30 }
@@ -85,22 +85,22 @@ Item {
                     }
                     Meta {
                         width: sizeCol.width
-                        text: "точка = " + page.sw.comma(page.sw.monitor.w / page.deskW, 2) + " пикселя монитора, как "
+                        text: "точка = " + page.sw.comma(page.deskW > 0 ? page.sw.monitor.w / page.deskW : 0, 2) + " пикселя монитора, как "
                               + page.sw.pct(page.deskW) + " %\n«Файлы» 1000 × 600 занимают "
-                              + Math.round(600000 / (page.deskW * page.sw.deskH(page.deskW)) * 100) + " % стола"
+                              + Math.round((page.deskW > 0 && page.sw.deskH(page.deskW) > 0) ? 600000 / (page.deskW * page.sw.deskH(page.deskW)) * 100 : 0) + " % стола"
                     }
                     Item {   // крупнее ——— больше места
                         width: sizeCol.width
                         height: 16
                         Label { id: bigger; text: "КРУПНЕЕ"; height: parent.height; verticalAlignment: Text.AlignVCenter }
                         Label { id: more; anchors.right: parent.right; text: "БОЛЬШЕ МЕСТА"; height: parent.height; verticalAlignment: Text.AlignVCenter }
-                        Line { x: bigger.width + 10; y: 8; width: more.x - 10 - x }
+                        Line { x: bigger.width + 10; y: 8; width: Math.max(0, more.x - 10 - x) }
                     }
                     Item {   // засечки
                         id: notches
                         width: sizeCol.width
                         height: 62
-                        readonly property real cell: width / page.sw.sizes.length
+                        readonly property real cell: page.sw.sizes.length > 0 ? width / page.sw.sizes.length : 0
                         Line { x: notches.cell / 2; y: 22; width: notches.width - notches.cell }
                         Repeater {
                             model: page.sw.sizes
@@ -167,7 +167,7 @@ Item {
             Head {
                 width: col.width; num: "02"; title: "РЕЗКОСТЬ"
                 info: "кадр " + page.frame[0] + " × " + page.frame[1] + " · ×"
-                      + page.sw.comma(page.sw.monitor.w / page.frame[0], 2) + " до монитора"
+                      + page.sw.comma(page.frame[0] > 0 ? page.sw.monitor.w / page.frame[0] : 0, 2) + " до монитора"
             }
             Row {
                 spacing: 24
@@ -176,8 +176,8 @@ Item {
                     spacing: 10
                     Lupa {
                         width: 300; height: 150
-                        frameK: page.frame[0] / page.deskW
-                        monK: page.sw.monitor.w / page.deskW
+                        frameK: page.deskW > 0 ? page.frame[0] / page.deskW : 1
+                        monK: page.deskW > 0 ? page.sw.monitor.w / page.deskW : 1
                     }
                     Meta {
                         width: 300; color: DeskStyle.dim
@@ -225,7 +225,7 @@ Item {
                                 }
                                 Text {
                                     x: 14; y: 27 + tile.dy
-                                    text: tile.ok ? "кадр " + page.sw.frameOf(tile.index) + " · ×"
+                                    text: tile.ok && page.sw.frameOf(tile.index) > 0 ? "кадр " + page.sw.frameOf(tile.index) + " · ×"
                                                     + page.sw.comma(page.sw.monitor.w / page.sw.frameOf(tile.index), 2)
                                                   : "не для этого размера"
                                     font.family: DeskStyle.mono

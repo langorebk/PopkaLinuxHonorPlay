@@ -32,7 +32,7 @@ Rectangle {
     readonly property int volPct: (naomiPhone && naomiPhone.audio && naomiPhone.audio.volume !== undefined) ? Math.round(naomiPhone.audio.volume) : 0
     readonly property real level: muted ? 0 : Math.max(0, Math.min(1, volPct / 100))
     property bool primed: false
-    Component.onCompleted: Qt.callLater(() => root.primed = true)
+    Component.onCompleted: Qt.callLater(() => { if (root) root.primed = true })
     onLevelChanged: if (primed && naomiPower.displayOn) show()
     onMutedChanged: if (primed && naomiPower.displayOn) show()
 

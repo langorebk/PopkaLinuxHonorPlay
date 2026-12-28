@@ -107,17 +107,23 @@ void PresentTimer::run()
             fd = m_queue.front();
             m_queue.pop_front();
         }
+        if (fd < 0)
+            continue;
         pollfd p{fd, POLLIN, 0};
         const int64_t deadline = monotonicNs() + 1000000000LL;
+        int pr = 0;
         for (;;) {
             const int64_t remMs = (deadline - monotonicNs()) / 1000000LL;
             if (remMs <= 0)
                 break;
-            if (poll(&p, 1, int(remMs)) >= 0 || errno != EINTR)
+            pr = poll(&p, 1, int(remMs));
+            if (pr >= 0 || errno != EINTR)
                 break;
         }
         int64_t ts = fenceSignalTime(fd);
         close(fd);
+        if (pr <= 0 && !ts)
+            continue;
         if (!ts)
             ts = monotonicNs();
 
@@ -152,6 +158,8 @@ void PresentTimer::run()
                 ++m_drops;
             if (ts > m_last)
                 m_last = ts;
+            else if (m_last)
+                ts = m_last;
             ++m_frames;
             m_stamps.push_back(ts);
             if (m_logDrops) {

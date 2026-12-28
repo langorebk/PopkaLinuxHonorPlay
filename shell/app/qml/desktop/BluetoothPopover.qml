@@ -26,7 +26,7 @@ Item {
     property var ours: ({})
 
     readonly property var mine: bt.devices.filter(d => d.paired).sort((a, b) =>
-        a.connected !== b.connected ? (a.connected ? -1 : 1) : a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+        a.connected !== b.connected ? (a.connected ? -1 : 1) : (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }))
     readonly property var found: bt.devices.filter(d => !d.paired && (d.busy || (bt.discovering && d.rssi > -999)))
         .sort((a, b) => a.busy !== b.busy ? (a.busy ? -1 : 1) : b.rssi - a.rssi).slice(0, 7)
 
@@ -36,7 +36,7 @@ Item {
         return out
     }
     function activate(d) {   // HIT_ROW: своё — подключить или отключить, найденное — спарить и подключить
-        if (d.busy)
+        if (!d || !d.address || d.busy)
             return
         errors = without(errors, d.address)
         codes = without(codes, d.address)
@@ -210,7 +210,7 @@ Item {
             : !busy && !mine ? (modelData.rssi <= -999 ? "сигнал пропал" : modelData.rssi >= -60 ? "сигнал хороший"
                                 : modelData.rssi >= -75 ? "сигнал средний" : "сигнал слабый")
             : !busy && modelData.battery >= 0 ? modelData.battery + "%" : ""
-        readonly property real nameRight: 256 - 8 - (side !== "" ? Math.ceil(sideText.implicitWidth) + 12 : busy ? 22 : 0)
+        readonly property real nameRight: Math.max(0, 256 - 8 - (side !== "" ? Math.ceil(sideText.implicitWidth) + 12 : busy ? 22 : 0))
         width: 256
         height: 40
 
@@ -246,7 +246,7 @@ Item {
         }
         Text {   // row_name
             x: 15
-            width: row.nameRight - x
+            width: Math.max(0, row.nameRight - x)
             height: 40
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
@@ -303,7 +303,7 @@ Item {
             Rectangle {
                 x: subText.implicitWidth + 9
                 y: 14 + Math.round(DeskStyle.plateH / 2)
-                width: 256 - x; height: 1
+                width: Math.max(0, 256 - x); height: 1
                 color: DeskStyle.amberA(DeskStyle.line)
             }
         }

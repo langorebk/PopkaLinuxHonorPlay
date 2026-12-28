@@ -198,7 +198,7 @@ Item {
                 Text {
                     visible: !row.modelData.sep
                     x: 16
-                    width: tag.x - 10 - x
+                    width: Math.max(0, tag.x - 10 - x)
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight

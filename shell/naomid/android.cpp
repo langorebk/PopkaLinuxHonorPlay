@@ -29,6 +29,24 @@ Android::Android(QObject *parent)
     set("Tasks", QStringLiteral("[]"));
 }
 
+Android::~Android()
+{
+    m_timeout.stop();
+    if (m_sh) {
+        QProcess *sh = m_sh;
+        m_sh = nullptr;
+        sh->disconnect(this);
+        if (sh->state() != QProcess::NotRunning) {
+            sh->terminate();
+            if (!sh->waitForFinished(300)) {
+                sh->kill();
+                sh->waitForFinished(300);
+            }
+        }
+        delete sh;
+    }
+}
+
 // Строки `cmd activity stack list`: «RootTask id=… bounds=…», под ней « configuration={… mWindowingMode=freeform …}» и
 // «  taskId=126: com.android.settings/….Settings bounds=[1037,51][2347,1103] userId=0 visible=true …»
 static QJsonArray parseTasks(const QStringList &lines)
@@ -171,8 +189,10 @@ void Android::place(const QString &pkg, int x, int y, int width, int height, int
 {
     static const QRegularExpression name("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$");
     constexpr int kFar = 100000;
-    if (!name.match(pkg).hasMatch() || width <= 0 || height <= 0 || std::abs(x) > kFar || std::abs(y) > kFar
-        || std::abs(toX) > kFar || std::abs(toY) > kFar || toWidth > kFar || toHeight > kFar) {
+    if (!name.match(pkg).hasMatch() || width <= 0 || height <= 0
+        || std::abs(qint64(x)) > kFar || std::abs(qint64(y)) > kFar
+        || std::abs(qint64(toX)) > kFar || std::abs(qint64(toY)) > kFar
+        || toWidth > kFar || toHeight > kFar) {
         qCWarning(lcAndroid, "перенос задачи: не то — %s %d,%d %dx%d → %d,%d", qPrintable(pkg), x, y, width, height,
                   toX, toY);
         return;
@@ -183,7 +203,8 @@ void Android::place(const QString &pkg, int x, int y, int width, int height, int
         static const QRegularExpression task(
             "^\\s*taskId=(\\d+): ([^/\\s]+)/\\S* bounds=\\[(-?\\d+),(-?\\d+)\\]\\[(-?\\d+),(-?\\d+)\\]");
         static const QRegularExpression mode("mWindowingMode=(\\w+)");
-        int id = -1, best = std::numeric_limits<int>::max(), w = 0, h = 0;
+        qint64 best = std::numeric_limits<qint64>::max();
+        int id = -1, w = 0, h = 0;
         QString windowing, lastMode;
         for (const QString &line : lines) {
             if (const auto m = mode.match(line); m.hasMatch())
@@ -193,7 +214,9 @@ void Android::place(const QString &pkg, int x, int y, int width, int height, int
                 continue;
             const int l = m.captured(3).toInt(), t = m.captured(4).toInt();
             const int r = m.captured(5).toInt(), b = m.captured(6).toInt();
-            const int d = std::abs(l - x) + std::abs(t - y) + std::abs(r - l - width) + std::abs(b - t - height);
+            const qint64 d = std::abs(qint64(l) - qint64(x)) + std::abs(qint64(t) - qint64(y))
+                             + std::abs(qint64(r) - qint64(l) - qint64(width))
+                             + std::abs(qint64(b) - qint64(t) - qint64(height));
             if (d < best) {
                 best = d;
                 id = m.captured(1).toInt();
@@ -258,6 +281,10 @@ void Android::next()
         m_sh->setProcessChannelMode(QProcess::MergedChannels);
         connect(m_sh, &QProcess::readyRead, this, &Android::read);
         connect(m_sh, &QProcess::finished, this, [this] { drop("закрылась"); });
+        connect(m_sh, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+            if (e == QProcess::FailedToStart)
+                drop("не запустилась");
+        });
         m_sh->start("/usr/bin/waydroid", {"shell"});
         qCInfo(lcAndroid, "оболочка Android: открываю (waydroid shell)");
     }
@@ -269,6 +296,8 @@ void Android::next()
 
 void Android::read()
 {
+    if (!m_sh)
+        return;
     m_buf += m_sh->readAll();
     for (qsizetype nl; (nl = m_buf.indexOf('\n')) >= 0;) {
         const QByteArray line = m_buf.left(nl).trimmed();
@@ -281,9 +310,12 @@ void Android::read()
         }
         m_timeout.stop();
         m_busy = false;
+        const QStringList out = std::exchange(m_out, {});
         const Job job = m_jobs.takeFirst();
-        job.done(m_out);
+        job.done(out);
         next();
+        if (!m_sh)
+            break;
     }
 }
 

@@ -56,6 +56,11 @@ public:
             if (m_texture)
                 m_texture->deleteLater();
             m_texture = rhi->newTexture(format, size);
+            if (!m_texture) {
+                qCWarning(lcPreviewVideo, "видео: rhi->newTexture(%dx%d) returned null", size.width(), size.height());
+                m_size = {};
+                return;
+            }
             if (!m_texture->create()) {
                 qCWarning(lcPreviewVideo, "видео: текстура %dx%d не создана", size.width(), size.height());
                 m_texture->deleteLater();
@@ -80,6 +85,10 @@ public:
             return;
         const int stride = m_plane == 0 ? frame->strideY : frame->strideUV;
         const unsigned char *data = m_plane == 0 ? frame->y : frame->uv;
+        if (!data || !size.isValid() || stride <= 0) {
+            m_hold.reset();
+            return;
+        }
         // данные — без копии: кадр держим до следующей загрузки (загрузка — в этом же кадре стола)
         QRhiTextureSubresourceUploadDescription desc(
             QByteArray::fromRawData(reinterpret_cast<const char *>(data), qsizetype(stride) * size.height()));

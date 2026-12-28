@@ -107,9 +107,17 @@ QString FilesOps::trashFile(const QString &path, QString *error)
     const QString trash = trashDir();
     QDir().mkpath(trash + "/files");
     QDir().mkpath(trash + "/info");
-    const QString base = QFileInfo(path).fileName();
+    const QString cleaned = QDir::cleanPath(path);
+    const QString base = QFileInfo(cleaned).fileName();
+    if (base.isEmpty() || base == QLatin1String(".") || base == QLatin1String("..")) {
+        if (error)
+            *error = "недопустимое имя файла";
+        return {};
+    }
     QString name = base;
-    for (int n = 2; n < 10000 && (QFileInfo::exists(trash + "/files/" + name) || QFileInfo::exists(infoPath(name))); ++n)
+    for (int n = 2; n < 10000 && (QFileInfo::exists(trash + "/files/" + name)
+                                  || QFileInfo(trash + "/files/" + name).isSymLink()
+                                  || QFileInfo::exists(infoPath(name))); ++n)
         name = base + "." + QString::number(n);
     QFile info(infoPath(name));
     if (!info.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
@@ -181,7 +189,8 @@ FilesOps::~FilesOps()
         m_cancel = true;
     }
     m_wake.notify_all();
-    m_thread.join();
+    if (m_thread.joinable())
+        m_thread.join();
 }
 
 void FilesOps::run(Kind kind, const QStringList &sources, const QString &dest)
@@ -360,6 +369,10 @@ void FilesOps::execute(Job &job)
     if (job.kind == Copy || job.kind == Drop)
         for (const QString &p : job.sources)
             bytesTotal += treeSize(p);
+    else if (job.kind == Move)
+        for (const QString &p : job.sources)
+            if (!sameDevice(p, job.dest))
+                bytesTotal += treeSize(p);
     QString verb;
     int index = 0;
     std::function<bool(const QString &, const QString &)> copyTree = [&](const QString &from, const QString &to) {
@@ -430,8 +443,17 @@ void FilesOps::execute(Job &job)
                 setStatus(QString("ПЕРЕМЕЩАЮ %1 ИЗ %2").arg(index).arg(total));
                 if (::rename(QFile::encodeName(src).constData(), QFile::encodeName(target).constData()) == 0) {
                     done.steps.push_back({Step::Moved, src, target});
-                } else if (errno == EXDEV && copyTree(src, target) && removeTree(src)) {
-                    done.steps.push_back({Step::Moved, src, target});
+                } else if (errno == EXDEV) {
+                    if (copyTree(src, target)) {
+                        if (removeTree(src))
+                            done.steps.push_back({Step::Moved, src, target});
+                        else
+                            failed = src;
+                    } else {
+                        removeTree(target);
+                        if (!cancelled())
+                            failed = src;
+                    }
                 } else {
                     failed = src;
                 }
@@ -440,8 +462,11 @@ void FilesOps::execute(Job &job)
                 setStatus(QString("КОПИРУЮ %1 ИЗ %2").arg(index).arg(total));
                 if (copyTree(src, target))
                     done.steps.push_back({Step::Created, target, {}});
-                else if (!cancelled())
-                    failed = src;
+                else {
+                    removeTree(target);
+                    if (!cancelled())
+                        failed = src;
+                }
             }
             break;
         }

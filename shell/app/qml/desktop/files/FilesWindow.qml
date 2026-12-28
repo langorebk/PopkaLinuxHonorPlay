@@ -164,7 +164,7 @@ DeskWindow {
         TextInput {
             id: input
             x: rf.tileStyle ? 4 : 6
-            width: parent.width - 2 * x
+            width: Math.max(0, parent.width - 2 * x)
             anchors.verticalCenter: parent.verticalCenter
             text: rf.name
             horizontalAlignment: rf.tileStyle ? TextInput.AlignHCenter : TextInput.AlignLeft
@@ -179,7 +179,7 @@ DeskWindow {
             Keys.onReturnPressed: fw.endRename(true)
             Keys.onEnterPressed: fw.endRename(true)
             Keys.onEscapePressed: fw.endRename(false)
-            onActiveFocusChanged: if (!activeFocus && fw.renameField === rf) Qt.callLater(() => { if (fw) fw.endRename(true) })
+            onActiveFocusChanged: if (!activeFocus && fw.renameField === rf) Qt.callLater(() => { if (fw && fw.renameField === rf) fw.endRename(true) })
             Component.onCompleted: {
                 fw.renameField = rf
                 forceActiveFocus()
@@ -196,6 +196,9 @@ DeskWindow {
         if (!loc)
             return
         endRename(true)
+        menu.close()
+        confirm.kind = ""
+        confirm.paths = []
         pathEdit.active = false
         if (loc === files.location) {
             files.reload()
@@ -238,6 +241,7 @@ DeskWindow {
     }
     function setMode(m) {
         endRename(true)
+        menu.close()
         mode = m
         naomiFiles.setSetting("view/mode", m)
         if (cursor >= 0)
@@ -285,10 +289,11 @@ DeskWindow {
         return -1
     }
     function selectOnly(row) {
-        setSelection(row >= 0 ? [files.pathAt(row)] : [])
-        cursor = row
-        anchorRow = row
-        if (row >= 0)
+        const valid = row >= 0 && row < files.count
+        setSelection(valid ? [files.pathAt(row)] : [])
+        cursor = valid ? row : -1
+        anchorRow = valid ? row : -1
+        if (valid)
             reveal(row)
     }
     function selectPath(path) {
@@ -298,6 +303,8 @@ DeskWindow {
         return i >= 0
     }
     function toggleRow(row) {
+        if (row < 0 || row >= files.count)
+            return
         const p = files.pathAt(row), m = Object.assign({}, sel)
         if (m[p])
             delete m[p]
@@ -309,13 +316,17 @@ DeskWindow {
         anchorRow = row
     }
     function selectRange(a, b) {
+        if (files.count <= 0)
+            return
+        const lo = Math.max(0, Math.min(a, b))
+        const hi = Math.min(files.count - 1, Math.max(a, b))
         const m = {}
-        for (let i = Math.min(a, b); i <= Math.max(a, b); ++i)
+        for (let i = lo; i <= hi; ++i)
             m[files.pathAt(i)] = true
         sel = m
         selCount = Object.keys(m).length
-        cursor = b
-        reveal(b)
+        cursor = Math.max(0, Math.min(files.count - 1, b))
+        reveal(cursor)
     }
     function selectAll() {
         const all = []
@@ -598,6 +609,8 @@ DeskWindow {
     property bool pressWasSel: false
     property bool dragging: false
     function itemPress(row, m, p) {   // p — точка на столе
+        if (row < 0 || row >= files.count)
+            return
         keys.forceActiveFocus()
         keyNav = false
         const path = files.pathAt(row)
@@ -638,7 +651,7 @@ DeskWindow {
     function itemRelease(row, m, p) {
         if (dragging) {
             dragging = false
-            desk.dragEnd(p)
+            if (desk) desk.dragEnd(p)
         } else if (row === pressRow && pressWasSel && selCount > 1
                    && !(m.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))) {
             selectOnly(row)
@@ -648,9 +661,20 @@ DeskWindow {
     function itemCancel() {
         if (dragging) {
             dragging = false
-            desk.dragEnd(Qt.point(-1, -1))
+            if (desk) desk.dragEnd(Qt.point(-1, -1))
         }
         pressRow = -1
+    }
+    onClosed: {
+        endRename(false)
+        menu.close()
+        confirm.kind = ""
+        confirm.paths = []
+        bgMouse.banding = false
+        autoScroll.dy = 0
+        noteTimer.stop()
+        undoTimer.stop()
+        itemCancel()
     }
 
     // ---------- перетаскивание: куда бросят (зовёт стол) ----------
@@ -801,7 +825,7 @@ DeskWindow {
                             fw.say("НЕТ ТАКОЙ ПАПКИ")
                         }
                     }
-                    onActiveFocusChanged: if (!activeFocus) Qt.callLater(() => { if (pathEdit) pathEdit.active = false })
+                    onActiveFocusChanged: if (!activeFocus) Qt.callLater(() => { if (pathEdit && pathEdit.active) pathEdit.active = false })
                 }
             }
         }
@@ -951,7 +975,7 @@ DeskWindow {
             id: gridView
             visible: !fw.listMode
             x: 16
-            width: parent.width - 32
+            width: Math.max(0, parent.width - 32)
             height: parent.height
             topMargin: 14
             bottomMargin: 14
@@ -966,7 +990,7 @@ DeskWindow {
             reuseItems: true
             model: fw.listMode ? null : files
             readonly property int columns: Math.max(1, Math.floor(width / 128))
-            cellWidth: Math.floor(width / columns)
+            cellWidth: Math.max(1, Math.floor(width / columns))
             cellHeight: 132
             delegate: Item {
                 id: tile
@@ -1267,7 +1291,7 @@ DeskWindow {
                 const x0 = Math.min(bgMouse.from.x, to.x), x1 = Math.max(bgMouse.from.x, to.x)
                 const y0 = Math.min(bgMouse.from.y, to.y), y1 = Math.max(bgMouse.from.y, to.y)
                 const tl = v.mapToItem(viewport, x0 - v.contentX, y0 - v.contentY)
-                x = tl.x; y = tl.y; width = x1 - x0; height = y1 - y0
+                x = tl.x; y = tl.y; width = Math.max(0, x1 - x0); height = Math.max(0, y1 - y0)
                 const m = Object.assign({}, bgMouse.base)
                 for (let i = 0; i < files.count; ++i) {
                     let rx, ry, rw, rh
@@ -1275,7 +1299,7 @@ DeskWindow {
                         rx = 0; ry = i * 36 + 1; rw = v.width; rh = 34
                     } else {
                         const cw = gridView.cellWidth, ch = gridView.cellHeight
-                        rw = Math.min(cw - 4, 124); rh = ch - 4
+                        rw = Math.max(0, Math.min(cw - 4, 124)); rh = Math.max(0, ch - 4)
                         rx = (i % gridView.columns) * cw + (cw - rw) / 2; ry = Math.floor(i / gridView.columns) * ch + 2
                     }
                     if (rx < x1 && rx + rw > x0 && ry < y1 && ry + rh > y0)

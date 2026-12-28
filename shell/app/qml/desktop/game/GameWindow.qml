@@ -228,7 +228,8 @@ Item {
                 }
                 win.box = Qt.rect(from.x + p.x - start.x, Math.max(0, from.y + p.y - start.y), from.width, from.height)
             }
-            onReleased: if (dragging) win.saveRequested()
+            onReleased: { if (dragging) { dragging = false; win.saveRequested() } }
+            onCanceled: { if (dragging) { dragging = false; win.saveRequested() } }
             onDoubleClicked: {
                 win.maximized = !win.maximized
                 win.saveRequested()

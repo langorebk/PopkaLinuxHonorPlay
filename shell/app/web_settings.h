@@ -9,6 +9,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QStringList>
+#include <atomic>
 
 class QThread;
 
@@ -42,6 +43,7 @@ private:
 
     QNetworkAccessManager m_net;
     QPointer<QThread> m_worker;
+    std::atomic<bool> m_cancel{false};
     QString m_flagPath, m_listPath;
     QStringList m_queue;        // адреса списков, которые ещё качать
     QList<QByteArray> m_texts;  // скачанные списки

@@ -46,8 +46,8 @@ Item {
     DeskModule { anchors.fill: parent }
 
     // ---------- числа ----------
-    readonly property var s: battery.sample
-    readonly property bool ready: s.chargeMah !== undefined
+    readonly property var s: battery ? battery.sample : ({})
+    readonly property bool ready: s && s.chargeMah !== undefined
     readonly property string dimC: "" + DeskStyle.dim
     function u(t) { return ' <font color="' + dimC + '">' + t + "</font>" }       // единица — через пробел
     function grp(v) { return String(Math.round(Math.abs(v))).replace(/\B(?=(\d{3})+(?!\d))/g, " ") }
@@ -57,9 +57,9 @@ Item {
         const d = new Date(t * 1000), h = d.getHours(), m = d.getMinutes()
         return (h % 12 === 0 ? 12 : h % 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " AM" : " PM")
     }
-    readonly property var f: battery.forecast
-    readonly property real watts: battery.currentMa * (s.voltageMv || 0) / 1e6
-    readonly property string stateText: battery.low ? "МАЛО ЗАРЯДА" : !battery.plugged ? "ОТ БАТАРЕИ"
+    readonly property var f: battery ? battery.forecast : ({})
+    readonly property real watts: (battery ? battery.currentMa : 0) * ((s && s.voltageMv) || 0) / 1e6
+    readonly property string stateText: !battery ? "—" : battery.low ? "МАЛО ЗАРЯДА" : !battery.plugged ? "ОТ БАТАРЕИ"
                                   : f.kind === "short" ? "ДОК НЕ УСПЕВАЕТ" : battery.percent >= 100 ? "НА ЗАРЯДКЕ" : "ЗАРЯЖАЕТСЯ"
 
     component Foot: Text {
@@ -74,7 +74,7 @@ Item {
     // текст, строки не пересоздаются
     readonly property var labels: ["Ток", "Мощность", "Напряжение", "Тепло", "Запас", "Энергия", "Циклы", "Здоровье"]
     function value(i) {
-        const v = s.voltageMv || 0, q = s.chargeMah || 0, I = battery.currentMa
+        const v = (s && s.voltageMv) || 0, q = (s && s.chargeMah) || 0, I = battery ? battery.currentMa : 0
         switch (i) {
         case 0: return sgn(I) + grp(I) + u("мА")
         case 1: return sgn(watts, 0.005) + fx(Math.abs(watts), 2) + u("Вт")
@@ -96,10 +96,10 @@ Item {
             width: 316
             num: "05"
             title: "БАТАРЕЯ"
-            value: pop.battery.percent + "%"
-            valueColor: pop.battery.low ? DeskStyle.bad : pop.battery.plugged ? DeskStyle.teal : DeskStyle.text
+            value: (pop.battery ? pop.battery.percent : 0) + "%"
+            valueColor: !pop.battery ? DeskStyle.muted : pop.battery.low ? DeskStyle.bad : pop.battery.plugged ? DeskStyle.teal : DeskStyle.text
             note: pop.stateText
-            noteColor: pop.battery.low ? DeskStyle.bad : pop.f.kind === "short" ? DeskStyle.amber
+            noteColor: !pop.battery ? DeskStyle.muted : pop.battery.low ? DeskStyle.bad : pop.f.kind === "short" ? DeskStyle.amber
                      : pop.battery.plugged ? DeskStyle.teal : DeskStyle.muted
         }
         Item { width: 1; height: 8 }

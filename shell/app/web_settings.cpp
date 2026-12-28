@@ -103,14 +103,18 @@ QByteArray convert(QByteArray line)
 }
 
 // все скачанные списки → файл браузера; возвращает число запретов (0 — не вышло)
-int writeList(const QList<QByteArray> &texts, const QString &path)
+int writeList(const QList<QByteArray> &texts, const QString &path, const std::atomic<bool> &cancel)
 {
     QSet<QByteArray> seen;
     QList<QByteArray> lines;
     int blocks = 0;
     for (const QByteArray &text : texts) {
+        if (cancel.load(std::memory_order_relaxed))
+            return 0;
         qsizetype at = 0;
         while (at < text.size()) {
+            if (cancel.load(std::memory_order_relaxed))
+                return 0;
             qsizetype nl = text.indexOf('\n', at);
             if (nl < 0)
                 nl = text.size();
@@ -153,8 +157,9 @@ WebSettings::WebSettings(QObject *parent)
 
 WebSettings::~WebSettings()
 {
+    m_cancel.store(true, std::memory_order_relaxed);
     if (m_worker)
-        m_worker->wait(2000);
+        m_worker->wait();
 }
 
 void WebSettings::readList()
@@ -216,8 +221,11 @@ void WebSettings::fetchNext()
         const QList<QByteArray> texts = std::exchange(m_texts, {});
         const QString path = m_listPath;
         QPointer<WebSettings> self(this);
-        QThread *worker = QThread::create([texts, path, self] {
-            const int blocks = writeList(texts, path);
+        std::atomic<bool> *cancel = &m_cancel;
+        QThread *worker = QThread::create([texts, path, self, cancel] {
+            const int blocks = writeList(texts, path, *cancel);
+            if (cancel->load(std::memory_order_relaxed))
+                return;
             if (auto *app = QCoreApplication::instance()) {
                 QMetaObject::invokeMethod(app, [self, blocks] {
                     if (self)

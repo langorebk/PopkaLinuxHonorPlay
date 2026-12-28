@@ -1,5 +1,6 @@
 #include "sensors.h"
 
+#include <QDBusConnectionInterface>
 #include <QLoggingCategory>
 
 Q_LOGGING_CATEGORY(lcSensors, "naomid.sensors")
@@ -34,16 +35,26 @@ Sensors::Sensors(QObject *parent)
     });
     bus().connect(SVC, PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged", this,
                   SLOT(onProxy(QString,QVariantMap,QStringList)));
-    // прокси перезапустился — занятое пропало: занять заново, что нужно
-    follow(SVC, [this] {
-        m_serviceUp = true;
+    // прокси перезапустился или пропал — сбросить/занять заново
+    auto *proxyWatch = new QDBusServiceWatcher(SVC, bus(), QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(proxyWatch, &QDBusServiceWatcher::serviceOwnerChanged, this, [this](const QString &, const QString &, const QString &owner) {
+        m_serviceUp = !owner.isEmpty();
         m_accel = m_lightHeld = false;
         ++m_accelGen;
         ++m_lightGen;
         m_accelLater.stop();
         m_accelReleased.invalidate();
-        update();
+        if (m_serviceUp) {
+            update();
+        } else {
+            set("Orientation", QStringLiteral("unknown"));
+            set("Light", -1);
+        }
     });
+    if (bus().interface() && bus().interface()->isServiceRegistered(SVC)) {
+        m_serviceUp = true;
+        QMetaObject::invokeMethod(this, [this] { update(); }, Qt::QueuedConnection);
+    }
 }
 
 Sensors::~Sensors()

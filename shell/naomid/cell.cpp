@@ -122,7 +122,12 @@ void Cell::refresh()
             return;
         // SignalQuality — структура: plainMap её не разворачивает, читаем из сырого ответа
         QVariantMap raw;
-        r.arguments().value(0).value<QDBusArgument>() >> raw;
+        if (r.arguments().isEmpty())
+            return;
+        const QDBusArgument arg = r.arguments().at(0).value<QDBusArgument>();
+        if (arg.currentType() != QDBusArgument::MapType)
+            return;
+        arg >> raw;
         const int state = raw.value("State").toInt();
         const uint failed = raw.value("StateFailedReason").toUInt();
         if (state == kStateFailed) {

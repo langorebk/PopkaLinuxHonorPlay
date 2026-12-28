@@ -55,7 +55,7 @@ FocusScope {
     function close() {
         if (!open)
             return
-        commit()
+        commit(false)
         open = false
         dismissed()
     }
@@ -64,19 +64,20 @@ FocusScope {
         editing = id
         if (st) st.renaming = id
     }
-    function commit() {
+    function commit(refocus = true) {
         if (editing < 0)
             return
         const b = items.find(o => o.id === editing)
         const text = editor.text.trim()
         if (b && text && text !== b.title)
             naomiWeb.send({ type: "bookmark-rename", id: editing, title: editor.text })
-        cancel()
+        cancel(refocus)
     }
-    function cancel() {
+    function cancel(refocus = true) {
         editing = -1
         if (st) st.renaming = -1
-        list.forceActiveFocus()
+        if (refocus)
+            list.forceActiveFocus()
     }
     Keys.onEscapePressed: editing >= 0 ? cancel() : close()
 

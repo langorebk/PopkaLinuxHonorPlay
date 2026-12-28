@@ -695,11 +695,11 @@ void Audio::goDesk(bool audible)
                 // прежний (s16 или не «колонки») — заново с той же громкостью
                 start = m_state.value(DESK_SINK).volume;
                 const int mod = o.value("owner_module").toInt(-1);
-                if (mod > 0)
+                if (mod >= 0)
                     pactl({"unload-module", QString::number(mod)},
                           [create, start](const QByteArray &) { create(start); }, resetDesk);
                 else
-                    resetDesk();
+                    toDesk();
                 return;
             }
             toDesk();

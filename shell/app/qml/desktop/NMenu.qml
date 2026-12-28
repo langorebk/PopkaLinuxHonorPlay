@@ -359,7 +359,7 @@ Item {
             }
             Text {
                 x: 56
-                width: (rowTag.visible ? rowTag.x - 10 : row.gearShown ? gearBox.x - 10 : row.width - 8) - x
+                width: Math.max(0, (rowTag.visible ? rowTag.x - 10 : row.gearShown ? gearBox.x - 10 : row.width - 8) - x)
                 height: menu.rowH - 4
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
@@ -379,7 +379,7 @@ Item {
             anchors.fill: parent
             acceptedButtons: Qt.NoButton
             Component.onCompleted: cursorShape = undefined   // без формы: не закрыть строки стрелкой
-            onWheel: (e) => list.contentY = Math.max(0, Math.min(list.contentHeight - list.height,
+            onWheel: (e) => list.contentY = Math.max(0, Math.min(Math.max(0, list.contentHeight - list.height),
                 list.contentY - (e.pixelDelta.y !== 0 ? e.pixelDelta.y : e.angleDelta.y / 120 * 100)))
         }
     }
@@ -645,7 +645,7 @@ Item {
                 }
                 Text {
                     x: 14
-                    width: (frow.hung ? hungText.x - 12 : frow.memLeft) - x
+                    width: Math.max(0, (frow.hung ? hungText.x - 12 : frow.memLeft) - x)
                     height: frow.hh
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
@@ -664,7 +664,7 @@ Item {
                 anchors.fill: parent
                 acceptedButtons: Qt.NoButton
                 Component.onCompleted: cursorShape = undefined   // без формы: не закрыть строки стрелкой
-                onWheel: (e) => forceList.contentY = Math.max(0, Math.min(forceList.contentHeight - forceList.height,
+                onWheel: (e) => forceList.contentY = Math.max(0, Math.min(Math.max(0, forceList.contentHeight - forceList.height),
                     forceList.contentY - (e.pixelDelta.y !== 0 ? e.pixelDelta.y : e.angleDelta.y / 120 * 100)))
             }
         }

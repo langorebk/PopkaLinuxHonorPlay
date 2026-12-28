@@ -98,7 +98,12 @@ bool VenusDecoder::queueOutput(int index)
     planes[0].length = uint32_t(m_outputs[index].size);
     planes[0].reserved[kReservedFd] = uint32_t(m_outputs[index].fd);
     planes[0].reserved[kReservedOffset] = 0;
-    const bool extra = m_extradataSize && size_t(index) < m_extradata.size();
+    const bool extra = m_extradataSize && size_t(index) < m_extradata.size()
+                       && m_extradata[index].fd >= 0 && m_extradata[index].size >= m_extradataSize;
+    if (m_extradataSize && !extra) {
+        fprintf(stderr, "venus-dec: некорректный буфер extradata %d\n", index);
+        return false;
+    }
     if (extra) {
         planes[1].m.userptr = static_cast<unsigned long>(m_extradata[index].fd);
         planes[1].length = uint32_t(m_extradataSize);
@@ -135,23 +140,33 @@ bool VenusDecoder::start(const std::vector<Buffer> &inputs, const std::vector<Bu
             return false;
         }
     }
+    bool inStarted = false, outStarted = false;
+    auto stopStarted = [&] {
+        if (outStarted) { uint32_t off = kOut; xioctl(m_fd, VIDIOC_STREAMOFF, &off); }
+        if (inStarted) { uint32_t off = kIn; xioctl(m_fd, VIDIOC_STREAMOFF, &off); }
+    };
     for (uint32_t type : {kIn, kOut}) {
         uint32_t t = type;
         if (xioctl(m_fd, VIDIOC_STREAMON, &t) < 0) {
             fprintf(stderr, "venus-dec: запуск (%s): %s\n", type == kIn ? "вход" : "выход", strerror(errno));
+            stopStarted();
             return false;
         }
+        if (type == kIn) inStarted = true;
+        if (type == kOut) outStarted = true;
     }
     for (size_t i = 0; i < m_outputs.size(); ++i)
-        if (!queueOutput(int(i)))
+        if (!queueOutput(int(i))) {
+            stopStarted();
             return false;
+        }
     m_streaming = true;
     return true;
 }
 
 bool VenusDecoder::decode(int input, size_t bytes, int64_t timestampUs)
 {
-    if (input < 0 || size_t(input) >= m_inputs.size())
+    if (m_fd < 0 || input < 0 || size_t(input) >= m_inputs.size() || bytes > m_inputs[input].size)
         return false;
     v4l2_plane plane{};
     plane.m.userptr = static_cast<unsigned long>(m_inputs[input].fd);
@@ -240,13 +255,16 @@ bool VenusDecoder::flush()
         uint32_t t = type;
         xioctl(m_fd, VIDIOC_STREAMOFF, &t);
     }
+    m_streaming = false;
     for (uint32_t type : {kIn, kOut}) {
         uint32_t t = type;
         if (xioctl(m_fd, VIDIOC_STREAMON, &t) < 0)
             return false;
     }
     for (size_t i = 0; i < m_outputs.size(); ++i)
-        queueOutput(int(i));
+        if (!queueOutput(int(i)))
+            return false;
+    m_streaming = true;
     return true;
 }
 

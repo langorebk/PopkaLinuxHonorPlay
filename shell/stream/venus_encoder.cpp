@@ -175,12 +175,19 @@ bool VenusEncoder::start(const std::vector<Buffer> &inputs, const std::vector<Bu
     for (size_t i = 0; i < m_outputs.size(); ++i)
         if (!queueOutput(int(i)))
             return false;
+    bool outStarted = false;
     for (uint32_t type : {kOut, kCap}) {
         uint32_t t = type;
         if (xioctl(m_fd, VIDIOC_STREAMON, &t) < 0) {
             fprintf(stderr, "venus: запуск (%s): %s\n", type == kOut ? "вход" : "выход", strerror(errno));
+            if (outStarted) {
+                uint32_t off = kOut;
+                xioctl(m_fd, VIDIOC_STREAMOFF, &off);
+            }
             return false;
         }
+        if (type == kOut)
+            outStarted = true;
     }
     m_streaming = true;
     return true;
@@ -213,7 +220,8 @@ bool VenusEncoder::encode(int input, int64_t timestampUs)
 
 bool VenusEncoder::setOperatingRate(int rate)
 {
-    return m_fd >= 0 && setControl(kCidOperatingRate, rate << 16, "скорость работы");
+    const int clamped = std::max(0, std::min(32767, rate));
+    return m_fd >= 0 && setControl(kCidOperatingRate, clamped << 16, "скорость работы");
 }
 
 bool VenusEncoder::requestKeyFrame()
@@ -242,15 +250,16 @@ bool VenusEncoder::takePacket(Packet &out)
     const uint32_t offset = plane.data_offset, used = plane.bytesused;
     out.timestampUs = int64_t(b.timestamp.tv_sec) * 1000000 + b.timestamp.tv_usec;
     out.key = b.flags & V4L2_BUF_FLAG_KEYFRAME;
-    if (buf.map && used && size_t(offset) <= buf.size && size_t(used) <= buf.size - size_t(offset)) {
+    if (buf.map && used > offset && size_t(used) <= buf.size) {
         cpuRead(buf.fd, true);
         const auto *p = static_cast<const uint8_t *>(buf.map) + offset;
-        out.data.assign(p, p + used);
+        out.data.assign(p, p + (used - offset));
         cpuRead(buf.fd, false);
     } else {
         out.data.clear();
     }
-    queueOutput(int(b.index));
+    if (!queueOutput(int(b.index)))
+        fprintf(stderr, "venus: не удалось вернуть выходной буфер %u\n", b.index);
     return true;
 }
 

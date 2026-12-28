@@ -90,6 +90,8 @@ void StreamInput::setDesktop(StreamScreen *desktop)
         const QSize l = m_desktop->logicalSize();
         if (l.width() > 0 && l.height() > 0)
             pointer(0, m_pointerAt.x() / l.width(), m_pointerAt.y() / l.height());   // отпустить кнопки на прежнем
+        else
+            releaseModifiers();
     }
     m_desktop = desktop;
     m_buttons = 0;
@@ -230,7 +232,9 @@ QPointF StreamInput::toNative(double x, double y) const
     if (!m_window || !m_window->screen() || !m_window->screen()->handle())
         return {};
     const QRect g = m_window->screen()->handle()->geometry();
-    return {std::clamp(x, 0.0, 1.0) * std::max(0, g.width() - 1), std::clamp(y, 0.0, 1.0) * std::max(0, g.height() - 1)};
+    const double nx = std::isfinite(x) ? std::clamp(x, 0.0, 1.0) : 0.0;
+    const double ny = std::isfinite(y) ? std::clamp(y, 0.0, 1.0) : 0.0;
+    return {nx * std::max(0, g.width() - 1), ny * std::max(0, g.height() - 1)};
 }
 
 void StreamInput::sendTouch(int id, int state, QPointF pos)
@@ -292,7 +296,9 @@ void StreamInput::scroll(double x, double y, double dx, double dy, int phase)
     if (m_desktop) {   // стол: колесо с точным сдвигом там, где мышь
         const QSize l = m_desktop->logicalSize();
         const QPointF p = phase == stream::ScrollEnd ? m_pointerAt : toDesktop(x, y);
-        const QPoint pixel(qRound(-dx * l.width()), qRound(-dy * l.height()));
+        const double sdx = std::isfinite(dx) ? std::clamp(dx, -2.0, 2.0) : 0.0;
+        const double sdy = std::isfinite(dy) ? std::clamp(dy, -2.0, 2.0) : 0.0;
+        const QPoint pixel(qRound(-sdx * l.width()), qRound(-sdy * l.height()));
         QWheelEvent e(p, p, pixel, pixel * 8, Qt::NoButton, Qt::NoModifier,
                       phase == stream::ScrollEnd ? Qt::ScrollEnd : Qt::ScrollUpdate, false);
         sendToDesktop(&e);
@@ -321,7 +327,9 @@ void StreamInput::scroll(double x, double y, double dx, double dy, int phase)
         m_scrollEnd.start();
     }
     // dx, dy — сдвиг содержимого как у колеса в браузере (вниз — положительный); у Qt наоборот
-    const QPoint pixel(qRound(-dx * logical.width()), qRound(-dy * logical.height()));
+    const double sdx = std::isfinite(dx) ? std::clamp(dx, -2.0, 2.0) : 0.0;
+    const double sdy = std::isfinite(dy) ? std::clamp(dy, -2.0, 2.0) : 0.0;
+    const QPoint pixel(qRound(-sdx * logical.width()), qRound(-sdy * logical.height()));
     if (qtPhase == Qt::ScrollUpdate && pixel.isNull())
         return;
     QWindowSystemInterface::handleWheelEvent(m_window, eventTime(), m_mouse, m_scrollAt, m_scrollAt, pixel,
@@ -382,7 +390,7 @@ void StreamInput::key(bool down, int qtKey, int modifiers, const QString &text)
             emit screenshotKey(0);
         return;
     }
-    QObject *focus = m_desktop ? m_desktop->window()->focusObject() : QGuiApplication::focusObject();
+    QObject *focus = m_desktop ? (m_desktop->window() ? m_desktop->window()->focusObject() : nullptr) : QGuiApplication::focusObject();
     // ⌘C, ⌘V, ⌘X, ⌘Z, ⇧⌘Z, ⌘A клавиатуры Apple (у прочих — Win) — как у Mac: копировать, вставить, вырезать,
     // отменить, повторить, выделить всё. Поля, «Файлы», браузер и Android знают их по Ctrl — им Ctrl-сочетанием (окно
     // Mac шлёт ⌘ Ctrl всегда); тому, кто понимает ⌘ сам (свойство commandKeys: «Терминал» — там Ctrl+C прерывает
@@ -690,6 +698,14 @@ void StreamInput::releaseAll()
     m_gestureTimer.stop();
     if (m_scrolling)
         scroll(0, 0, 0, 0, stream::ScrollEnd);
+    if (m_desktop && m_buttons) {
+        const QSize l = m_desktop->logicalSize();
+        if (l.width() > 0 && l.height() > 0)
+            pointer(0, m_pointerAt.x() / l.width(), m_pointerAt.y() / l.height());
+    }
+    m_buttons = 0;
+    releaseModifiers();
+    m_onceKeys.clear();
     m_shotKeys.clear();
     m_cmdKeys.clear();
 }

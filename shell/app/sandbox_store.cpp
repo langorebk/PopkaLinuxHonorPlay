@@ -18,6 +18,21 @@ SandboxStore::SandboxStore(QObject *parent)
     refresh();
 }
 
+SandboxStore::~SandboxStore()
+{
+    const auto procs = findChildren<QProcess *>();
+    for (QProcess *proc : procs) {
+        proc->disconnect(this);
+        if (proc->state() != QProcess::NotRunning) {
+            proc->terminate();
+            if (!proc->waitForFinished(300)) {
+                proc->kill();
+                proc->waitForFinished(300);
+            }
+        }
+    }
+}
+
 void SandboxStore::beginBusy()
 {
     if (++m_pending == 1)

@@ -171,7 +171,7 @@ Item {
                                 visible: page.mode.up < 100
                                 x: -7; width: 78
                                 y: 4 + 212 * (1 - page.mode.up / 100)
-                                height: 212 * (page.mode.up - page.mode.lo) / 100
+                                height: Math.max(0, 212 * (page.mode.up - page.mode.lo) / 100)
                                 Rectangle { anchors.fill: parent; color: DeskStyle.amberA(0.12) }
                                 Rectangle { width: parent.width; height: 1.5; color: DeskStyle.amber }
                                 Rectangle { y: parent.height - 1.5; width: parent.width; height: 1.5; color: DeskStyle.amber }

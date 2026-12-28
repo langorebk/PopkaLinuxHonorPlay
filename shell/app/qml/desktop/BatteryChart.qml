@@ -28,11 +28,12 @@ Item {
         const out = []
         let cur = null
         for (let i = 0; i < n; ++i) {
-            const L = history.level[i]
-            if (L < 0) {
+            const raw = history.level[i]
+            if (raw === undefined || raw === null || isNaN(raw) || raw < 0) {
                 cur = null
                 continue
             }
+            const L = Math.min(100, raw)
             if (!cur) {
                 cur = []
                 out.push(cur)

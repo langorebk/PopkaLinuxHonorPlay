@@ -206,7 +206,7 @@ Charge::Charge(QObject *parent)
 
 Charge::~Charge()
 {
-    lever(Lever::Charge, true);
+    allowNow();
 }
 
 void Charge::onUPower(const QString &, const QVariantMap &changed, const QStringList &)

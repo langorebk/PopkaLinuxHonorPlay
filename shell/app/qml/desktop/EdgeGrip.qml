@@ -17,19 +17,21 @@ MouseArea {
 
     function at(mx, my) {   // что под мышью (в своих точках): сторона или угол — по месту вдоль стороны
         const k = DeskStyle.edgeCorner
+        const pw = parent ? parent.width : 0
+        const ph = parent ? parent.height : 0
         if (sx === 0) {
             const p = x + mx
-            return Qt.point(p < k ? -1 : p > parent.width - k ? 1 : 0, sy)
+            return Qt.point(p < k ? -1 : p > pw - k ? 1 : 0, sy)
         }
         const p = y + my
-        return Qt.point(sx, p < k ? -1 : p > parent.height - k ? 1 : 0)
+        return Qt.point(sx, p < k ? -1 : p > ph - k ? 1 : 0)
     }
 
     hoverEnabled: true
-    x: sx > 0 ? parent.width - inner : -outer
-    y: sy > 0 ? parent.height - inner : -outer
-    width: sx === 0 ? parent.width + 2 * outer : outer + inner
-    height: sy === 0 ? parent.height + 2 * outer : outer + inner
+    x: sx > 0 ? (parent ? parent.width : 0) - inner : -outer
+    y: sy > 0 ? (parent ? parent.height : 0) - inner : -outer
+    width: sx === 0 ? (parent ? parent.width : 0) + 2 * outer : outer + inner
+    height: sy === 0 ? (parent ? parent.height : 0) + 2 * outer : outer + inner
     cursorShape: aim.x * aim.y > 0 ? Qt.SizeFDiagCursor : aim.x * aim.y < 0 ? Qt.SizeBDiagCursor
                : aim.x !== 0 ? Qt.SizeHorCursor : Qt.SizeVerCursor
     onPressedChanged: if (pressed) pull = at(mouseX, mouseY)

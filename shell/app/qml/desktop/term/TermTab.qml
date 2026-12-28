@@ -86,10 +86,12 @@ Item {
             selectedTextColor: DeskStyle.text
             cursorDelegate: Rectangle { width: 1.5; color: DeskStyle.amber }
             property bool done: false
+            property bool alive: true
+            Component.onDestruction: alive = false
             Keys.onReturnPressed: { done = true; tab.renamed(text) }
             Keys.onEnterPressed: { done = true; tab.renamed(text) }
             Keys.onEscapePressed: { done = true; tab.renameCancelled() }
-            onActiveFocusChanged: if (!activeFocus && tab.renaming && !done) tab.renamed(text)
+            onActiveFocusChanged: if (alive && !activeFocus && tab && tab.renaming && !done) tab.renamed(text)
         }
     }
     onRenamingChanged: {

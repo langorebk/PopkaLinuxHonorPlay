@@ -124,6 +124,7 @@ NaomiHwcIntegration::NaomiHwcIntegration()
 NaomiHwcIntegration::~NaomiHwcIntegration()
 {
     s_instance = nullptr;
+    std::lock_guard<std::mutex> lock(m_hwcMutex);
     if (m_listener) {
         if (m_device)
             hwc2_compat_device_register_callback(m_device, nullptr, 0);
@@ -180,8 +181,8 @@ void NaomiHwcIntegration::platformInit()
 #else
     const int initialHz = (hzOk && parsedHz > 0) ? parsedHz : 90;
 #endif
-    m_refreshHz = initialHz;
-    requestRefresh(initialHz);
+    if (requestRefresh(initialHz))
+        m_refreshHz = initialHz;
 
     // Кадр меньше панели (NAOMI_RENDER — ширина, например 720): Qt рисует 720 × 1560, а на панель его растягивает
     // дисплей (MDP) — слой DEVICE с обрезкой по кадру и местом во всю панель. Видеочипу работы меньше, растяжение
@@ -217,6 +218,10 @@ void NaomiHwcIntegration::readActiveConfig()
     HWC2DisplayConfig *c = hwc2_compat_display_get_active_config(m_display);
     if (!c)
         qFatal("naomi.hwc: нет активного режима дисплея");
+    if (c->width <= 0 || c->height <= 0) {
+        free(c);
+        qFatal("naomi.hwc: invalid active display config size");
+    }
     m_size = QSize(c->width, c->height);
     // dpi из composer; если пустой — паспорт Pixel 5: 432 точки на дюйм
     const qreal dpiX = c->dpiX > 1 ? c->dpiX : 432, dpiY = c->dpiY > 1 ? c->dpiY : 432;
@@ -441,7 +446,10 @@ void NaomiHwcIntegration::scheduleUpdate(QWindow *window)
 
 void NaomiHwcIntegration::frameSwapped()
 {
-    m_inFlight = false;
+    if (m_inFlight > 0)
+        --m_inFlight;
+    if (m_inFlight > 0)
+        return;
     if (m_watchdog)
         m_watchdog->stop();
     flushUpdates();
@@ -449,21 +457,22 @@ void NaomiHwcIntegration::frameSwapped()
 
 void NaomiHwcIntegration::flushUpdates()
 {
-    if (m_inFlight || m_waiting.isEmpty())
+    if (m_inFlight > 0 || m_waiting.isEmpty())
         return;
     if (!m_watchdog) {
         m_watchdog = new QTimer(&m_gui);
         m_watchdog->setSingleShot(true);
         QObject::connect(m_watchdog, &QTimer::timeout, &m_gui, [this] {
             qCWarning(lcNaomiHwc, "кадр не дошёл до вывода за 100 мс — следующий без ожидания");
-            frameSwapped();
+            m_inFlight = 0;
+            flushUpdates();
         });
     }
     const QList<QPointer<QWindow>> waiting = std::exchange(m_waiting, {});
     for (const QPointer<QWindow> &w : waiting) {
         if (!w || !w->handle() || !w->handle()->hasPendingUpdateRequest())
             continue;
-        m_inFlight = true;          // до deliver: внутри него Qt Quick уже просит следующий кадр
+        ++m_inFlight;               // до deliver: внутри него Qt Quick уже просит следующий кадр
         m_watchdog->start(100);
         w->handle()->deliverUpdateRequest();
     }
@@ -551,8 +560,15 @@ void NaomiHwcIntegration::present(ANativeWindowBuffer *buffer)
         qCInfo(lcNaomiHwc, "composer снова берёт слой с растяжением");
     int32_t presentFence = -1;
     err = hwc2_compat_display_present(m_display, &presentFence);
-    if (err != HWC2_ERROR_NONE)
+    if (err != HWC2_ERROR_NONE) {
         qCWarning(lcNaomiHwc, "present: ошибка %d", err);
+        if (!refused) {
+            HWCNativeBufferSetFence(buffer, -1);
+            if (presentFence >= 0)
+                close(presentFence);
+            return;
+        }
+    }
     if (refused) {
         // кадр Qt не показан — его буфер свободен сразу; прошлый показанный — когда панель покажет чёрный
         HWCNativeBufferSetFence(buffer, -1);

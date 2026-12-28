@@ -113,7 +113,9 @@ void HardKeyboard::read(int fd)
     input_event ev[64];
     for (;;) {
         const ssize_t n = ::read(fd, ev, sizeof ev);
-        if (n < 0 && errno == EAGAIN)
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
             return;
         if (n <= 0) {
             drop(fd);   // отключили, уснула

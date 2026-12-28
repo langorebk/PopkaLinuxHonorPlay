@@ -215,8 +215,8 @@ FocusScope {
         x: caption.f.x; y: caption.f.y
         width: caption.f.width; height: caption.f.height
         readonly property real inset: win.panelMode ? 0 : Math.ceil(win.corner * 1.6)
-        Rectangle { x: parent.inset; width: parent.width - 2 * parent.inset; height: parent.height; color: "black" }
-        Rectangle { y: parent.inset; width: parent.width; height: parent.height - 2 * parent.inset; color: "black" }
+        Rectangle { x: parent.inset; width: Math.max(0, parent.width - 2 * parent.inset); height: parent.height; color: "black" }
+        Rectangle { y: parent.inset; width: parent.width; height: Math.max(0, parent.height - 2 * parent.inset); color: "black" }
     }
 
     // Фон окна, пока тянут край (AndroidMove.resizing): рамка уже новая, а картинка Android ещё старая — где её нет,
@@ -386,7 +386,7 @@ FocusScope {
                 fillColor: "transparent"
                 strokeColor: DeskStyle.amberA(DeskStyle.line)
                 strokeWidth: 1
-                PathPolyline { path: DeskStyle.outline(0.5, 0.5, caption.f.width - 1, caption.f.height - 1, win.corner - 0.5) }
+                PathPolyline { path: DeskStyle.outline(0.5, 0.5, Math.max(0, caption.f.width - 1), Math.max(0, caption.f.height - 1), Math.max(0, win.corner - 0.5)) }
             }
         }
     }

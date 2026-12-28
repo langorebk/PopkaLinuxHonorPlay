@@ -43,6 +43,8 @@ MouseArea {
             cancel()
             return
         }
+        if (m.button !== Qt.LeftButton)
+            return
         pulling = true
         from = Qt.point(m.x, m.y)
         track(m)

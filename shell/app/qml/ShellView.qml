@@ -44,15 +44,16 @@ Item {
     }
     function takeScreenshot() {
         root.grabToImage(function(result) {
+            if (!root || !result) return
             root.shotFlash = 0.85
             shotFlashAnim.restart()
-            if (!result) return
             const ts = Math.floor(Date.now() / 1000)
             const path = "/home/droidian/Pictures/Screenshots/shot_" + ts + ".png"
-            result.saveToFile(path)
-            root.lastShotPath = path
-            root.shotToast = true
-            shotToastTimer.restart()
+            if (result.saveToFile(path)) {
+                root.lastShotPath = path
+                root.shotToast = true
+                shotToastTimer.restart()
+            }
         })
     }
     property string settingsSection: ""     // раздел «Настроек» ("wifi", "bluetooth"), пока их страница ещё создаётся
@@ -186,9 +187,9 @@ Item {
         } else if (id === "power") {
             naomiPower.powerKey = f.on === false ? "none" : (f.act || "lock")
         } else if (id === "wifi") {
-            if ("on" in f && !!f.on !== naomiPhone.wifi.enabled) naomiPhone.wifi.call("SetEnabled", [!!f.on])
+            if ("on" in f && naomiPhone && naomiPhone.wifi && !!f.on !== naomiPhone.wifi.enabled) naomiPhone.wifi.call("SetEnabled", [!!f.on])
         } else if (id === "bt") {
-            if ("on" in f && !!f.on !== naomiPhone.bluetooth.powered) naomiPhone.bluetooth.call("SetPowered", [!!f.on])
+            if ("on" in f && naomiPhone && naomiPhone.bluetooth && !!f.on !== naomiPhone.bluetooth.powered) naomiPhone.bluetooth.call("SetPowered", [!!f.on])
         } else if (id === "keyboard") {
             if (f.langs) keyboard.langs = f.langs
         }
@@ -235,17 +236,20 @@ Item {
     // точках округлено вверх (393 × 851 = 1080,75 × 2340,25 пикселя), поэтому экран — floor.
     function windowSize(name) {
         const d = naomiDensity
-        return Qt.size(Math.floor(width * d),
-                       Math.floor(height * d) - Math.round(appTop(name) * d) - (keyboardUp ? Math.round(keyboard.height * d) : 0))
+        return Qt.size(Math.max(1, Math.floor(width * d)),
+                       Math.max(1, Math.floor(height * d) - Math.round(appTop(name) * d) - (keyboardUp ? Math.round(keyboard.height * d) : 0)))
     }
     function fitWindow() {
-        if (appWindow)
+        if (appWindow && appWindow.toplevel)
             appWindow.toplevel.sendFullscreen(windowSize(app))
     }
 
     // Main.qml: новое окно клиента. Программу узнаём по pid процесса.
     function addWindow(toplevel, xdgSurface) {
-        const pid = xdgSurface.surface.client.processId
+        const c = xdgSurface && xdgSurface.surface ? xdgSurface.surface.client : null
+        if (!c)
+            return
+        const pid = c.processId
         let name = Object.keys(running).find(n => running[n] === pid)
         if (!name && root.app.startsWith("sandbox:") && !root.sandboxConfigOnly)
             name = root.app
@@ -418,7 +422,7 @@ Item {
     }
     function drawn(name) {          // у программы-процесса есть окно с картинкой
         const w = windows[name]
-        return w !== undefined && !!w.xdgSurface.surface && w.xdgSurface.surface.hasContent   // (процесс ушёл — поверхности нет)
+        return !!(w && w.xdgSurface && w.xdgSurface.surface && w.xdgSurface.surface.hasContent)   // (процесс ушёл — поверхности нет)
     }
     // программа стала готова, пока ждали (окно ещё открывается — не трогать)
     function openWhenReady(name) {
@@ -653,7 +657,7 @@ Item {
             onLoaded: root.openWhenReady("gallery")
         }
         // «Камера» на экране — экран сам по таймеру не гаснет (просьба владельца 6 декабря 2026; кнопка гасит)
-        Binding { target: naomiPower; property: "keepAwake"; value: root.app === "camera" }
+        Binding { target: naomiPower; property: "keepAwake"; value: root.app === "camera" || root.floatingApp === "camera" || (root.splitMode && (root.splitTopApp === "camera" || root.splitBottomApp === "camera")) }
         // «Камера» (CameraPage, docs/CAMERA.md) — так же; датчик включён, только пока она на экране и экран горит
         Loader {
             id: cameraLoader
@@ -1337,8 +1341,8 @@ Item {
                 onActiveChanged: if (active) { sx0 = centroid.scenePosition.x; x0 = floatWin.x; w0 = root.floatW }
                 onTranslationChanged: if (active) {
                     const dx = centroid.scenePosition.x - sx0
-                    const nw = Math.max(floatWin.minFloatW, Math.min(floatWin.maxFloatW, w0 - dx))
-                    root.floatX = x0 + (w0 - nw)
+                    const nw = Math.max(floatWin.minFloatW, Math.min(floatWin.maxFloatW, Math.min(x0 + w0 - 8, w0 - dx)))
+                    root.floatX = Math.max(8, x0 + (w0 - nw))
                     root.floatW = nw
                 }
             }
@@ -1396,13 +1400,13 @@ Item {
                 property real x0: 0; property real w0: 0; property real h0: 0
                 onActiveChanged: if (active) {
                     sx0 = centroid.scenePosition.x; sy0 = centroid.scenePosition.y
-                    x0 = root.floatX; w0 = root.floatW; h0 = root.floatH
+                    x0 = floatWin.x; w0 = root.floatW; h0 = root.floatH
                 }
                 onTranslationChanged: if (active) {
                     const dx = centroid.scenePosition.x - sx0
                     const dy = centroid.scenePosition.y - sy0
-                    const nw = Math.max(floatWin.minFloatW, Math.min(floatWin.maxFloatW, w0 - dx))
-                    root.floatX = x0 + (w0 - nw)
+                    const nw = Math.max(floatWin.minFloatW, Math.min(floatWin.maxFloatW, Math.min(x0 + w0 - 8, w0 - dx)))
+                    root.floatX = Math.max(8, x0 + (w0 - nw))
                     root.floatW = nw
                     root.floatH = Math.max(floatWin.minFloatH, Math.min(floatWin.maxFloatH, h0 + dy))
                 }
@@ -1558,14 +1562,14 @@ Item {
                         root.haptic(30)
                     }
                 }
-                onTranslationChanged: if (active) root.splitRatio = Math.max(0.25, Math.min(0.75, r0 + translation.y / splitLayer.height))
+                onTranslationChanged: if (active) root.splitRatio = Math.max(0.25, Math.min(0.75, r0 + translation.y / Math.max(1, splitLayer.height)))
             }
         }
 
         Rectangle {
             y: splitLayer.topH + 22
             width: parent.width
-            height: parent.height - splitLayer.topH - 22
+            height: Math.max(0, parent.height - splitLayer.topH - 22)
             color: "#0d0d0d"; clip: true
             Column {
                 anchors.fill: parent
@@ -1854,7 +1858,7 @@ Item {
         z: 74
         anchors.fill: parent
         DragHandler {
-            enabled: !quickShade.open && recentsOverlay.progress <= 0.01 && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked) && root.app !== "gallery" && root.app !== "web" && root.app !== "camera" && !root.app.startsWith("sandbox:")
+            enabled: root.shadeAllowed && !quickShade.open && recentsOverlay.progress <= 0.01 && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked) && root.app !== "gallery" && root.app !== "web" && root.app !== "camera" && !root.app.startsWith("sandbox:")
             target: null
             acceptedDevices: PointerDevice.TouchScreen
             minimumPointCount: 2
@@ -1972,9 +1976,9 @@ Item {
         z: 55
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height - 64
-        visible: Theme.look.taskbarInApps && root.app !== "" && !root.keyboardUp && !pillSwipe.active && !quickShade.open && !root.recentsOpen && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !root.locked
+        visible: Theme.look.taskbarInApps && root.app !== "" && !root.keyboardUp && !pillSwipe.active && !quickShade.open && !root.recentsOpen && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked)
         height: 30
-        width: Math.min(parent.width - 28, taskRow.implicitWidth + 16)
+        width: Math.max(0, Math.min(parent.width - 28, taskRow.implicitWidth + 16))
         radius: 15
         color: "#121212"
         border.width: 1

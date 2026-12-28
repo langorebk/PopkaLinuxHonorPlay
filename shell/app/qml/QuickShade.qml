@@ -40,11 +40,11 @@ Item {
     readonly property var daysRu: ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"]
     readonly property var monsEn: ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
     readonly property var monsRu: ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЯ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"]
-    readonly property bool wifiOn: naomiPhone.wifi.enabled ?? false
-    readonly property bool btOn: naomiPhone.bluetooth.powered ?? false
-    readonly property bool muted: naomiPhone.audio.muted ?? false
-    readonly property int batPct: naomiPhone.battery.percent ?? 0
-    readonly property bool batChg: naomiPhone.battery.charging ?? false
+    readonly property bool wifiOn: !!(naomiPhone && naomiPhone.wifi && naomiPhone.wifi.enabled)
+    readonly property bool btOn: !!(naomiPhone && naomiPhone.bluetooth && naomiPhone.bluetooth.powered)
+    readonly property bool muted: !!(naomiPhone && naomiPhone.audio && naomiPhone.audio.muted)
+    readonly property int batPct: (naomiPhone && naomiPhone.battery && naomiPhone.battery.percent !== undefined) ? naomiPhone.battery.percent : 0
+    readonly property bool batChg: !!(naomiPhone && naomiPhone.battery && naomiPhone.battery.charging)
     readonly property int activeSbx: {
         const list = naomiSandbox.apps ?? []
         let n = 0
@@ -226,9 +226,9 @@ Item {
                             anchors.fill: parent
                             onClicked: {
                                 const k = tile.key
-                                if (k === "wifi") naomiPhone.wifi.call("SetEnabled", [!shade.wifiOn])
-                                else if (k === "bt") naomiPhone.bluetooth.call("SetPowered", [!shade.btOn])
-                                else if (k === "mute") naomiPhone.audio.call("SetMuted", [!shade.muted])
+                                if (k === "wifi" && naomiPhone && naomiPhone.wifi) naomiPhone.wifi.call("SetEnabled", [!shade.wifiOn])
+                                else if (k === "bt" && naomiPhone && naomiPhone.bluetooth) naomiPhone.bluetooth.call("SetPowered", [!shade.btOn])
+                                else if (k === "mute" && naomiPhone && naomiPhone.audio) naomiPhone.audio.call("SetMuted", [!shade.muted])
                                 else if (k === "auto") naomiPower.autoBrightness = !naomiPower.autoBrightness
                                 else if (k === "aod") naomiPower.aod = !naomiPower.aod
                                 else if (k === "sbx") { shade.open = false; shade.openSettings("sandboxes") }
@@ -259,7 +259,7 @@ Item {
                     height: parent.height - 2
                     y: 1; x: 1
                     radius: 13
-                    width: Math.max(44, (parent.width - 2) * Math.max(0, Math.min(1, naomiPower.brightness)))
+                    width: Math.min(Math.max(0, parent.width - 2), Math.max(44, Math.max(0, parent.width - 2) * Math.max(0, Math.min(1, naomiPower.brightness))))
                     color: Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.28)
                 }
                 DotIcon {
@@ -281,8 +281,8 @@ Item {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onPressed: (m) => naomiPower.brightness = Math.max(0.05, Math.min(1.0, m.x / width))
-                    onPositionChanged: (m) => { if (pressed) naomiPower.brightness = Math.max(0.05, Math.min(1.0, m.x / width)) }
+                    onPressed: (m) => { if (width > 0) naomiPower.brightness = Math.max(0.05, Math.min(1.0, m.x / width)) }
+                    onPositionChanged: (m) => { if (pressed && width > 0) naomiPower.brightness = Math.max(0.05, Math.min(1.0, m.x / width)) }
                 }
             }
 
@@ -299,9 +299,9 @@ Item {
                     height: parent.height - 2
                     y: 1; x: 1
                     radius: 13
-                    width: (shade.muted || !naomiPhone.audio || naomiPhone.audio.volume <= 0)
+                    width: (shade.muted || !(naomiPhone && naomiPhone.audio) || naomiPhone.audio.volume <= 0)
                            ? 0
-                           : Math.max(44, (parent.width - 2) * Math.max(0, Math.min(1, naomiPhone.audio.volume / 100)))
+                           : Math.min(Math.max(0, parent.width - 2), Math.max(44, Math.max(0, parent.width - 2) * Math.max(0, Math.min(1, naomiPhone.audio.volume / 100))))
                     color: Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.24)
                 }
                 DotIcon {
@@ -323,8 +323,8 @@ Item {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onPressed: (m) => { if (naomiPhone.audio) naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))]) }
-                    onPositionChanged: (m) => { if (pressed && naomiPhone.audio) naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))]) }
+                    onPressed: (m) => { if (width > 0 && naomiPhone && naomiPhone.audio) naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))]) }
+                    onPositionChanged: (m) => { if (pressed && width > 0 && naomiPhone && naomiPhone.audio) naomiPhone.audio.call("SetVolume", [Math.round(Math.max(0, Math.min(100, (m.x / width) * 100)))]) }
                 }
             }
 
@@ -614,7 +614,7 @@ Item {
                         if (!active) return
                         vy = centroid.velocity.y
                         const dy = centroid.scenePosition.y - ty0
-                        shade.progress = Math.max(0, Math.min(1, 1 + dy / panel.height))
+                        shade.progress = Math.max(0, Math.min(1, 1 + dy / Math.max(1, panel.height)))
                     }
                 }
             }

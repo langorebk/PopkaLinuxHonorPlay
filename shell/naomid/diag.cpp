@@ -110,6 +110,7 @@ QString Diag::Stop()
             break;
         ok = out.write(chunk) == chunk.size();
     }
+    in.close();
     out.close();
     cleanup();
     if (!ok) {

@@ -122,10 +122,15 @@ struct AuthWatch
             if (n < 0) {
                 if (errno == EINTR)
                     continue;
+                if (errno != EAGAIN && errno != EWOULDBLOCK && notifier)
+                    notifier->setEnabled(false);
                 break;
             }
-            if (n == 0)
+            if (n == 0) {
+                if (notifier)
+                    notifier->setEnabled(false);
                 break;
+            }
             if (n < 6 + 8)
                 continue;
             const uint16_t evLen = uint16_t(ev[4] | (ev[5] << 8));
@@ -258,7 +263,10 @@ void Bluetooth::onProps(const QDBusMessage &msg)
     }
     if (iface != DEVICE_IFACE)
         return;
-    QVariantMap &d = m_devs[msg.path()];
+    auto devIt = m_devs.find(msg.path());
+    if (devIt == m_devs.end())
+        return;
+    QVariantMap &d = devIt.value();
     const int step = rssiStep(d);
     for (auto it = changed.cbegin(); it != changed.cend(); ++it)
         d[it.key()] = it.value();
@@ -469,7 +477,11 @@ void Bluetooth::connectProfiles(const QString &address)
                               || r.errorMessage() == QLatin1String("br-connection-create-socket");
             if (busy && m_retried.value(address) < 3) {
                 ++m_retried[address];
-                QTimer::singleShot(3000, this, [this, address] { connectProfiles(address); });
+                QTimer::singleShot(3000, this, [this, address] {
+                    if (!m_busy.contains(address))
+                        return;
+                    connectProfiles(address);
+                });
                 return;
             }
             // всё ещё «занято», но связь есть: наушники достраивают свой звук (обратный — его переподключит
@@ -621,10 +633,26 @@ void Bluetooth::mgmtPair(const QString &address, std::function<void(int)> done)
         if (*fdGuard < 0)
             return;
         uint8_t ev[512];
-        ssize_t n;
-        while ((n = ::read(*fdGuard, ev, sizeof ev)) >= 9) {
-            const int code = ev[0] | ev[1] << 8, opcode = ev[6] | ev[7] << 8;
-            if ((code == kMgmtEvComplete || code == kMgmtEvStatus) && opcode == kMgmtPairDevice) {
+        for (;;) {
+            const ssize_t n = ::read(*fdGuard, ev, sizeof ev);
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+                if (errno == EAGAIN || errno == EWOULDBLOCK)
+                    return;
+                finish(-1);
+                return;
+            }
+            if (n == 0) {
+                finish(-1);
+                return;
+            }
+            if (n < 9)
+                continue;
+            const int code = ev[0] | ev[1] << 8;
+            const int index = ev[2] | ev[3] << 8;
+            const int opcode = ev[6] | ev[7] << 8;
+            if (index == 0 && (code == kMgmtEvComplete || code == kMgmtEvStatus) && opcode == kMgmtPairDevice) {
                 finish(ev[8]);
                 return;
             }

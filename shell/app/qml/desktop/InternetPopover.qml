@@ -56,10 +56,10 @@ Item {
     // порядок — спокойный: служба сортирует по силе, а она пляшет от скана к скану, и строка уезжала из-под мыши.
     // Свои — подключённая, дальше по имени; рядом — по числу дуг, внутри — по имени
     readonly property var mine: nets.filter(n => n.active || n.known)
-        .sort((a, b) => a.active !== b.active ? (a.active ? -1 : 1) : a.ssid.localeCompare(b.ssid))
+        .sort((a, b) => a.active !== b.active ? (a.active ? -1 : 1) : (a.ssid || "").localeCompare(b.ssid || ""))
     readonly property var near: {
         const all = nets.filter(n => !n.active && !n.known).sort((a, b) =>
-            DeskStyle.wifiArcs(b.strength) - DeskStyle.wifiArcs(a.strength) || a.ssid.localeCompare(b.ssid))
+            DeskStyle.wifiArcs(b.strength) - DeskStyle.wifiArcs(a.strength) || (a.ssid || "").localeCompare(b.ssid || ""))
         const top = all.slice(0, 8)
         const s = all.find(n => n.ssid === pop.sel)
         if (s && !top.includes(s))   // открытая под полем — на виду, даже если ослабла
@@ -102,7 +102,7 @@ Item {
         if (how !== "password")
             return
         if (!keysBack)
-            keysBack = pop.Window.activeFocusItem
+            keysBack = pop.Window ? pop.Window.activeFocusItem : null
         Qt.callLater(() => { if (pop && pop.mode === "password" && pop.selNet !== null) field.forceActiveFocus() })
     }
     function collapse() {
@@ -146,11 +146,13 @@ Item {
     Connections {
         target: pop.wifi
         function onBusSignal(name, args) {
-            if (name !== "Failed")
+            if (name !== "Failed" || !args || args.length < 2)
                 return
             const ssid = args[0], reason = args[1], ours = pop.pending === ssid
-            if (ours)
+            if (ours) {
                 pop.pending = ""
+                pendingTimer.stop()
+            }
             pop.errors = Object.assign({}, pop.errors, { [ssid]: reason })
             // пароль не подошёл к сети, начатой отсюда, — ввести снова
             if (ours && reason === "password" && pop.open && pop.mode === "")
@@ -159,7 +161,7 @@ Item {
     }
     // подключение, начатое отсюда, дошло — или не дошло ни до чего за 45 с (NetworkManager молчит)
     readonly property bool pendingDone: pending !== "" && wifi.state === "connected" && wifi.ssid === pending
-    onPendingDoneChanged: if (pendingDone) pending = ""
+    onPendingDoneChanged: if (pendingDone) { pending = ""; pendingTimer.stop() }
     Timer { id: pendingTimer; interval: 45000; onTriggered: pop.pending = "" }
     // список живой, пока окно открыто: служба пересобирает его после каждого скана минуту после Scan
     Timer {
@@ -377,7 +379,7 @@ Item {
         }
         Text {
             x: 15
-            width: 256 - 8 - row.sideW - x
+            width: Math.max(0, 256 - 8 - row.sideW - x)
             height: 40
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
@@ -426,7 +428,7 @@ Item {
             }
             Text {
                 x: 15
-                width: 256 - 8 - 11.9 - 6 - cableState.implicitWidth - 12 - x
+                width: Math.max(0, 256 - 8 - 11.9 - 6 - cableState.implicitWidth - 12 - x)
                 height: 40
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
@@ -495,7 +497,7 @@ Item {
             Rectangle {
                 x: subText.implicitWidth + 9
                 y: 14 + Math.round(DeskStyle.plateH / 2)
-                width: nearCount.x - 9 - x; height: 1
+                width: Math.max(0, nearCount.x - 9 - x); height: 1
                 color: DeskStyle.amberA(DeskStyle.line)
             }
             Text {
@@ -567,7 +569,7 @@ Item {
                     id: field
                     property bool shown: false
                     x: 10
-                    width: parent.width - x - showText.width - 18
+                    width: Math.max(0, parent.width - x - showText.width - 18)
                     height: parent.height
                     verticalAlignment: TextInput.AlignVCenter
                     clip: true

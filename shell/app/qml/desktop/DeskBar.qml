@@ -176,7 +176,7 @@ Item {
         id: androidRow
         x: bar.pinnedRight + DeskStyle.itemGap
         y: bar.by
-        width: Math.max(0, bar.webSepRight - x)
+        width: Math.min(androidRow.implicitWidth, Math.max(0, bar.webSepRight - x))
         clip: true
         spacing: DeskStyle.itemGap
         Repeater {
@@ -234,9 +234,9 @@ Item {
     Loader {
         active: bar.termTabsShown
         x: bar.webTabsLeft; y: bar.by
-        width: bar.webTabsRight - bar.webTabsLeft
+        width: Math.max(0, bar.webTabsRight - bar.webTabsLeft)
         sourceComponent: TermStrip {
-            width: bar.webTabsRight - bar.webTabsLeft
+            width: Math.max(0, bar.webTabsRight - bar.webTabsLeft)
             tabs: naomiTerm.tabs
             active: naomiTerm.active
             renaming: bar.term.renaming
@@ -251,9 +251,9 @@ Item {
     Loader {
         active: bar.webTabsShown
         x: bar.webTabsLeft; y: bar.by
-        width: bar.webTabsRight - bar.webTabsLeft
+        width: Math.max(0, bar.webTabsRight - bar.webTabsLeft)
         sourceComponent: WebStrip {
-            width: bar.webTabsRight - bar.webTabsLeft
+            width: Math.max(0, bar.webTabsRight - bar.webTabsLeft)
             st: bar.web
             withStar: false
         }

@@ -87,6 +87,7 @@ private:
     uint m_devState = 0;
     bool m_radio = false;               // WirelessEnabled
     QHash<QString, QStringList> m_known;   // ssid → сохранённые подключения
+    quint64 m_knownGen = 0;
     QHash<QString, Ap> m_aps;           // ssid → самая сильная точка с этим именем
     QString m_pendingSsid;              // ждём итога Connect
     QString m_pendingNew;               // подключение, созданное этим Connect: при неверном пароле — удалить

@@ -140,6 +140,7 @@ private:
     Proto::Assembler m_asm;
     QList<QByteArray> m_outbox;
     bool m_writing = false;
+    quint64 m_exchangeGen = 0;
     QTimer m_retry;               // Connect снова
     QTimer m_safety;              // обмен завис — положить трубку
     QTimer m_searchStop;

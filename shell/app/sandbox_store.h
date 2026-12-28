@@ -16,6 +16,7 @@ class SandboxStore : public QObject
 
 public:
     explicit SandboxStore(QObject *parent = nullptr);
+    ~SandboxStore() override;
 
     QVariantList apps() const { return m_apps; }
     bool busy() const { return m_pending > 0; }

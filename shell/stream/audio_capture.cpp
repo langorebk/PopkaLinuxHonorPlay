@@ -150,13 +150,15 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
             pa_threaded_mainloop_lock(ml);
             pa_context *ctx = pa_context_new(pa_threaded_mainloop_get_api(ml), "naomi-shell");
             if (!ctx) {
+                pa_threaded_mainloop_unlock(ml);
                 {
                     std::lock_guard<std::mutex> lock(st->m);
                     st->loop = nullptr;
                 }
-                pa_threaded_mainloop_unlock(ml);
                 pa_threaded_mainloop_stop(ml);
                 pa_threaded_mainloop_free(ml);
+                for (int i = 0; i < 50 && !st->quit; ++i)
+                    usleep(10000);
                 continue;
             }
             pa_context_set_state_callback(ctx, [](pa_context *, void *m) { wake(static_cast<pa_threaded_mainloop *>(m)); }, ml);
@@ -192,6 +194,8 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
                 }
                 }
             }
+            Gate gate;
+            gate.ml = ml;
             if (why) {
                 if (!warned)
                     qCInfo(lcCapture, "звук: %s не открылся (%s) — пробую раз в 0,5 с", device.c_str(), why);
@@ -203,8 +207,6 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
                 // Пауза записи, пока на выход gateSink никто не играет (docs/DESKTOP.md, «Звук стола в тишине»): пустой
                 // выход PulseAudio усыпляет (module-suspend-on-idle, 5 с), и ни он, ни мы не просыпаемся 100 раз в
                 // секунду ради тишины — было ~5 % ядра в покое. Поток появился — пауза снимается сразу
-                Gate gate;
-                gate.ml = ml;
                 bool corked = false;
                 if (!gateSink.empty()) {
                     pa_context_set_subscribe_callback(ctx, [](pa_context *, int t, uint32_t, void *g) {
@@ -250,7 +252,7 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
                         gate.dirty = false;
                         gate.counting = 1;
                         gate.players = 0;
-                        unref(pa_context_get_sink_input_info_list(ctx, [](pa_context *, const void *i, int eol, void *g) {
+                        pa_operation *op = pa_context_get_sink_input_info_list(ctx, [](pa_context *, const void *i, int eol, void *g) {
                             auto *gt = static_cast<Gate *>(g);
                             if (!eol && i) {
                                 if (static_cast<const pa_sink_input_info_head *>(i)->sink == gt->sink)
@@ -259,7 +261,11 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
                                 gt->counting = 0;
                             }
                             wake(gt->ml);
-                        }, &gate));
+                        }, &gate);
+                        if (!op)
+                            gate.counting = 0;
+                        else
+                            unref(op);
                     }
                     if (gate.counting == 0 && gate.players >= 0 && (gate.players == 0) != corked) {
                         corked = gate.players == 0;
@@ -299,7 +305,8 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
                         } else {
                             t0 += (est - t0) * 0.02;
                         }
-                        onChunk(int64_t(t0 + double(n) * chunkUs), acc.data(), frames);
+                        if (!st->quit && onChunk)
+                            onChunk(int64_t(t0 + double(n) * chunkUs), acc.data(), frames);
                         acc.erase(acc.begin(), acc.begin() + long(bytes));
                         ++n;
                     }

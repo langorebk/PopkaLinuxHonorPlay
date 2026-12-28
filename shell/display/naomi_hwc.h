@@ -100,7 +100,7 @@ private:
     QObject m_gui;                        // живёт в потоке интерфейса: туда поток отрисовки шлёт «вывел»
     QTimer *m_watchdog = nullptr;         // отданный кадр так и не дошёл до вывода
     QList<QPointer<QWindow>> m_waiting;   // окна, ждущие своего кадра
-    bool m_inFlight = false;              // кадр отдан Qt Quick, его обмен буферов ещё не кончился
+    int m_inFlight = 0;                   // число отданных Qt Quick кадров, ещё не прошедших swap
     bool m_flushPosted = false;
     // ниже — только поток отрисовки
     uint64_t m_presented = 0;

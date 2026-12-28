@@ -125,6 +125,10 @@ bool grallocBindGl(GrallocBuffer &b, EGLDisplay dpy)
 
 bool grallocMapForCpu(GrallocBuffer &b)
 {
+    if (b.map)
+        return true;
+    if (b.fd < 0 || b.size == 0)
+        return false;
     void *p = mmap(nullptr, b.size, PROT_READ, MAP_SHARED, b.fd, 0);
     if (p == MAP_FAILED) {
         perror("gralloc: mmap");

@@ -39,7 +39,8 @@ Item {
                 grab = m.y - t.thumbY
             } else {
                 grab = -1
-                t.scrollTo(t.flick.contentY + (m.y < t.thumbY ? -t.view : t.view))
+                if (t.flick)
+                    t.scrollTo(t.flick.contentY + (m.y < t.thumbY ? -t.view : t.view))
             }
         }
         onPositionChanged: (m) => {
@@ -47,5 +48,6 @@ Item {
                 t.scrollTo((m.y - grab) / Math.max(1, t.height - t.thumbH) * t.room)
         }
         onReleased: grab = -1
+        onCanceled: grab = -1
     }
 }
