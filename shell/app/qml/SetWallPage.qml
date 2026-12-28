@@ -128,11 +128,16 @@ Item {
         TapHandler { onTapped: page.tools = !page.tools }
     }
 
-    // главный экран поверх — как он будет выглядеть на этих обоях (не нажимается)
-    HomeScreen {
+    // главный экран поверх — как он будет выглядеть на этих обоях (грузится только пока экран открыт)
+    Loader {
         anchors.fill: parent
-        enabled: false
-        glass: "transparent"
+        active: page.visible
+        sourceComponent: Component {
+            HomeScreen {
+                enabled: false
+                glass: "transparent"
+            }
+        }
     }
 
     // кнопки — под строкой состояния, в стороне от строк главного экрана

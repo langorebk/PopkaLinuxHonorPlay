@@ -7,7 +7,11 @@ import Naomi.Ui
 
 SetPage {
     id: page
-    readonly property var w: (naomiPhone && naomiPhone.watch) ? naomiPhone.watch : ({ address: "", state: "", lastSeen: 0, battery: -1, charging: false, name: "", version: "", fw: "", call: function() {} })
+    readonly property var w: (naomiPhone && naomiPhone.watch) ? naomiPhone.watch : ({
+        address: "", state: "", lastSeen: 0, percent: -1, board: "", round: true,
+        usb: false, log: [], since: 0, plugged: 0, rate: 0, millivolts: 0,
+        exchange: 0, firmware: "", note: "", nearby: [], call: function() {}
+    })
     readonly property bool paired: !!w.address
     property real nowS: Date.now() / 1000
     property bool confirmForget: false

@@ -72,8 +72,9 @@ SetPage {
     // что нажимается — внизу, под пальцем
     SetRow {
         title: Lang.t("Песочницы Android", "Android Sandboxes")
-        value: (naomiSandbox.apps && naomiSandbox.apps.length > 0) ? Lang.t("приложений: ", "apps: ") + naomiSandbox.apps.length : Lang.t("пусто", "empty")
-        lit: !!(naomiSandbox.apps && naomiSandbox.apps.some(a => a.status && a.status.state === "running"))
+        readonly property var sbApps: (typeof naomiSandbox !== "undefined" && naomiSandbox && naomiSandbox.apps) ? naomiSandbox.apps : []
+        value: sbApps.length > 0 ? Lang.t("приложений: ", "apps: ") + sbApps.length : Lang.t("пусто", "empty")
+        lit: sbApps.some(a => a && a.status && a.status.state === "running")
         onOpened: page.sandboxRequested()
     }
     SetRow {   // стол на внешних экранах (docs/SCREENS.md)

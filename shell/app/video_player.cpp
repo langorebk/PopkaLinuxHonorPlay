@@ -254,7 +254,11 @@ void VideoView::run(QString path, quint64 gen)
         });
     };
     if (!r.open(path, kMaxSide) || !r.next()) {
-        ui([this] { m_failed = true; emit failedChanged(); });
+        ui([this] {
+            m_failed = true;
+            if (m_playing) { m_playing = false; emit playingChanged(); }
+            emit failedChanged();
+        });
         return;
     }
     {

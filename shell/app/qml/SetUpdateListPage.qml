@@ -15,7 +15,7 @@ SetPage {
             let g = by[p.origin]
             if (!g) { g = by[p.origin] = { name: p.origin, from: "", to: "", n: 0, important: false, pre: false }; out.push(g) }
             g.n++
-            if (p.name === p.origin || g.to === "") { g.from = p.from; g.to = p.to }
+            if (p.name === p.origin || g.to === "") { g.from = p.from || ""; g.to = p.to || "" }
             g.important = g.important || p.important
             g.pre = g.pre || p.pre
         }

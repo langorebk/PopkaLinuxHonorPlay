@@ -35,6 +35,7 @@ SetPage {
         else { armed = what; armTimer.restart() }
     }
     Timer { id: armTimer; interval: 4000; onTriggered: page.armed = "" }
+    Component.onDestruction: armTimer.stop()
 
     title: Lang.t("Обновления", "Updates")
     note: u.state === "checking" ? Lang.t("проверка…", "checking…")

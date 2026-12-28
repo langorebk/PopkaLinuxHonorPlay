@@ -48,8 +48,8 @@ private:
     void update();                       // занять нужные датчики, отпустить ненужные
     void syncAccel(bool timerFired = false);   // акселерометр: занять сразу (или после паузы), отпустить — позже
     void claim(bool &held, quint64 &gen, bool want, const char *claimMethod, const char *releaseMethod);
-    void applyProxy(const QVariantMap &props);
-    void applyPose();                    // положение из Orientation и Tilt прокси
+    void applyProxy(const QVariantMap &props, bool initial = false);
+    void applyPose(bool allowMotion = true);                    // положение из Orientation и Tilt прокси
     bool wanted(const QString &name) const;
 
     QHash<QString, QSet<QString>> m_wants;   // клиент (уникальное имя на шине) → нужные датчики

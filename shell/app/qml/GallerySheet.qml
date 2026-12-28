@@ -10,15 +10,15 @@ Item {
     property int cols: 3
     property bool isFront: false
     readonly property real contentY: isFront ? g.scrollY : g.yBack
-    readonly property real cell: g.width / cols
+    readonly property real cell: g.width / Math.max(1, cols)
     // запас сверху и снизу: в переходе лист бывает сжат (до ¾) — на экран попадает больше рядов
     readonly property int rowsShown: cell > 0 ? Math.ceil(g.height * 1.7 / cell) + 2 : 0
-    readonly property int slots: rowsShown * cols
-    readonly property int first: cell > 0 ? Math.floor((contentY - g.topPad - g.height * 0.35) / cell) * cols : 0
+    readonly property int slots: rowsShown * Math.max(1, cols)
+    readonly property int first: cell > 0 ? Math.floor((contentY - g.topPad - g.height * 0.35) / cell) * Math.max(1, cols) : 0
     // в переходе: нынешний лист — от 1 до размера плитки следующего, следующий — от размера нынешнего до 1
-    readonly property real other: g.target > 0 ? g.target : g.cols
+    readonly property real other: Math.max(1, g.target > 0 ? g.target : g.cols)
     readonly property real k: isFront ? 1 + g.t * (g.cols / other - 1)
-                                      : other / g.cols + g.t * (1 - other / g.cols)
+                                      : other / Math.max(1, g.cols) + g.t * (1 - other / Math.max(1, g.cols))
     readonly property point pin: isFront ? g.pf : g.pb
     width: g.width; height: g.height
     z: isFront ? 1 : 0
@@ -64,7 +64,7 @@ Item {
                     anchors.leftMargin: 5; anchors.bottomMargin: 3
                     text: "play_arrow"
                     font.family: "Material Symbols Rounded"
-                    font.pixelSize: Math.round(sheet.cell * 0.24)
+                    font.pixelSize: Math.max(1, Math.round(sheet.cell * 0.24))
                     font.variableAxes: ({ "FILL": 1, "wght": 400, "opsz": 24 })
                     renderType: Text.NativeRendering
                     color: Theme.text

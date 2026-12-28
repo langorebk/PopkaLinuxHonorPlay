@@ -43,7 +43,7 @@ Cut cut(const QString &file, double cx, double cy, double scale, int screenW, in
         const int shrink = int(std::floor(1.0 / k));   // во сколько раз вырезка в исходнике больше панели
         if (shrink >= 2) {
             QSize pre = reader.size();
-            reader.setScaledSize(QSize(pre.width() / shrink, pre.height() / shrink));
+            reader.setScaledSize(QSize(std::max(1, pre.width() / shrink), std::max(1, pre.height() / shrink)));
         }
     }
     QImage img = reader.read();

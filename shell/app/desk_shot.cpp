@@ -134,7 +134,8 @@ bool DeskShot::take(const QRectF &area)
     setBusy(true);
     m_waiting = true;
     m_timeout.start();
-    if (!m_desk->captureNext(px, [this](QImage image) { captured(std::move(image)); })) {
+    QPointer<DeskShot> self(this);
+    if (!m_desk->captureNext(px, [self](QImage image) { if (self) self->captured(std::move(image)); })) {
         fail(QStringLiteral("стол сейчас не показывают"));
         return true;
     }

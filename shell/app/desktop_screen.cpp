@@ -803,7 +803,8 @@ void DesktopScreen::render()
     // кадра). Кадр-эхо — тоже: буферы взяты. Развёртка Android — в эти мгновения, и его кадр (SurfaceFlinger отдаёт
     // слои после неё) приходит на 5–9 мс позже такта — посередине между тактами (такт — 13,3 мс; замер 18 ноября 2026)
     if (m_presentation) {
-        const qint64 at = steadyUs() - m_lastTickUs < kTickHoldUs ? static_cast<DeskClock *>(m_clock)->lastTickUs() : now;
+        const qint64 tickAt = (m_ownClock && m_clock) ? static_cast<DeskClock *>(m_clock)->lastTickUs() : 0;
+        const qint64 at = (tickAt > 0 && steadyUs() - m_lastTickUs < kTickHoldUs) ? tickAt : now;
         m_presentation->sendFeedback(m_window, ++m_presented, quint64(at / 1000000), quint32(at % 1000000 * 1000));
     }
     const qint64 end = steadyUs();

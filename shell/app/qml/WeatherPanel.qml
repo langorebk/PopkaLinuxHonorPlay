@@ -76,7 +76,7 @@ Item {
             }
             if (root.wx) {
                 icon(root.wx.code, root.wx.day, root.colX, 59, 1.75)
-                root.wx.hours.forEach((h, i) => icon(h.code, h.day, 19.6 + i * 60, root.hoursY + 17.5, 1.96))
+                ;(root.wx.hours || []).forEach((h, i) => icon(h.code, h.day, 19.6 + i * 60, root.hoursY + 17.5, 1.96))
             }
             ctx.globalAlpha = 1
         }
@@ -94,7 +94,7 @@ Item {
     }
     Text {
         x: root.sx(root.colX); y: root.sy(84)
-        width: root.width - x - 12
+        width: Math.max(0, root.width - x - 12)
         elide: Text.ElideRight
         text: !Weather.hasPlace ? Lang.t("ЗАДАЙ МЕСТО", "SET A PLACE")
             : root.wx ? Weather.sky(root.wx.code, root.wx.day).toUpperCase() : Lang.t("ЗАГРУЖАЮ…", "LOADING…")
@@ -103,7 +103,7 @@ Item {
     }
     Text {
         x: root.sx(root.colX); y: root.sy(101)
-        width: root.width - x - 12
+        width: Math.max(0, root.width - x - 12)
         elide: Text.ElideRight
         text: !Weather.hasPlace ? Lang.t("НАСТРОЙКИ › СИСТЕМА", "SETTINGS › SYSTEM")
             : root.wx ? Lang.t("ОЩ ", "FL ") + Weather.deg(root.wx.feels) + "  ↑" + Weather.deg(root.wx.hi) + " ↓" + Weather.deg(root.wx.lo) : ""
@@ -113,7 +113,7 @@ Item {
 
     // шесть часов вперёд: час, значок (Canvas), температура, вероятность осадков — от 30 %
     Repeater {
-        model: root.wx ? root.wx.hours : []
+        model: (root.wx && root.wx.hours) ? root.wx.hours : []
         Item {
             required property var modelData
             required property int index

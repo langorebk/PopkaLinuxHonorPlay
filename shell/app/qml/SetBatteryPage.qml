@@ -45,8 +45,10 @@ SetPage {
     noteColor: ch.available && ch.state === "hot" ? Theme.bad : onCable ? Theme.amber : Theme.muted
 
     // здоровье — для строки внизу; спрашиваем, когда страницу открыли
+    property bool alive: true
+    Component.onDestruction: alive = false
     property var health: ({})
-    onVisibleChanged: if (visible && ch && typeof ch.call === "function") ch.call("Health", [], h => page.health = h || ({}))
+    onVisibleChanged: if (visible && ch && typeof ch.call === "function") ch.call("Health", [], h => { if (page && page.alive) page.health = h || ({}) })
     readonly property string protectWord: {
         const on = []
         if (ch.heat) on.push(Lang.t("жара", "heat"))

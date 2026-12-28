@@ -113,11 +113,6 @@ void Update::run(const QStringList &args)
         return;
     }
     qCInfo(lcUpdate, "naomi-update %s", qPrintable(args.join(' ')));
-    static bool s_running = false;
-    if (s_running) {
-        qCInfo(lcUpdate, "обновление уже запускается — пропуск");
-        return;
-    }
     if (QDir(QStringLiteral("/run/systemd/system")).exists()) {
         if (!QProcess::startDetached("systemd-run",
                                      QStringList{"--unit=naomi-update", "--collect", "--quiet", "--description=Обновление системы",
@@ -125,20 +120,9 @@ void Update::run(const QStringList &args)
             qCWarning(lcUpdate, "не удалось запустить systemd-run для naomi-update %s", qPrintable(args.join(' ')));
         return;
     }
-    s_running = true;
-    auto *p = new QProcess(this);
-    connect(p, &QProcess::finished, this, [this, p] {
-        s_running = false;
-        p->deleteLater();
-        load();
-    });
-    connect(p, &QProcess::errorOccurred, this, [p](QProcess::ProcessError e) {
-        if (e == QProcess::FailedToStart) {
-            s_running = false;
-            p->deleteLater();
-        }
-    });
-    p->start(SCRIPT, args);
+    // Run detached on non-systemd COR-L29 so naomid exit/restart never SIGKILLs naomi-update mid-transaction
+    if (!QProcess::startDetached(QString::fromLatin1(SCRIPT), args))
+        qCWarning(lcUpdate, "не удалось запустить naomi-update %s", qPrintable(args.join(' ')));
 }
 
 void Update::Check() { run({"check"}); }

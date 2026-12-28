@@ -42,6 +42,8 @@ SetPage {
                  : writeFailed || recordingFailed ? Lang.t("Не удалось обновить подсветку", "Could not update the lights") : (deviceModel || "Nothing Phone (1)")
     noteColor: writeFailed || recordingFailed ? Theme.bad : Theme.muted
 
+    property bool alive: true
+    Component.onDestruction: { alive = false; clearLights() }
     function pct(level) { return level + "%" }
     function submit() {
         if (!ready || !testActive)
@@ -49,7 +51,7 @@ SetPage {
         const current = ++revision
         const frame = light.map(level => String(Math.round(level * 255 / 100)))
         glyph.call("SetFrame", [frame], ok => {
-            if (current === revision)
+            if (alive && current === revision)
                 writeFailed = !ok
         })
     }
@@ -59,7 +61,7 @@ SetPage {
         const current = ++recordingRevision
         const level = recordingOn ? Math.round(recordingLevel * recordingLimit / 100) : 0
         glyph.call("SetRecording", [level], ok => {
-            if (current === recordingRevision)
+            if (alive && current === recordingRevision)
                 recordingFailed = !ok
         })
     }

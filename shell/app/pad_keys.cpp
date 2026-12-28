@@ -227,7 +227,8 @@ void PadKeys::openPads()
         Pad pad;
         pad.path = path;
         char name[128] = "?";
-        ioctl(fd, EVIOCGNAME(sizeof name), name);
+        ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
+        name[sizeof(name) - 1] = '\0';
         pad.name = QString::fromUtf8(name);
         for (const int code : kAxes) {
             input_absinfo a{};

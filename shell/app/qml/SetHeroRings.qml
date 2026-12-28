@@ -32,7 +32,7 @@ Item {
                 PathAngleArc {
                     centerX: 54; centerY: 54; radiusX: 46; radiusY: 46
                     startAngle: -90
-                    sweepAngle: 360 * Math.max(0.004, Math.min(1, ring.part))
+                    sweepAngle: 360 * Math.max(0.004, Math.min(1, Number.isFinite(ring.part) ? ring.part : 0))
                 }
             }
         }
@@ -52,7 +52,7 @@ Item {
     Row {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
-        spacing: (width - 3 * 108) / 2
+        spacing: Math.max(0, (width - 3 * 108) / 2)
         Ring { part: hero.battery; value: hero.batteryText; label: Lang.t("батарея", "battery") }
         Ring { part: hero.memory; value: hero.memoryText; label: Lang.t("память", "memory") }
         Ring { part: hero.heat; value: hero.heatText; label: Lang.t("тепло", "heat") }

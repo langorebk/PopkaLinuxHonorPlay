@@ -18,6 +18,9 @@ Item {
         id: bigText
         x: hero.word ? -3 : -6
         y: hero.word ? 34 : 0
+        width: hero.word ? Math.max(0, hero.width) : undefined
+        fontSizeMode: hero.word ? Text.HorizontalFit : Text.FixedSize
+        minimumPixelSize: 36
         text: hero.big
         font.family: Theme.soft
         font.variableAxes: Theme.softAxes
@@ -46,7 +49,7 @@ Item {
             model: hero.bars
             delegate: Item {
                 required property var modelData
-                width: hero.width / Math.max(1, hero.bars.length)
+                width: hero.width / Math.max(1, (hero.bars || []).length)
                 height: 50
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter

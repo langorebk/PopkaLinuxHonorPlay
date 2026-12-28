@@ -12,8 +12,10 @@ SetPage {
     property bool searching: false
     back: Lang.t("система", "system")
     title: Lang.t("Погода", "Weather")
-    note: Weather.hasPlace ? Weather.place.name + (Weather.place.zip !== "" ? " · " + Weather.place.zip : "")
-                           : Lang.t("место не задано", "no place set")
+    property bool alive: true
+    Component.onDestruction: { alive = false; ++searchToken; wait.stop() }
+    note: (Weather.hasPlace && Weather.place) ? (Weather.place.name || "") + (Weather.place.zip ? " · " + Weather.place.zip : "")
+                                              : Lang.t("место не задано", "no place set")
     onVisibleChanged: if (!visible) { ++searchToken; field.text = ""; field.focus = false; wait.stop(); found = []; searching = false; Qt.inputMethod.hide() }
 
     function pick(p) {
@@ -36,7 +38,7 @@ SetPage {
             const tok = ++page.searchToken
             page.searching = true
             Weather.search(field.text, list => {
-                if (tok !== page.searchToken || !page.visible) return
+                if (!page || !page.alive || tok !== page.searchToken || !page.visible) return
                 page.found = list
                 page.searching = false
             })

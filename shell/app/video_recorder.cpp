@@ -208,8 +208,9 @@ bool VideoRecorder::P::setup(QString *why)
         return fail("память под сжатые кадры");
     // поля вокруг картинки (до кратности 128 × 32) — серые, один раз: кодировщик их не показывает
     const size_t lumaBytes = size_t(stride) * lines;
+    const size_t nv12Bytes = lumaBytes + lumaBytes / 2;
     for (Buf &b : out) {
-        if (b.len < lumaBytes)
+        if (b.len < nv12Bytes)
             return fail("буфер кодировщика меньше кадра");
         memset(b.ptr, 16, lumaBytes);
         memset(static_cast<uchar *>(b.ptr) + lumaBytes, 128, b.len - lumaBytes);

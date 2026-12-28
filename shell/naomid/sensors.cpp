@@ -107,7 +107,7 @@ void Sensors::claim(bool &held, quint64 &gen, bool want, const char *claimMethod
         callAsync(SVC, PATH, "org.freedesktop.DBus.Properties", "GetAll", {QString::fromLatin1(IFACE)},
                   [this, seq, &gen](const QDBusMessage &all) {
                       if (seq == gen && all.type() == QDBusMessage::ReplyMessage)
-                          applyProxy(plainMap(all.arguments().value(0)));
+                          applyProxy(plainMap(all.arguments().value(0)), true);
                   });
     });
 }
@@ -121,6 +121,8 @@ void Sensors::update()
     claim(m_lightHeld, m_lightGen, light, "ClaimLight", "ReleaseLight");
     if (!wanted("orientation"))
         set("Orientation", "unknown");
+    else if (m_accel)
+        applyPose(false);   // recompute cached orientation when re-watching within ACCEL_HOLD_MS
     if (!light)
         set("Light", -1);
 }
@@ -159,26 +161,32 @@ void Sensors::onProxy(const QString &iface, const QVariantMap &changed, const QS
         applyProxy(plainMap(changed));
 }
 
-void Sensors::applyProxy(const QVariantMap &props)
+void Sensors::applyProxy(const QVariantMap &props, bool initial)
 {
     if (props.contains("LightLevel") && m_lightHeld && wanted("light"))
         set("Light", qRound(props.value("LightLevel").toDouble()));
     bool pose = false;
     if (props.contains("AccelerometerOrientation")) {
-        m_proxyOrientation = props.value("AccelerometerOrientation").toString();
-        pose = true;
+        const QString o = props.value("AccelerometerOrientation").toString();
+        if (o != m_proxyOrientation) {
+            m_proxyOrientation = o;
+            pose = true;
+        }
     }
     if (props.contains("AccelerometerTilt")) {
-        m_proxyTilt = props.value("AccelerometerTilt").toString();
-        pose = true;
+        const QString t = props.value("AccelerometerTilt").toString();
+        if (t != m_proxyTilt) {
+            m_proxyTilt = t;
+            pose = true;
+        }
     }
-    if (pose && m_accel)
-        applyPose();
+    if ((pose || initial) && m_accel)
+        applyPose(!initial);
 }
 
 // Положение: лежит (наклон face-up / face-down) — главнее; иначе сторона, что вверху: normal прокси — top-up.
 // Любая смена положения или наклона — «сдвинули».
-void Sensors::applyPose()
+void Sensors::applyPose(bool allowMotion)
 {
     QString pose = "unknown";
     if (m_proxyTilt == "face-up" || m_proxyTilt == "face-down")
@@ -189,7 +197,7 @@ void Sensors::applyPose()
         pose = m_proxyOrientation;
     if (wanted("orientation"))
         set("Orientation", pose);
-    if (wanted("motion") && (!m_lastMove.isValid() || m_lastMove.elapsed() >= MOVE_GAP_MS)) {
+    if (allowMotion && wanted("motion") && (!m_lastMove.isValid() || m_lastMove.elapsed() >= MOVE_GAP_MS)) {
         m_lastMove.start();
         set("Motion", motion() + 1);
     }

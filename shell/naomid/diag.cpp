@@ -69,7 +69,8 @@ bool Diag::Start(int seconds)
         cleanup();
         return false;
     }
-    m_uid = calledFromDBus() ? bus().interface()->serviceUid(message().service()).value() : 0;
+    auto *iface = bus().interface();
+    m_uid = (calledFromDBus() && iface) ? iface->serviceUid(message().service()).value() : 0;
     m_limit.start(seconds * 1000);
     set("Recording", true);
     qInfo("naomid: запись ядра начата на %d с (событий включено: %d)", seconds, enabled);

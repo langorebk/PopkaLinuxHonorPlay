@@ -62,7 +62,12 @@ static QSGSimpleTextureNode *solidNode(QWaylandQuickItem *item, QSGNode *oldNode
         own = new QSGSimpleTextureNode;
         own->setOwnsTexture(true);
     }
-    own->setTexture(item->window()->createTextureFromImage(image));
+    QSGTexture *tex = item->window()->createTextureFromImage(image);
+    if (!tex) {
+        delete own;
+        return nullptr;
+    }
+    own->setTexture(tex);
     own->setFiltering(item->smooth() ? QSGTexture::Linear : QSGTexture::Nearest);
     own->setRect(QRectF(0, 0, item->width(), item->height()));
     // видимая часть кадра (wp_viewport: буфер у Wine больше окна)
@@ -121,7 +126,9 @@ void WebSurface::setOpaque(bool opaque)
         return;
     m_opaque = opaque;
     // вложенные слои окна — тоже без прозрачности; задаётся до того, как у элемента появится поверхность
+    QWaylandSubsurfaceHandler *prev = subsurfaceHandler();
     setSubsurfaceHandler(opaque ? new SolidSubsurfaces(this) : nullptr);
+    delete dynamic_cast<SolidSubsurfaces *>(prev);
     update();
     emit outlineChanged();
 }

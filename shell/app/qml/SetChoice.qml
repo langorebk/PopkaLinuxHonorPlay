@@ -19,7 +19,7 @@ Item {
     Text {
         y: 12
         id: titleText
-        width: parent.width - noteText.width - 12
+        width: Math.max(0, parent.width - noteText.width - 12)
         elide: Text.ElideRight
         text: root.title
         font.family: Theme.soft
@@ -66,6 +66,9 @@ Item {
                 }
                 Text {
                     anchors.centerIn: parent
+                    width: Math.max(0, parent.width - 8)
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
                     text: cell.modelData
                     font.family: Theme.soft
                     font.variableAxes: Theme.softAxes

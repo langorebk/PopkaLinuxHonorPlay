@@ -13,7 +13,7 @@ SetPage {
     onVisibleChanged: if (visible && store) store.refresh()
 
     Text {
-        visible: !store || store.apps.length === 0
+        visible: !store || !store.apps || store.apps.length === 0
         width: parent.width
         wrapMode: Text.WordWrap
         text: Lang.t("Нет установленных приложений. Добавьте APK командой:\nnaomi-sandbox install /путь/к/app.apk",
