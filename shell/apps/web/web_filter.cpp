@@ -92,6 +92,16 @@ WebFilter::WebFilter(const QString &listPath, const QString &flagPath, QObject *
     connect(watch, &QFileSystemWatcher::directoryChanged, settle, qOverload<>(&QTimer::start));
 }
 
+WebFilter::~WebFilter()
+{
+    ++m_loads;
+    for (const QPointer<QThread> &w : std::as_const(m_workers)) {
+        if (w)
+            w->wait(3000);
+    }
+    m_workers.clear();
+}
+
 void WebFilter::reload()
 {
     const bool on = QSettings(m_flagPath, QSettings::IniFormat).value("shield/on", false).toBool();
@@ -141,6 +151,8 @@ void WebFilter::reload()
                       qPrintable(path));
         }, Qt::QueuedConnection);
     });
+    m_workers.removeIf([](const QPointer<QThread> &w) { return !w || w->isFinished(); });
+    m_workers.append(worker);
     connect(worker, &QThread::finished, worker, &QObject::deleteLater);
     worker->start(QThread::LowPriority);
 }

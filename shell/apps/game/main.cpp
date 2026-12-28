@@ -231,9 +231,18 @@ bool makeBuffer(Buffer &b, int width, int height)
         return false;
     }
     wl_shm_pool *pool = wl_shm_create_pool(shm, fd, int32_t(bytes));
+    if (!pool) {
+        munmap(map, bytes);
+        close(fd);
+        return false;
+    }
     b.wl = wl_shm_pool_create_buffer(pool, 0, width, height, width * 4, WL_SHM_FORMAT_XRGB8888);
     wl_shm_pool_destroy(pool);
     close(fd);
+    if (!b.wl) {
+        munmap(map, bytes);
+        return false;
+    }
     wl_buffer_add_listener(b.wl, &bufferListener, &b);
     b.pixels = static_cast<uint32_t *>(map);
     b.bytes = bytes;
@@ -361,7 +370,14 @@ void audioStreamChanged(pa_stream *, void *)
 void openAudio(double rate, const char *name)
 {
     audioLoop = pa_threaded_mainloop_new();
+    if (!audioLoop)
+        return;
     audioContext = pa_context_new(pa_threaded_mainloop_get_api(audioLoop), "Игры");
+    if (!audioContext) {
+        pa_threaded_mainloop_free(audioLoop);
+        audioLoop = nullptr;
+        return;
+    }
     pa_context_set_state_callback(audioContext, audioChanged, nullptr);
     pa_threaded_mainloop_lock(audioLoop);
     bool ok = pa_threaded_mainloop_start(audioLoop) == 0
@@ -604,7 +620,8 @@ void scanGamepads()
         g.path = path;
         syncGamepad(g);
         char name[128] = "?";
-        ioctl(fd, EVIOCGNAME(sizeof name), name);
+        ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
+        name[sizeof(name) - 1] = '\0';
         fprintf(stderr, "naomi-game: геймпад «%s» (%s)\n", name, path.c_str());
         gamepads.push_back(g);
     }

@@ -11,10 +11,10 @@ Item {
     property var sw
     property bool lock: false
     property bool draggable: false   // без дока: часы можно перетащить мышью
-    readonly property int deskW: sw.screen.deskWidth
-    readonly property real screenW: width - 10
-    readonly property real screenH: Math.round(screenW * sw.monitor.h / sw.monitor.w)
-    readonly property real k: screenW / deskW   // точек рисунка в точке стола
+    readonly property int deskW: (sw && sw.screen && sw.screen.deskWidth > 0) ? sw.screen.deskWidth : 1280
+    readonly property real screenW: Math.max(0, width - 10)
+    readonly property real screenH: (sw && sw.monitor && sw.monitor.w > 0) ? Math.round(screenW * sw.monitor.h / sw.monitor.w) : Math.round(screenW * 9 / 16)
+    readonly property real k: deskW > 0 ? screenW / deskW : 0   // точек рисунка в точке стола
     height: screenH + 10 + 12
 
     Rectangle {   // рамка
@@ -89,7 +89,7 @@ Item {
 
         Column {   // без дока: часы — где поставили (левый верх надписи — доля экрана); draggable — их можно тащить
             id: clock
-            visible: m.lock && m.sw.screen.clock
+            visible: m.lock && !!(m.sw && m.sw.screen && m.sw.screen.clock)
             // верх цифр ниже верха строки: надпись встаёт на место верхом чернил, как у приставки (pi/dock/clock.cpp)
             readonly property real inkTop: hhmm.baselineOffset - 0.72 * hhmm.font.pixelSize
             readonly property real inkH: height - inkTop
@@ -100,8 +100,8 @@ Item {
             readonly property real maxY: Math.max(minY, parent.height - pad - inkH - inkTop)
             function placed(fx, fy) { return [Math.min(maxX, Math.max(minX, fx * parent.width)),
                                               Math.min(maxY, Math.max(minY, fy * parent.height - inkTop))] }
-            x: placed(m.sw.screen.clockX / 10000, m.sw.screen.clockY / 10000)[0]
-            y: placed(m.sw.screen.clockX / 10000, m.sw.screen.clockY / 10000)[1]
+            x: placed((m.sw && m.sw.screen ? m.sw.screen.clockX : 0) / 10000, (m.sw && m.sw.screen ? m.sw.screen.clockY : 0) / 10000)[0]
+            y: placed((m.sw && m.sw.screen ? m.sw.screen.clockX : 0) / 10000, (m.sw && m.sw.screen ? m.sw.screen.clockY : 0) / 10000)[1]
             Text {
                 id: hhmm
                 text: Qt.formatTime(clockTick.now, "hh:mm")
@@ -143,7 +143,7 @@ Item {
             drag.minimumX: clock.minX; drag.maximumX: clock.maxX
             drag.minimumY: clock.minY; drag.maximumY: clock.maxY
             onReleased: {
-                if (!moved)
+                if (!moved || !m.sw || !m.sw.screen || !clock.parent || clock.parent.width <= 0 || clock.parent.height <= 0)
                     return
                 // оба сразу: запись X пересчитывает место часов (y — тоже) раньше, чем прочитали бы Y
                 const s = m.sw.screen

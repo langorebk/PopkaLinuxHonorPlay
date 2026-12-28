@@ -339,7 +339,9 @@ void FilesModel::apply(QList<Item> items, bool reset)
             endInsertRows();
         }
     }
-    if (int(m_items.size()) != before || reset)
+    const bool readableFlip = (m_readable != m_emittedReadable);
+    m_emittedReadable = m_readable;
+    if (int(m_items.size()) != before || reset || readableFlip)
         emit countChanged();
 }
 

@@ -118,16 +118,20 @@ def save_policy(data: dict):
         raise
 
 
+def alloc_slot_unlocked() -> int:
+    used = {int(d.get("slot", 0)) for d in list_policies()}
+    for i in range(1, MAX_SLOTS + 1):
+        if i not in used:
+            return i
+    raise RuntimeError("No free sandbox slots left")
+
+
 def alloc_slot() -> int:
     ensure_dirs()
     lock_path = os.path.join(CONFIG_DIR, ".slot.lock")
     with open(lock_path, "a+", encoding="utf-8") as lf:
         fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
-        used = {int(d.get("slot", 0)) for d in list_policies()}
-        for i in range(1, MAX_SLOTS + 1):
-            if i not in used:
-                return i
-    raise RuntimeError("No free sandbox slots left")
+        return alloc_slot_unlocked()
 
 
 def ensure_sandbox_fs(pol: dict):
@@ -344,10 +348,28 @@ def is_zombie(pid: int) -> bool:
         return True
 
 
-def pid_alive(pid: int) -> bool:
+def proc_starttime(pid: int) -> int:
+    try:
+        with open(f"/proc/{pid}/stat", "r", encoding="utf-8") as sf:
+            data = sf.read()
+        rp = data.rfind(")")
+        if rp == -1:
+            return 0
+        fields = data[rp + 2:].split()
+        # fields[0] is state (field 3), so field 22 (starttime) is index 19
+        return int(fields[19]) if len(fields) > 19 else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def pid_alive(pid: int, expected_start: int = 0) -> bool:
     if pid <= 1 or not os.path.exists(f"/proc/{pid}"):
         return False
-    return not is_zombie(pid)
+    if is_zombie(pid):
+        return False
+    if expected_start > 0 and proc_starttime(pid) != expected_start:
+        return False
+    return True
 
 
 def netns_exists(pkg: str) -> bool:
@@ -426,15 +448,7 @@ def apply_firewall(pol: dict) -> dict:
     # Always block host rescue telnet & Waydroid bridge even when allow_lan is enabled
     run(ipt + ["-A", "OUTPUT", "-d", "192.168.2.15/32", "-j", "DROP"], check=True)
     run(ipt + ["-A", "OUTPUT", "-d", "192.168.240.0/24", "-j", "DROP"], check=True)
-    # Block RFC1918 LAN & rescue shell IP unless explicitly allowed
-    if not fw.get("allow_lan", False):
-        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", "169.254.0.0/16"):
-            run(ipt + ["-A", "OUTPUT", "-d", net, "-j", "DROP"], check=True)
-    else:
-        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"):
-            run(ipt + ["-A", "OUTPUT", "-d", net, "-j", "ACCEPT"], check=True)
-
-    # Explicit DNS rule (enforce DROP when allow_dns=False even if allow_internet=True)
+    # Explicit DNS rule FIRST so allow_lan cannot bypass allow_dns=False via local resolvers
     if fw.get("allow_dns", False):
         for dns_ip in ("1.1.1.1", "8.8.8.8"):
             run(ipt + ["-A", "OUTPUT", "-d", dns_ip, "-p", "udp", "--dport", "53", "-j", "ACCEPT"])
@@ -442,6 +456,13 @@ def apply_firewall(pol: dict) -> dict:
     else:
         run(ipt + ["-A", "OUTPUT", "-p", "udp", "--dport", "53", "-j", "DROP"], check=True)
         run(ipt + ["-A", "OUTPUT", "-p", "tcp", "--dport", "53", "-j", "DROP"], check=True)
+    # Block RFC1918 LAN & rescue shell IP unless explicitly allowed
+    if not fw.get("allow_lan", False):
+        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", "169.254.0.0/16"):
+            run(ipt + ["-A", "OUTPUT", "-d", net, "-j", "DROP"], check=True)
+    else:
+        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"):
+            run(ipt + ["-A", "OUTPUT", "-d", net, "-j", "ACCEPT"], check=True)
 
     # Explicit allowlist rules (domains resolved on host -> IP allow rules)
     resolved_count = 0
@@ -553,13 +574,7 @@ def apply_waydroid_firewall(pol: dict) -> dict:
         # Always block host rescue telnet even when allow_lan is enabled
         "-A WD_ALLOW -d 192.168.2.15/32 -j DROP",
     ]
-    if not fw.get("allow_lan", False):
-        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", "169.254.0.0/16"):
-            wd_rules.append(f"-A WD_ALLOW -d {net} -j DROP")
-    else:
-        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"):
-            wd_rules.append(f"-A WD_ALLOW -d {net} -j ACCEPT")
-
+    # Enforce allow_dns BEFORE allow_lan so local resolvers cannot bypass allow_dns=False
     if fw.get("allow_dns", False):
         for dns_ip in ("1.1.1.1", "8.8.8.8"):
             wd_rules.append(f"-A WD_ALLOW -d {dns_ip} -p udp --dport 53 -j ACCEPT")
@@ -567,6 +582,13 @@ def apply_waydroid_firewall(pol: dict) -> dict:
     else:
         wd_rules.append("-A WD_ALLOW -p udp --dport 53 -j DROP")
         wd_rules.append("-A WD_ALLOW -p tcp --dport 53 -j DROP")
+
+    if not fw.get("allow_lan", False):
+        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", "169.254.0.0/16"):
+            wd_rules.append(f"-A WD_ALLOW -d {net} -j DROP")
+    else:
+        for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"):
+            wd_rules.append(f"-A WD_ALLOW -d {net} -j ACCEPT")
 
     resolved_count = 0
     for rule in fw.get("allow_rules", []):
@@ -586,7 +608,7 @@ def apply_waydroid_firewall(pol: dict) -> dict:
         wd_rules.append("-A WD_ALLOW -j ACCEPT")
     wd_rules.append("COMMIT")
     try:
-        subprocess.run(
+        res = subprocess.run(
             ["iptables-restore", "--noflush"],
             input="\n".join(wd_rules) + "\n",
             text=True,
@@ -594,21 +616,34 @@ def apply_waydroid_firewall(pol: dict) -> dict:
             timeout=10,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+        if res.returncode != 0:
+            raise RuntimeError(f"iptables-restore failed ({res.returncode}): {res.stderr.strip()}")
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"iptables-restore error: {exc}") from exc
 
-    # Ensure bridge jump rules exist without creating a DROP-free gap
-    def ensure_rule(args):
-        if run(["iptables", "-C"] + args).returncode != 0:
-            run(["iptables", "-I"] + [args[0], "1"] + args[1:])
-
-    ensure_rule(["INPUT", "-i", bridge, "-j", "DROP"])
-    ensure_rule(["INPUT", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
-    ensure_rule(["FORWARD", "-o", bridge, "-j", "DROP"])
-    ensure_rule(["FORWARD", "-i", bridge, "-j", "DROP"])
-    ensure_rule(["FORWARD", "-i", bridge, "-j", "WD_ALLOW"])
-    ensure_rule(["FORWARD", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
-    ensure_rule(["FORWARD", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    # Ensure deterministic ordering: remove duplicates if absent and insert ACCEPT before DROP
+    for rule in (
+        ["INPUT", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["INPUT", "-i", bridge, "-j", "DROP"],
+        ["FORWARD", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["FORWARD", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["FORWARD", "-i", bridge, "-j", "WD_ALLOW"],
+        ["FORWARD", "-i", bridge, "-j", "DROP"],
+        ["FORWARD", "-o", bridge, "-j", "DROP"],
+    ):
+        while run(["iptables", "-C"] + rule).returncode == 0:
+            run(["iptables", "-D"] + rule)
+    # Insert in reverse priority order at position 1 so ACCEPT/WD_ALLOW sit strictly above DROP
+    for rule in reversed((
+        ["INPUT", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["INPUT", "-i", bridge, "-j", "DROP"],
+        ["FORWARD", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["FORWARD", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["FORWARD", "-i", bridge, "-j", "WD_ALLOW"],
+        ["FORWARD", "-i", bridge, "-j", "DROP"],
+        ["FORWARD", "-o", bridge, "-j", "DROP"],
+    )):
+        run(["iptables", "-I", rule[0], "1"] + rule[1:])
 
     need_nat = bool(fw.get("allow_internet", False) or fw.get("allow_dns", False) or resolved_count > 0 or fw.get("allow_lan", False))
     if need_nat:
@@ -679,6 +714,9 @@ def write_status(pkg: str, state: str, **extra):
     ensure_dirs()
     p = status_path(pkg)
     data = {"pkg": pkg, "state": state, "updated_at": int(time.time()), **extra}
+    pid_val = int(data.get("pid") or 0)
+    if pid_val > 1 and "starttime" not in data:
+        data["starttime"] = proc_starttime(pid_val)
     tmp = f"{p}.{os.getpid()}.tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as f:
@@ -803,7 +841,11 @@ def build_isolated_sh(pol: dict, inner_cmd: str) -> str:
     if pol.get("drop_privs", False):
         lines.append(f"mkdir -p {shlex.quote(home_env + '/ffp')} 2>/dev/null || true")
         lines.append(f"chown -R {int(pol['uid'])}:{int(pol['uid'])} {shlex.quote(home_env)} {shlex.quote(clip_env)} 2>/dev/null || true")
-        lines.append(f"exec setpriv --reuid={int(pol['uid'])} --regid={int(pol['uid'])} --clear-groups -- /bin/sh -c {shlex.quote(inner_cmd)}")
+        lines.append(
+            f"exec setpriv --reuid={int(pol['uid'])} --regid={int(pol['uid'])} "
+            f"--clear-groups --no-new-privs --inh-caps=-all --bounding-set=-all "
+            f"-- /bin/sh -c {shlex.quote(inner_cmd)}"
+        )
     else:
         lines.append("exec " + inner_cmd)
     return "\n".join(lines)
@@ -1093,8 +1135,11 @@ def launch(pkg: str, restart: bool = False) -> dict:
         if prev_pid > 1 and pid_alive(prev_pid):
             kill_sandbox_pgrp(prev_pid)
         # Keep Wayland display socket accessible while isolating network, PID, IPC, UTS, files, and IDs.
+        setpriv_ok = os.path.exists("/usr/bin/setpriv") or bool(shutil.which("setpriv"))
+        if not setpriv_ok:
+            raise RuntimeError("setpriv is required for unprivileged native sandbox execution")
         pol_run = dict(pol)
-        pol_run["drop_privs"] = os.path.exists("/usr/bin/setpriv") or bool(shutil.which("setpriv"))
+        pol_run["drop_privs"] = True
         inner = build_isolated_sh(pol_run, exec_cmd)
         env = {
             "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
@@ -1136,12 +1181,17 @@ def stop(pkg: str) -> dict:
     pol = load_policy(pkg)
     st = read_status(pkg)
     pid = int(st.get("pid") or 0)
+    expected_start = int(st.get("starttime") or 0)
     if pol.get("runtime") == "droiduin":
         dr_bin = has_android_runtime().get("droiduin_bin") or ""
-        if dr_bin:
+        if dr_bin and pid > 1 and pid_alive(pid, expected_start):
             try:
                 subprocess.run(
-                    ["env", "DROIDUIN_ROOT=/userdata/droiduin", "DROIDUIN_JAVA_HOME=/userdata/droiduin/jre", dr_bin, "stop", pkg],
+                    [
+                        "nsenter", "-t", str(pid), "-m", "-n", "-i", "-u", "-p", "--",
+                        "env", "XDG_RUNTIME_DIR=/tmp/xdg", "DROIDUIN_ROOT=/userdata/droiduin",
+                        "DROIDUIN_JAVA_HOME=/userdata/droiduin/jre", dr_bin, "stop", pkg,
+                    ],
                     text=True,
                     capture_output=True,
                     timeout=10,
@@ -1149,7 +1199,8 @@ def stop(pkg: str) -> dict:
                 )
             except (OSError, subprocess.TimeoutExpired):
                 pass
-        kill_sandbox_pgrp(pid)
+        if pid > 1 and pid_alive(pid, expected_start):
+            kill_sandbox_pgrp(pid)
         teardown_firewall(pol)
         write_status(pkg, "stopped", mode="droiduin", pid=0, note="")
         return {"pkg": pkg, "state": "stopped", "mode": "droiduin"}
@@ -1160,7 +1211,8 @@ def stop(pkg: str) -> dict:
             wd_sh(wpid, '/system/bin/setprop waydroid.active_apps ""', timeout=5)
         write_status(pkg, "stopped", mode="waydroid", note="")
         return {"pkg": pkg, "state": "stopped", "mode": "waydroid"}
-    kill_sandbox_pgrp(pid)
+    if pid > 1 and pid_alive(pid, expected_start):
+        kill_sandbox_pgrp(pid)
     teardown_firewall(pol)
     write_status(pkg, "stopped", pid=0, note="")
     return {"pkg": pkg, "state": "stopped"}
@@ -1192,53 +1244,57 @@ def cmd_install(args):
     else:
         pkg = valid_pkg(target)
         name = args.name or pkg.split(".")[-1].replace("_", " ").title()
-    if os.path.exists(policy_path(pkg)):
-        pol = load_policy(pkg)
-    else:
-        slot = alloc_slot()
-        sid = short_id(pkg)
-        pol = {
-            "pkg": pkg,
-            "name": name,
-            "apk": apk_path,
-            "slot": slot,
-            "uid": BASE_UID + slot,
-            "hostname": f"sbx-{sid}",
-            "android_id": secrets.token_hex(8),
-            "machine_id": secrets.token_hex(16),
-            "installed_at": int(time.time()),
-            "firewall": {
-                "mode": "deny",
-                "allow_internet": False,
-                "allow_lan": False,
-                "allow_dns": False,
-                "allow_localhost": False,
-                "allow_rules": [],
-            },
-            "isolation": {
-                "private_storage": True,
-                "spoof_ids": True,
-                "allow_camera": False,
-                "allow_mic": False,
-                "allow_sensors": False,
-                "allow_clipboard": False,
-            },
-        }
-    if args.name:
-        pol["name"] = args.name
-    if getattr(args, "exec_cmd", None):
-        pol["exec"] = args.exec_cmd
-    if getattr(args, "icon", None):
-        pol["icon"] = args.icon
-    elif not pol.get("icon"):
-        pol["icon"] = guess_icon(pkg, pol.get("name", ""))
-    if getattr(args, "runtime_kind", None):
-        pol["runtime"] = args.runtime_kind
-    if getattr(args, "activity", None):
-        pol["activity"] = args.activity
-    if apk_path:
-        pol["apk"] = apk_path
-    save_policy(pol)
+    ensure_dirs()
+    lock_path = os.path.join(CONFIG_DIR, ".slot.lock")
+    with open(lock_path, "a+", encoding="utf-8") as slot_lf:
+        fcntl.flock(slot_lf.fileno(), fcntl.LOCK_EX)
+        if os.path.exists(policy_path(pkg)):
+            pol = load_policy(pkg)
+        else:
+            slot = alloc_slot_unlocked()
+            sid = short_id(pkg)
+            pol = {
+                "pkg": pkg,
+                "name": name,
+                "apk": apk_path,
+                "slot": slot,
+                "uid": BASE_UID + slot,
+                "hostname": f"sbx-{sid}",
+                "android_id": secrets.token_hex(8),
+                "machine_id": secrets.token_hex(16),
+                "installed_at": int(time.time()),
+                "firewall": {
+                    "mode": "deny",
+                    "allow_internet": False,
+                    "allow_lan": False,
+                    "allow_dns": False,
+                    "allow_localhost": False,
+                    "allow_rules": [],
+                },
+                "isolation": {
+                    "private_storage": True,
+                    "spoof_ids": True,
+                    "allow_camera": False,
+                    "allow_mic": False,
+                    "allow_sensors": False,
+                    "allow_clipboard": False,
+                },
+            }
+        if args.name:
+            pol["name"] = args.name
+        if getattr(args, "exec_cmd", None):
+            pol["exec"] = args.exec_cmd
+        if getattr(args, "icon", None):
+            pol["icon"] = args.icon
+        elif not pol.get("icon"):
+            pol["icon"] = guess_icon(pkg, pol.get("name", ""))
+        if getattr(args, "runtime_kind", None):
+            pol["runtime"] = args.runtime_kind
+        if getattr(args, "activity", None):
+            pol["activity"] = args.activity
+        if apk_path:
+            pol["apk"] = apk_path
+        save_policy(pol)
     ensure_sandbox_fs(pol)
     # Droiduin and Waydroid store their own base.apk; skip duplicating hundreds of MBs inside DATA_ROOT.
     if apk_path and pol.get("runtime") not in ("waydroid", "droiduin"):

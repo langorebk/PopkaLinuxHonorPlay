@@ -6,8 +6,29 @@ set -u
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export HOME=/root
 export XDG_RUNTIME_DIR=/run/xdg
-mkdir -p /run/xdg /run/dbus /run/naomid /run/user/32011 /var/lib/upower /var/lib/naomi/state
+mkdir -p /run/xdg /run/pulse /run/dbus /run/naomid /run/user/32011 /var/lib/upower /var/lib/naomi/state
 chmod 700 /run/xdg
+chmod 755 /run/pulse
+
+# Process check helper that works across GNU procps and BusyBox ash
+is_running() {
+    pat="$1"
+    if command -v pgrep >/dev/null 2>&1; then
+        pgrep -f "$pat" >/dev/null 2>&1
+    elif command -v pidof >/dev/null 2>&1; then
+        pidof "$(echo "$pat" | tr -d '[]\\' | awk '{print $1}')" >/dev/null 2>&1
+    else
+        (ps -ef 2>/dev/null || ps) | grep -qE "$pat"
+    fi
+}
+
+# Cap daemon logs on tmpfs so long uptimes never exhaust RAM
+cap_log() {
+    f="$1"
+    if [ -f "$f" ] && [ "$(wc -c < "$f" 2>/dev/null || echo 0)" -gt 524288 ]; then
+        : > "$f"
+    fi
+}
 
 # 1. Enable zram0 (512 MB compressed RAM swap — zero UFS wear) + low-latency VM tuning
 if [ -e /sys/block/zram0/disksize ] && ! grep -q zram0 /proc/swaps 2>/dev/null; then
@@ -55,7 +76,7 @@ fi
 if ! lxc-info -n android 2>/dev/null | grep -q RUNNING; then
     lxc-start -n android -l INFO -o /tmp/lxc-android.log 2>/dev/null || true
     for _ in $(seq 1 30); do
-        if ps -ef | grep -q '[c]omposer@2.2'; then
+        if is_running '[c]omposer@2\.2'; then
             break
         fi
         sleep 1
@@ -87,22 +108,26 @@ echo 6500 > /sys/class/leds/lcd_backlight0/brightness 2>/dev/null || true
 
 # 6. Start verified system daemons bridging original EMUI 9.1 vendor HALs
 # 6a. UPower (battery %, status, charging history)
-if [ -x /usr/libexec/upowerd ] && ! ps -ef | grep -q '[u]powerd'; then
+if [ -x /usr/libexec/upowerd ] && ! is_running '[u]powerd'; then
+    cap_log /tmp/upowerd.log
     /usr/libexec/upowerd >/tmp/upowerd.log 2>&1 &
     sleep 0.5
 fi
 
 # 6b. Sensors: sensors@1.0-service -> sensorfwd -> hadess-sensorfw-proxy (ALS, accel, prox, compass)
-if [ -x /usr/sbin/sensorfwd ] && ! ps -ef | grep -q '[s]ensorfwd'; then
+if [ -x /usr/sbin/sensorfwd ] && ! is_running '[s]ensorfwd'; then
+    cap_log /tmp/sensorfwd.log
     /usr/sbin/sensorfwd --systemd --config=/etc/sensorfw/sensord-hybris.conf >/tmp/sensorfwd.log 2>&1 &
     sleep 1
 fi
-if [ -x /usr/bin/hadess-sensorfw-proxy ] && ! ps -ef | grep -q '[h]adess-sensorfw-proxy'; then
+if [ -x /usr/bin/hadess-sensorfw-proxy ] && ! is_running '[h]adess-sensorfw-proxy'; then
+    cap_log /tmp/hadess-sensorfw-proxy.log
     /usr/bin/hadess-sensorfw-proxy >/tmp/hadess-sensorfw-proxy.log 2>&1 &
 fi
 
 # 6c. Fingerprint: fingerprint@2.1-service -> droidian-fpd (org.droidian.fingerprint)
-if [ -x /usr/bin/droidian-fpd ] && ! ps -ef | grep -q '[d]roidian-fpd'; then
+if [ -x /usr/bin/droidian-fpd ] && ! is_running '[d]roidian-fpd'; then
+    cap_log /tmp/droidian-fpd.log
     /usr/bin/droidian-fpd >/tmp/droidian-fpd.log 2>&1 &
 fi
 
@@ -120,32 +145,40 @@ if command -v amixer >/dev/null 2>&1 && [ -e /dev/snd/controlC0 ]; then
     amixer -c 0 cset "name='M1R MUX'" DACR_48 >/dev/null 2>&1 || true
 fi
 if [ -x /usr/bin/pulseaudio ] && [ -f /etc/pulse/cor-alsa.pa ] && ! pidof pulseaudio >/dev/null 2>&1; then
-    rm -f /run/xdg/pulse/pid 2>/dev/null || true
+    cap_log /tmp/pulseaudio.log
+    rm -f /run/xdg/pulse/pid /run/pulse/pid 2>/dev/null || true
     /usr/bin/pulseaudio -n -F /etc/pulse/cor-alsa.pa --daemonize=yes --exit-idle-time=-1 --log-target=file:/tmp/pulseaudio.log >/dev/null 2>&1 || true
     for _ in $(seq 1 10); do
-        [ -S /run/xdg/pulse/native ] && break
+        [ -S /run/pulse/native ] && break
         sleep 0.3
     done
-    mkdir -p /run/user/32011 /run/naomid
-    rm -rf /run/user/32011/pulse
-    ln -sfn /run/xdg/pulse /run/user/32011/pulse
+    mkdir -p /run/xdg /run/user/32011 /run/naomid
+    rm -rf /run/xdg/pulse /run/user/32011/pulse
+    ln -sfn /run/pulse /run/xdg/pulse
+    ln -sfn /run/pulse /run/user/32011/pulse
     [ -f /root/.config/pulse/cookie ] && cp -f /root/.config/pulse/cookie /run/naomid/pulse-cookie
 fi
 
 # 6e. Modem / Telephony: ofonod (real IRadio/slot1 binder bridge)
 OFONO_BIN=$(command -v ofonod 2>/dev/null || true)
-if [ -n "$OFONO_BIN" ] && [ -x "$OFONO_BIN" ] && ! ps -ef | grep -q '[o]fonod'; then
+if [ -n "$OFONO_BIN" ] && [ -x "$OFONO_BIN" ] && ! is_running '[o]fonod'; then
+    cap_log /tmp/ofonod.log
     "$OFONO_BIN" -n >/tmp/ofonod.log 2>&1 &
 fi
 
 # 6f. Bluetooth (kernel v6 CONFIG_BT_HCIVHCI=y): bluebinder -> hci0 -> BlueZ bluetoothd
 if [ -e /dev/vhci ] && [ -x /usr/sbin/bluebinder ]; then
-    if ! ps -ef | grep -q '[b]luebinder'; then
+    if ! is_running '[b]luebinder'; then
+        cap_log /tmp/bluebinder.log
         /usr/sbin/bluebinder >/tmp/bluebinder.log 2>&1 &
-        sleep 2
+        for _ in $(seq 1 20); do
+            [ -e /sys/class/bluetooth/hci0 ] && break
+            sleep 0.5
+        done
     fi
     command -v hciconfig >/dev/null 2>&1 && hciconfig hci0 up >/dev/null 2>&1 || true
-    if [ -x /usr/libexec/bluetooth/bluetoothd ] && ! ps -ef | grep -q '[b]luetoothd'; then
+    if [ -x /usr/libexec/bluetooth/bluetoothd ] && ! is_running '[b]luetoothd'; then
+        cap_log /tmp/bluetoothd.log
         /usr/libexec/bluetooth/bluetoothd --compat >/tmp/bluetoothd.log 2>&1 &
     fi
 fi
@@ -167,14 +200,16 @@ if [ -e /sys/class/net/wlan0 ]; then
             printf "I:1000\nE:ID_NET_DRIVER=hisilicon_hisi_1102\nE:NM_UNMANAGED=0\n" > "/run/udev/data/n$IFIDX" 2>/dev/null || true
         fi
         NM_BIN=$(command -v NetworkManager 2>/dev/null || true)
-        if [ -n "$NM_BIN" ] && [ -x "$NM_BIN" ] && ! ps -ef | grep -q '[N]etworkManager'; then
+        if [ -n "$NM_BIN" ] && [ -x "$NM_BIN" ] && ! is_running '[N]etworkManager'; then
+            cap_log /tmp/NetworkManager.log
             "$NM_BIN" --no-daemon >/tmp/NetworkManager.log 2>&1 &
         fi
     fi
 fi
 
 # 6h. Droiduin Binder broker (enables fast inter-process Android services)
-if [ -x /userdata/droiduin/bin/droiduin-system ] && ! ps -ef | grep -q '[d]roiduin-system'; then
+if [ -x /userdata/droiduin/bin/droiduin-system ] && ! is_running '[d]roiduin-system'; then
+    cap_log /tmp/droiduin-system.log
     mkdir -p /run/xdg/droiduin && chmod 700 /run/xdg/droiduin
     rm -f /run/xdg/droiduin/system.sock
     XDG_RUNTIME_DIR=/run/xdg DROIDUIN_ROOT=/userdata/droiduin \
@@ -202,13 +237,8 @@ for cand in "$BLD/cor-volkeys.py" /usr/local/bin/cor-volkeys.py; do
     fi
 done
 if [ -n "$VOLKEYS" ] && command -v python3 >/dev/null 2>&1; then
-    VOLKEYS_RUNNING=0
-    if command -v pgrep >/dev/null 2>&1; then
-        pgrep -f '[c]or-volkeys\.py' >/dev/null 2>&1 && VOLKEYS_RUNNING=1
-    else
-        ps -ef | grep -q '[c]or-volkeys\.py' && VOLKEYS_RUNNING=1
-    fi
-    if [ "$VOLKEYS_RUNNING" -eq 0 ]; then
+    if ! is_running '[c]or-volkeys\.py'; then
+        cap_log /tmp/cor-volkeys.log
         python3 "$VOLKEYS" >/tmp/cor-volkeys.log 2>&1 &
     fi
 fi

@@ -488,9 +488,10 @@ int main(int argc, char **argv)
     // реклама и слежка — мимо (web_filter.h); раньше движка QML: профиль страниц держит его до конца
     WebFilter filter(data + "/filters.txt", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                                                 + "/naomi/web-shield.ini");
+    WebBridge bridge;                // связь со столом (до engine: QML Connections гасятся раньше)
+    WebStore store(data);            // «Избранное», история, значки, сеанс
     QQmlApplicationEngine engine;
-    WebStore store(data, &engine);   // «Избранное», история, значки, сеанс
-    WebBridge bridge;                // связь со столом
+    store.setParent(&engine);
     QQmlContext *ctx = engine.rootContext();
     ctx->setContextProperty("webDataDir", data);
     ctx->setContextProperty("webCacheDir", cache);

@@ -232,9 +232,9 @@ Item {
     property var undo: null        // {original, replaced}: только что исправили — «стереть» вернёт набранное
     property bool shiftAuto: false // заглавную поставила сама клавиатура (начало предложения)
     property bool capAuto: false   // первая буква слова — такой заглавной
-    readonly property bool predict: (naomiKeyboard.hints() & (Qt.ImhHiddenText | Qt.ImhSensitiveData
+    readonly property bool predict: visible && naomiKeyboard !== null && (naomiKeyboard.hints() & (Qt.ImhHiddenText | Qt.ImhSensitiveData
         | Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly | Qt.ImhEmailCharactersOnly | Qt.ImhDigitsOnly
-        | Qt.ImhDialableCharactersOnly)) === 0 && visible
+        | Qt.ImhDialableCharactersOnly)) === 0
     // центры букв и разброс касаний — движку (σ: 0,45 шага клавиш и 0,38 шага рядов — подобрано пробой)
     function spellKeys() {
         if (!symbols)

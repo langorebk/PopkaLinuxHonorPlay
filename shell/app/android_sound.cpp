@@ -79,6 +79,25 @@ AndroidSound::AndroidSound(QObject *parent)
     });
 }
 
+AndroidSound::~AndroidSound()
+{
+    m_on = false;
+    m_check.stop();
+    m_retry.stop();
+    m_timeout.stop();
+    m_jobs.clear();
+    m_events.disconnect(this);
+    m_sh.disconnect(this);
+    if (m_events.state() != QProcess::NotRunning) {
+        m_events.kill();
+        m_events.waitForFinished(1000);
+    }
+    if (m_sh.state() != QProcess::NotRunning) {
+        m_sh.kill();
+        m_sh.waitForFinished(1000);
+    }
+}
+
 void AndroidSound::start()
 {
     if (m_on)

@@ -29,7 +29,7 @@ Item {
     readonly property alias view: view
     readonly property bool barShown: !panelMode
     readonly property real barH: barShown ? DeskStyle.webBarH : 0
-    readonly property rect frame: panelMode || maximized ? Qt.rect(0, 0, area.width, area.height) : box
+    readonly property rect frame: (panelMode || maximized) && area ? Qt.rect(0, 0, area.width, area.height) : box
     readonly property real e: DeskStyle.corner(width, height)
     readonly property size minSize: Qt.size(480, 280)
     x: frame.x; y: frame.y; width: frame.width; height: frame.height
@@ -90,11 +90,11 @@ Item {
         Component.onCompleted: naomiTerm.setSize(cols, rows)
         onMenuRequested: win.textMenu()
         onShortcut: (name, arg) => {
-            if (name === "new")
-                win.st.newHere()
-            else if (name === "close")
-                win.st.close(naomiTerm.active)
-            else if (name === "cycle")
+            if (name === "new") {
+                if (win.st) win.st.newHere()
+            } else if (name === "close") {
+                if (win.st) win.st.close(naomiTerm.active)
+            } else if (name === "cycle")
                 naomiTerm.cycle(arg)
             else if (name === "select")
                 naomiTerm.select(arg)
@@ -121,17 +121,19 @@ Item {
             property rect from
             property bool dragging: false
             onPressed: (m) => {
+                if (!win.area) return
                 win.activate()
                 start = mapToItem(win.area, m.x, m.y)
                 from = win.box
                 dragging = !win.maximized
             }
             onPositionChanged: (m) => {
+                if (!win.area) return
                 const p = mapToItem(win.area, m.x, m.y)
                 if (!dragging) {
                     if (Math.hypot(p.x - start.x, p.y - start.y) < 5)
                         return
-                    const fx = start.x / win.area.width
+                    const fx = win.area.width > 0 ? start.x / win.area.width : 0.5
                     win.box = Qt.rect(p.x - fx * from.width, p.y - start.y, from.width, from.height)
                     win.maximized = false
                     from = win.box
@@ -152,13 +154,13 @@ Item {
             width: Math.max(0, panelButton.x - DeskStyle.webGrabGap - x)
             tabs: naomiTerm.tabs
             active: naomiTerm.active
-            renaming: win.st.renaming
-            onTabPressed: (id, button) => win.st.pressed(id, button)
-            onTabDoubleClicked: (id) => win.st.startRename(id)
-            onTabClosed: (id) => win.st.close(id)
-            onTabRenamed: (id, name) => win.st.rename(id, name)
-            onRenameCancelled: win.st.cancelRename()
-            onPlusClicked: win.st.plus()
+            renaming: win.st ? win.st.renaming : -1
+            onTabPressed: (id, button) => { if (win.st) win.st.pressed(id, button) }
+            onTabDoubleClicked: (id) => { if (win.st) win.st.startRename(id) }
+            onTabClosed: (id) => { if (win.st) win.st.close(id) }
+            onTabRenamed: (id, name) => { if (win.st) win.st.rename(id, name) }
+            onRenameCancelled: { if (win.st) win.st.cancelRename() }
+            onPlusClicked: { if (win.st) win.st.plus() }
         }
 
         WinButton {
@@ -197,12 +199,13 @@ Item {
         property point start
         property rect from
         onPressed: (m) => {
+            if (!win.area) return
             win.activate()
             start = mapToItem(win.area, m.x, m.y)
             from = win.box
         }
         onPositionChanged: (m) => {
-            if (!pressed)
+            if (!pressed || !win.area)
                 return
             const p = mapToItem(win.area, m.x, m.y), dx = p.x - start.x, dy = p.y - start.y
             let x = from.x, y = from.y, w = from.width, h = from.height

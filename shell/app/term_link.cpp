@@ -358,14 +358,38 @@ void TermLink::launchService()
 {
     const QString bin = QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../term/naomi-term"));
     qCInfo(lcTerm, "запускаю службу терминала %s", qPrintable(bin));
-    QProcess run;
-    run.start(QStringLiteral("systemd-run"), {QStringLiteral("--user"), QStringLiteral("--unit=naomi-term"),
-                                              QStringLiteral("--collect"), QStringLiteral("--quiet"),
-                                              QStringLiteral("--description=NaomiPhone terminal"), bin});
-    if (run.waitForFinished(3000) && run.exitStatus() == QProcess::NormalExit && run.exitCode() == 0)
-        return;
-    qCWarning(lcTerm, "systemd-run: %s — служба дочерней", run.readAllStandardError().trimmed().constData());
-    QProcess::startDetached(bin, {});
+    auto *run = new QProcess(this);
+    auto *done = new bool(false);
+    auto *timer = new QTimer(run);
+    timer->setSingleShot(true);
+    timer->setInterval(3000);
+    auto finish = [run, timer, done, bin](bool ok) {
+        if (*done)
+            return;
+        *done = true;
+        timer->stop();
+        if (!ok) {
+            qCWarning(lcTerm, "systemd-run: %s — служба дочерней", run->readAllStandardError().trimmed().constData());
+            QProcess::startDetached(bin, {});
+        }
+        delete done;
+        run->deleteLater();
+    };
+    connect(timer, &QTimer::timeout, run, [run, finish] {
+        run->kill();
+        finish(false);
+    });
+    connect(run, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus st) {
+        finish(st == QProcess::NormalExit && code == 0);
+    });
+    connect(run, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart)
+            finish(false);
+    });
+    timer->start();
+    run->start(QStringLiteral("systemd-run"), {QStringLiteral("--user"), QStringLiteral("--unit=naomi-term"),
+                                               QStringLiteral("--collect"), QStringLiteral("--quiet"),
+                                               QStringLiteral("--description=NaomiPhone terminal"), bin});
 }
 
 void TermLink::onConnected()

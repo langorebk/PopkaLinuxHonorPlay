@@ -10,7 +10,9 @@
 
 namespace {
 
-const QString kInstance = QStringLiteral("/sys/kernel/tracing/instances/naomi");
+const QString kInstance = QFileInfo::exists(QStringLiteral("/sys/kernel/tracing"))
+    ? QStringLiteral("/sys/kernel/tracing/instances/naomi")
+    : QStringLiteral("/sys/kernel/debug/tracing/instances/naomi");
 const QString kOutDir = QStringLiteral("/run/naomi-diag");
 
 // что записываем: смена потоков на ядрах, пробуждения, частоты и сон ядер, прерывания, кадры экрана, нагрев, очередь видеочипа

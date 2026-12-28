@@ -18,13 +18,36 @@ SetPage {
     signal deskRequested()
     signal browserRequested()
     signal sandboxRequested()
-    property string armed: ""        // какая строка ждёт второго касания: "reboot", "fastboot"
+    property string armed: ""        // какая строка ждёт второго касания: "reboot", "fastboot", "resetUi"
     readonly property var s: sys || ({})
+    function resetLookDefaults() {
+        Theme.look.accent = "amber"
+        Theme.look.settings = "showcase"
+        Theme.look.homeBlur = 0
+        Theme.look.wallBright = 1
+        Theme.look.dnd = false
+        Theme.look.batterySaver = false
+        Theme.look.hideNavPill = false
+        Theme.look.threeFingerShot = false
+        Theme.look.hapticsEnabled = false
+        Theme.look.fontScale = 1.0
+        Theme.look.lastSplitTop = ""
+        Theme.look.lastSplitBottom = ""
+        Theme.look.mutedApps = ""
+        Theme.look.taskbarInApps = false
+        Theme.look.lockScreen = false
+        Theme.look.strictSandbox = false
+        Theme.look.autoStopIdleSbx = false
+    }
     function confirm(what, method) {
         if (armed === what) {
             armed = ""
-            if (naomiPhone && naomiPhone.system)
+            rebootTimer.stop()
+            if (what === "resetUi") {
+                resetLookDefaults()
+            } else if (naomiPhone && naomiPhone.system) {
                 naomiPhone.system.call(method)
+            }
         } else {
             armed = what
             rebootTimer.restart()
@@ -124,6 +147,13 @@ SetPage {
         title: Lang.t("Погода", "Weather")
         value: (Weather.hasPlace && Weather.place) ? (Weather.place.name || "") + (Weather.place.zip ? " " + Weather.place.zip : "") : Lang.t("не задано", "not set")
         onOpened: page.weatherRequested()
+    }
+    SetRow {   // P10: безопасный сброс настроек интерфейса с двойным подтверждением
+        height: 64
+        chevron: false
+        title: page.armed === "resetUi" ? Lang.t("Нажми ещё раз", "Tap again") : Lang.t("Сброс настроек UI", "Reset UI settings")
+        value: page.armed === "resetUi" ? Lang.t("подтвердить", "confirm") : Lang.t("по умолчанию", "defaults")
+        onOpened: page.confirm("resetUi", "")
     }
     SetRow {   // загрузчик: на его экране вынуть и вставить кабель — тогда Mac видит телефон (docs/INSTALL.md)
         height: 64

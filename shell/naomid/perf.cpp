@@ -155,6 +155,8 @@ void Perf::HoldDesk(bool on)
             m_shellPid = iface->servicePid(who).value();
     } else {
         m_holders.remove(who);
+        if (m_holders.isEmpty())
+            m_shellPid = 0;
         if (!m_smoothHolders.contains(who) && !m_awakeHolders.contains(who))
             m_watch.removeWatchedService(who);
     }

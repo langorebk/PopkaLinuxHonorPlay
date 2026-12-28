@@ -269,7 +269,7 @@ Item {
             snapMode: ListView.SnapOneItem
             boundsBehavior: Flickable.DragOverBounds
             highlightMoveDuration: 0
-            interactive: !edge.active && !page.scrubbing   // палец у левого края — это жест «назад» оболочки, не листание
+            interactive: !edge.active && !edgeRight.active && !page.scrubbing   // палец у края — это жест «назад» оболочки, не листание
             spacing: 14
             cacheBuffer: Math.round(width) + 14      // соседние снимки готовы заранее
             model: page.viewing ? page.count : 0
@@ -406,11 +406,15 @@ Item {
             }
         }
 
-        // полоса жеста «назад» (30 dp, как зона в ShellView): пока палец в ней, лента не листается — иначе она
-        // забирала жест себе и вместо возврата в сетку листала на снимок назад
+        // полосы жеста «назад» (34 dp слева и справа, как зоны в ShellView): пока палец в них, лента не листается
         Item {
-            width: 30; height: parent.height
+            width: 34; height: parent.height
             PointHandler { id: edge }
+        }
+        Item {
+            anchors.right: parent.right
+            width: 34; height: parent.height
+            PointHandler { id: edgeRight }
         }
 
         // справа внизу — удалить файл: сразу и навсегда, без вопроса. Круг с тёмной подложкой — виден на любом снимке

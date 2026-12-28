@@ -55,6 +55,6 @@ private:
     std::atomic<bool> m_dumped{false};
     qint64 m_touchStartNs = 0;
     std::atomic<int> m_markIndex{0};
-    qint64 m_markNs[kMarks] = {};
-    char m_markCode[kMarks] = {};
+    std::atomic<qint64> m_markNs[kMarks] = {};
+    std::atomic<char> m_markCode[kMarks] = {};
 };

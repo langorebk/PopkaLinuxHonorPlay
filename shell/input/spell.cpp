@@ -58,15 +58,20 @@ public:
         float ln[3];
         memcpy(head, d + 4, 12);
         memcpy(ln, d + 16, 12);
-        if (head[0] != 1 || 28 + 4 * qint64(head[2]) + 8 * qint64(head[1]) > file.size())
+        if (head[0] != 1 || head[1] == 0 || head[2] == 0 || 28 + 4 * qint64(head[2]) + 8 * qint64(head[1]) > file.size())
             return false;
+        const Node *rawNodes = reinterpret_cast<const Node *>(d + 28 + 4 * head[2]);
+        for (quint32 i = 0; i < head[1]; ++i) {
+            if (rawNodes[i].first > head[1] || rawNodes[i].kids > head[1] - rawNodes[i].first || rawNodes[i].letter >= head[2])
+                return false;
+        }
         for (quint32 i = 0; i < head[2]; ++i) {
             char32_t c;
             memcpy(&c, d + 28 + 4 * i, 4);
             alphabet.append(QChar(char16_t(c)));
             index.insert(QChar(char16_t(c)), int(i));
         }
-        nodes = reinterpret_cast<const Node *>(d + 28 + 4 * head[2]);
+        nodes = rawNodes;
         count = head[1];
         lnMin = ln[0];
         lnMax = ln[1];
@@ -193,7 +198,7 @@ void Spell::saveUser()
 
 float Spell::personalLogP(int count) const
 {
-    return -11.0f + std::min(3.0f, std::log(float(count)));   // как довольно частое слово, и чаще — выше
+    return -11.0f + std::min(3.0f, std::log(float(std::max(1, count))));   // как довольно частое слово, и чаще — выше
 }
 
 void Spell::setKeys(const QVariantList &keys, qreal sigmaX, qreal sigmaY)
@@ -222,6 +227,8 @@ bool Spell::known(const QString &lang, const QString &word)
 
 void Spell::learn(const QString &lang, const QString &word, int weight)
 {
+    if (lang.isEmpty() || lang.contains(QLatin1Char('/')) || lang.contains(QLatin1Char('\\')) || lang.contains(QLatin1String("..")))
+        return;
     const QString w = word.toLower();
     if (w.isEmpty() || w.size() > 24)
         return;
@@ -283,10 +290,10 @@ QVariantMap Spell::decode(const QString &lang, const QVariantList &tapList)
             row[a] = float(-(dx * dx + dy * dy) / 2);
             norm += std::exp(row[a]);
         }
-        const float ln = std::log(norm);
+        const float ln = norm > 0.0f ? std::log(norm) : 0.0f;
         for (int a = 0; a < A; ++a)
             if (m_keys.contains(d->alphabet[a]))
-                row[a] = std::max(kFloor, row[a] - ln);
+                row[a] = norm > 0.0f ? std::max(kFloor, row[a] - ln) : kFloor;
         auto alt = [&](QChar to, QChar from) {
             const int t2 = d->index.value(to, -1), f2 = d->index.value(from, -1);
             if (t2 >= 0 && f2 >= 0 && !m_keys.contains(to))
@@ -321,6 +328,8 @@ QVariantMap Spell::decode(const QString &lang, const QVariantList &tapList)
             quint32 h = (quint32(x.node) * 2654435761u) >> 17;
             while (true) {
                 if (stamp[h] != epoch) {
+                    if (kept.size() >= kTable - 1)
+                        break;
                     stamp[h] = epoch;
                     slot[h] = int(kept.size());
                     kept.push_back(x);

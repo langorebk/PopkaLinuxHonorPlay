@@ -150,11 +150,13 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
             pa_threaded_mainloop_lock(ml);
             pa_context *ctx = pa_context_new(pa_threaded_mainloop_get_api(ml), "naomi-shell");
             if (!ctx) {
+                {
+                    std::lock_guard<std::mutex> lock(st->m);
+                    st->loop = nullptr;
+                }
                 pa_threaded_mainloop_unlock(ml);
                 pa_threaded_mainloop_stop(ml);
                 pa_threaded_mainloop_free(ml);
-                std::lock_guard<std::mutex> lock(st->m);
-                st->loop = nullptr;
                 continue;
             }
             pa_context_set_state_callback(ctx, [](pa_context *, void *m) { wake(static_cast<pa_threaded_mainloop *>(m)); }, ml);
@@ -173,16 +175,21 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
             }
             if (!why && !st->quit) {
                 s = pa_stream_new(ctx, name.c_str(), &spec, nullptr);
-                pa_stream_set_state_callback(s, [](pa_stream *, void *m) { wake(static_cast<pa_threaded_mainloop *>(m)); }, ml);
-                pa_stream_set_read_callback(s, [](pa_stream *, size_t, void *m) { wake(static_cast<pa_threaded_mainloop *>(m)); }, ml);
-                if (pa_stream_connect_record(s, device.c_str(), &attr, kRecordFlags) < 0)
+                if (!s) {
                     why = pa_strerror(pa_context_errno(ctx));
-                for (int ss; !why && (ss = pa_stream_get_state(s)) != kStreamReady && !st->quit;) {
-                    if (ss == kStreamFailed || ss == kStreamTerminated) {
+                } else {
+                    pa_stream_set_state_callback(s, [](pa_stream *, void *m) { wake(static_cast<pa_threaded_mainloop *>(m)); }, ml);
+                    pa_stream_set_read_callback(s, [](pa_stream *, size_t, void *m) { wake(static_cast<pa_threaded_mainloop *>(m)); }, ml);
+                    if (pa_stream_connect_record(s, device.c_str(), &attr, kRecordFlags) < 0)
                         why = pa_strerror(pa_context_errno(ctx));
-                        break;
+                    for (int ss; !why && (ss = pa_stream_get_state(s)) != kStreamReady && !st->quit;) {
+                        if (ss == kStreamFailed || ss == kStreamTerminated) {
+                            why = pa_strerror(pa_context_errno(ctx));
+                            break;
+                        }
+                        pa_threaded_mainloop_wait(ml);
                     }
-                    pa_threaded_mainloop_wait(ml);
+                }
                 }
             }
             if (why) {

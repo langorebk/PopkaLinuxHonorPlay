@@ -22,6 +22,7 @@ CONF_PATH = "/var/lib/naomi/state/cor_features.conf"
 
 def pactl(*args):
     env = os.environ.copy()
+    env["LC_ALL"] = "C"
     env.setdefault("XDG_RUNTIME_DIR", "/run/xdg")
     env.setdefault("PULSE_SERVER", f"unix:{env['XDG_RUNTIME_DIR']}/pulse/native")
     try:

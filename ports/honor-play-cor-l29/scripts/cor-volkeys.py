@@ -3,6 +3,7 @@
 and forward VolumeUp / VolumeDown to org.naomi.Phone.Audio over system D-Bus."""
 import glob
 import os
+import signal
 import struct
 import subprocess
 import time
@@ -47,6 +48,8 @@ def call_audio(method: str):
 
 
 def main():
+    if hasattr(signal, "SIGCHLD") and hasattr(signal, "SIG_IGN"):
+        signal.signal(signal.SIGCHLD, signal.SIG_IGN)
     last_ts = 0.0
     while True:
         dev = find_vol_dev()

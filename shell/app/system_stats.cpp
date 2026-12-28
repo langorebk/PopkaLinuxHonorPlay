@@ -185,6 +185,20 @@ void SystemStats::askNetworks()
     mm->start("mmcli", {"-m", "any", "-K"});
 }
 
+SystemStats::SystemStats(QObject *parent)
+    : QObject(parent)
+    , m_state(std::make_shared<SampleState>())
+    , m_guard(std::make_shared<CallbackGuard>())
+{
+    m_guard->target = this;
+}
+
+SystemStats::~SystemStats()
+{
+    std::lock_guard<std::mutex> lock(m_guard->mutex);
+    m_guard->target = nullptr;
+}
+
 void SystemStats::refresh()
 {
     if (m_sampling.exchange(true))
@@ -198,41 +212,45 @@ void SystemStats::refresh()
         screen = QVariantMap{{"width", px.width()}, {"height", px.height()}, {"hz", scr->refreshRate()}};
     }
     askNetworks();   // ответ — к следующему замеру
-    QPointer<SystemStats> self(this);
-    std::thread([self, screen, wifi = m_wifi, cell = m_cell] {
-        if (!self)
+    auto state = m_state;
+    auto guard = m_guard;
+    std::thread([state, guard, screen, wifi = m_wifi, cell = m_cell] {
+        const QVariantMap data = sampleState(*state, screen, wifi, cell);
+        std::lock_guard<std::mutex> lock(guard->mutex);
+        if (!guard->target)
             return;
-        const QVariantMap data = self->sample(screen, wifi, cell);
-        if (self) {
-            QMetaObject::invokeMethod(self, [self, data] {
-                if (!self)
+        SystemStats *target = guard->target;
+        QMetaObject::invokeMethod(target, [target, guard, data] {
+            {
+                std::lock_guard<std::mutex> inner(guard->mutex);
+                if (!guard->target)
                     return;
-                self->m_sampling = false;
-                emit self->sampled(data);
-            }, Qt::QueuedConnection);
-        }
+            }
+            target->m_sampling = false;
+            emit target->sampled(data);
+        }, Qt::QueuedConnection);
     }).detach();
 }
 
-QVariantMap SystemStats::sample(const QVariantMap &screen, const QVariantMap &wifi, const QVariantMap &cell)
+QVariantMap SystemStats::sampleState(SampleState &st, const QVariantMap &screen, const QVariantMap &wifi, const QVariantMap &cell)
 {
     QVariantMap out;
 
     // что это за телефон и система — не меняется, читается один раз
-    if (m_static.isEmpty()) {
+    if (st.staticInfo.isEmpty()) {
 #ifdef NAOMI_DEVICE_COR_L29
-        m_static["model"] = QStringLiteral("Honor Play");
-        m_static["soc"] = QStringLiteral("COR-L29 · HiSilicon Kirin 970");
+        st.staticInfo["model"] = QStringLiteral("Honor Play");
+        st.staticInfo["soc"] = QStringLiteral("COR-L29 · HiSilicon Kirin 970");
 #else
-        m_static["model"] = readAll("/sys/firmware/devicetree/base/model").remove(QChar(0)).trimmed();
-        m_static["soc"] = (readAll("/sys/devices/soc0/family").trimmed() + ' '
-                           + readAll("/sys/devices/soc0/machine").trimmed()).trimmed();
+        st.staticInfo["model"] = readAll("/sys/firmware/devicetree/base/model").remove(QChar(0)).trimmed();
+        st.staticInfo["soc"] = (readAll("/sys/devices/soc0/family").trimmed() + ' '
+                                + readAll("/sys/devices/soc0/machine").trimmed()).trimmed();
 #endif
-        m_static["os"] = osValue(readAll("/etc/os-release"), "PRETTY_NAME");
+        st.staticInfo["os"] = osValue(readAll("/etc/os-release"), "PRETTY_NAME");
         utsname u{};
-        m_static["kernel"] = uname(&u) == 0 ? QString::fromLatin1(u.release) : QString();
+        st.staticInfo["kernel"] = uname(&u) == 0 ? QString::fromLatin1(u.release) : QString();
     }
-    out = m_static;
+    out = st.staticInfo;
 
     out["battery"] = battery();
     // тепло: процессор — самое горячее ядро (cpuN-thermal), корпус — датчик под экраном (sdm-skin-thermal)
@@ -280,12 +298,12 @@ QVariantMap SystemStats::sample(const QVariantMap &screen, const QVariantMap &wi
             idle += v;
     }
     const quint64 busy = all >= idle ? all - idle : 0;
-    const double load = (m_cpuAll && all > m_cpuAll && busy >= m_cpuBusy)
-                      ? qBound(0.0, 100.0 * double(busy - m_cpuBusy) / double(all - m_cpuAll), 100.0)
+    const double load = (st.cpuAll && all > st.cpuAll && busy >= st.cpuBusy)
+                      ? qBound(0.0, 100.0 * double(busy - st.cpuBusy) / double(all - st.cpuAll), 100.0)
                       : -1.0;
     out["cpuLoad"] = load;
-    m_cpuBusy = busy;
-    m_cpuAll = all;
+    st.cpuBusy = busy;
+    st.cpuAll = all;
     static int s_cores = 0;
     if (s_cores == 0) {
         static const QRegularExpression reCore("^cpu\\d+ ");
@@ -344,10 +362,10 @@ QVariantMap SystemStats::sample(const QVariantMap &screen, const QVariantMap &wi
             tx += f[8].toULongLong();
         }
     }
-    const qint64 ms = m_since.isValid() ? m_since.restart() : (m_since.start(), 0);
-    out["rxRate"] = ms > 0 && rx >= m_rx ? (rx - m_rx) * 1000.0 / ms : -1.0;
-    out["txRate"] = ms > 0 && tx >= m_tx ? (tx - m_tx) * 1000.0 / ms : -1.0;
-    m_rx = rx;
-    m_tx = tx;
+    const qint64 ms = st.since.isValid() ? st.since.restart() : (st.since.start(), 0);
+    out["rxRate"] = ms > 0 && rx >= st.rx ? (rx - st.rx) * 1000.0 / ms : -1.0;
+    out["txRate"] = ms > 0 && tx >= st.tx ? (tx - st.tx) * 1000.0 / ms : -1.0;
+    st.rx = rx;
+    st.tx = tx;
     return out;
 }

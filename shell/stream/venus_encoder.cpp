@@ -188,6 +188,8 @@ bool VenusEncoder::start(const std::vector<Buffer> &inputs, const std::vector<Bu
 
 bool VenusEncoder::encode(int input, int64_t timestampUs)
 {
+    if (input < 0 || size_t(input) >= m_inputs.size())
+        return false;
     v4l2_plane plane{};
     plane.m.userptr = static_cast<unsigned long>(m_inputs[input].fd);
     plane.length = uint32_t(m_inputs[input].size);

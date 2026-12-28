@@ -160,6 +160,8 @@ Item {
             w = filesWindow.createObject(windows, {
                 desk: desk, area: windows, start: location || naomiFiles.home,
                 x: r.x, y: r.y, width: r.width, height: r.height })
+            if (!w)
+                return null
             if (max)
                 w.toggleMaximize()
         }
@@ -234,7 +236,7 @@ Item {
             desk: desk, area: windows, start: naomiFiles.home, parked: true,
             x: -100000, y: 0, width: s.width, height: s.height }, Qt.Asynchronous)
         const done = () => {
-            if (inc.status === Component.Ready) {
+            if (inc.status === Component.Ready && inc.object) {
                 filesSpare = inc.object
                 filesSpare.warm = true   // один кадр почти прозрачным (DeskWindow, warm)
                 spareWarm.restart()
@@ -417,6 +419,8 @@ Item {
         const w = settingsWindowComponent.createObject(windows, {
             cfg: mouseSettings, screen: screenSettings, pad: padSettings, touch: touchSettings, desk: desk, area: windows,
             y: 24 })
+        if (!w)
+            return
         w.x = Math.round((windows.width - w.width) / 2)   // ширина — по панели слева (её тянут, SettingsWindow)
         w.activated.connect(() => raise(w))
         w.closed.connect(() => {
@@ -659,6 +663,8 @@ Item {
         const w = termWindowComponent.createObject(windows, {
             st: term, area: windows, box: desk.termBox(), maximized: termSettings.maximized,
             panelMode: Qt.binding(() => termSettings.panel) })
+        if (!w)
+            return
         w.activated.connect(() => raise(w))
         w.closed.connect(() => {
             w.destroy()
@@ -813,6 +819,8 @@ Item {
             area: windows, toplevel: toplevel, xdgSurface: xdgSurface, box: desk.gameBox(gameNow ? gameNow.system : ""),
             title: gameNow ? gameNow.name : "", system: gameNow ? gameNow.system : "", label: gameNow ? gameNow.label : "",
             maximized: gameSettings.maximized, panelMode: Qt.binding(() => gameSettings.panel) })
+        if (!w)
+            return
         w.activated.connect(() => raise(w))
         w.closed.connect(() => {
             w.destroy()
@@ -932,6 +940,8 @@ Item {
         }
         const w = padKeysWindowComponent.createObject(windows, {
             game: game, area: windows, y: 24, runningPath: Qt.binding(() => desk.gameNow ? desk.gameNow.path : "") })
+        if (!w)
+            return
         w.x = Math.round((windows.width - w.width) / 2)
         w.activated.connect(() => raise(w))
         w.closed.connect(() => {
@@ -969,8 +979,10 @@ Item {
         const bw = Math.min(aw - 64, 1024), bh = Math.min(ah - 64, 768 + DeskStyle.webBarH)
         const w = gameWindowComponent.createObject(windows, {
             area: windows, toplevel: toplevel, xdgSurface: xdgSurface, system: "win", label: "WINDOWS",
-            title: Qt.binding(() => toplevel.title),
+            title: Qt.binding(() => toplevel ? toplevel.title : ""),
             box: Qt.rect(Math.round((aw - bw) / 2) + n * 28, Math.round((ah - bh) / 2) + n * 28, bw, bh) })
+        if (!w)
+            return
         w.activated.connect(() => raise(w))
         w.closed.connect(() => {
             desk.winWindows = desk.winWindows.filter(o => o !== w)
@@ -986,7 +998,7 @@ Item {
             raise(w)
             w.takeFocus()
         })
-        w.closeClicked.connect(() => toplevel.sendClose())
+        w.closeClicked.connect(() => { if (toplevel) toplevel.sendClose() })
         w.minimizedChanged.connect(() => {
             ++windowsTick
             if (w.minimized && w.active) {
@@ -1072,8 +1084,10 @@ Item {
         const n = claudeWindows.length
         const w = gameWindowComponent.createObject(windows, {
             area: windows, toplevel: toplevel, xdgSurface: xdgSurface, system: "app", label: "", glyph: "claude",
-            title: Qt.binding(() => toplevel.title), box: claudeBox(n), maximized: n === 0 && claudeSettings.maximized,
+            title: Qt.binding(() => toplevel ? toplevel.title : ""), box: claudeBox(n), maximized: n === 0 && claudeSettings.maximized,
             alwaysMaximized: true })   // без своей тени и углов Chromium — процессору легче (GameWindow)
+        if (!w)
+            return
         w.activated.connect(() => raise(w))
         w.closed.connect(() => {
             desk.claudeWindows = desk.claudeWindows.filter(o => o !== w)
@@ -1089,7 +1103,7 @@ Item {
             raise(w)
             w.takeFocus()
         })
-        w.closeClicked.connect(() => toplevel.sendClose())
+        w.closeClicked.connect(() => { if (toplevel) toplevel.sendClose() })
         w.saveRequested.connect(() => {
             if (desk.claudeWindows[0] !== w)
                 return
@@ -1373,6 +1387,8 @@ Item {
             const w = androidWindowComponent.createObject(windows, {
                 area: windows, toplevel: toplevel, xdgSurface: xdgSurface, hiddenPx: desk.androidHiddenPx,
                 hidden: Qt.binding(() => desk.androidHidden) })
+            if (!w)
+                return
             desk.sizeAndroid(toplevel)
             // в журнал — когда окно пришло и через сколько у него картинка (обычно — доли секунды; нет — Android встал)
             const born = Date.now()
@@ -1923,6 +1939,8 @@ Item {
             return
         if (!preview)
             preview = previewComponent.createObject(previewArea, { desk: desk, area: previewArea, parked: true })
+        if (!preview)
+            return
         preview.open(source, path)
     }
     function togglePreview(source, path) {   // пробел в «Файлах»: открыть выделенное, открыт — закрыть

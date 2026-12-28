@@ -34,6 +34,7 @@ class FilesService : public QObject
 
 public:
     explicit FilesService(QObject *parent = nullptr);
+    ~FilesService() override;
     static FilesService *instance() { return s_instance; }
 
     QString home() const;

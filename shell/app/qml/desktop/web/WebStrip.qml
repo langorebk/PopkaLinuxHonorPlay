@@ -19,23 +19,27 @@ Item {
     FontMetrics { id: fm; font.family: DeskStyle.mono; font.pixelSize: 13 }
 
     function natural(t) {
+        if (!st || !t)
+            return 30
         const icon = t.icon !== "" ? 24 : 0
         // +1 — запас: подпись Text чуть шире замера FontMetrics, и имя, которое влезает, обрезалось «…»
         return Math.max(30, Math.min(DeskStyle.webTabW, Math.ceil(12 + icon + fm.advanceWidth(st.tabLabel(t)) + 1 + 12)))
     }
     // ширины вкладок «как есть» — от вкладок, не от ширины ленты: при растягивании окна их не мерить заново (замер
     // шрифтом каждой подписи на каждом шаге — прогон стола 19 ноября 2026)
-    readonly property var naturals: st.shownTabs.map(t => natural(t))
+    readonly property var naturals: st ? st.shownTabs.map(t => natural(t)) : []
     // раскладка: x и ширина каждой вкладки (у той, где строка, — строки), «+». Открыт экран новой вкладки
     // (st.draftShown) — «+» нет, его место — строке
     readonly property var lay: {
-        const tabs = st.shownTabs, field = st.fieldShown, naturals = strip.naturals
         const left = withStar ? DeskStyle.webGhostW + DeskStyle.itemGap : 0
+        const out = { xs: [], ws: [], fieldIndex: -1, fieldX: left, fieldW: 0, plusX: 0, plusShown: false }
+        if (!st)
+            return out
+        const tabs = st.shownTabs, field = st.fieldShown, naturals = strip.naturals
         const right = width
         const n = tabs.length
         const plusRoom = st.draftShown ? 0 : DeskStyle.webGhostW + DeskStyle.itemGap
         const hugs = fieldBox.hugs, hugW = fieldBox.hugW
-        const out = { xs: [], ws: [], fieldIndex: -1, fieldX: left, fieldW: 0, plusX: 0, plusShown: false }
         if (n === 0) {
             out.fieldW = Math.max(0, Math.min(hugW, right - left - plusRoom))
             out.plusX = left + out.fieldW + DeskStyle.itemGap
@@ -94,11 +98,11 @@ Item {
     }
 
     Repeater {
-        model: strip.st.shownTabs.length
+        model: strip.st ? strip.st.shownTabs.length : 0
         delegate: Item {
             id: slot
             required property int index
-            readonly property var info: strip.st.shownTabs[index] || null
+            readonly property var info: strip.st ? (strip.st.shownTabs[index] || null) : null
             readonly property bool isField: index === strip.lay.fieldIndex
             x: strip.lay.xs[index] || 0
             width: strip.lay.ws[index] || 0
@@ -114,14 +118,14 @@ Item {
                 width: slot.width
                 st: strip.st
                 info: slot.info || { id: -1, url: "", title: "", pinned: false, loading: false, icon: "" }
-                isActive: slot.info !== null && slot.info.id === strip.st.shownActive
+                isActive: !!(strip.st && slot.info !== null && slot.info.id === strip.st.shownActive)
             }
         }
     }
 
     WebField {
         id: fieldBox
-        visible: strip.st.fieldShown && width > 0
+        visible: !!(strip.st && strip.st.fieldShown && width > 0)
         x: strip.lay.fieldX
         width: strip.lay.fieldW
         st: strip.st
@@ -132,7 +136,7 @@ Item {
         visible: strip.lay.plusShown
         x: strip.lay.plusX
         width: DeskStyle.webGhostW
-        onClicked: strip.st.newTab()
+        onClicked: if (strip.st) strip.st.newTab()
         Glyph {
             x: plus.width / 2; y: plus.height / 2 + plus.dy
             kind: "plus"

@@ -12,7 +12,7 @@ Item {
     signal moved(real value)
     height: 16
 
-    readonly property real t: Math.max(0, Math.min(1, (value - from) / (to - from)))
+    readonly property real t: to > from ? Math.max(0, Math.min(1, (value - from) / (to - from))) : 0
     Rectangle { y: 7; width: s.width; height: 2; color: DeskStyle.amberA(DeskStyle.line) }
     Rectangle { y: 7; width: s.t * s.width; height: 2; color: DeskStyle.amber }
     Rectangle {
@@ -27,8 +27,12 @@ Item {
         anchors.fill: parent
         anchors.margins: -6
         function at(mx) {
+            if (s.width <= 0 || s.to <= s.from)
+                return
             const u = Math.max(0, Math.min(1, (mx - 6) / s.width))
-            const v = Math.round((s.from + u * (s.to - s.from)) / s.stepSize) * s.stepSize
+            const raw = s.from + u * (s.to - s.from)
+            const stepped = s.stepSize > 0 ? Math.round(raw / s.stepSize) * s.stepSize : raw
+            const v = Math.max(s.from, Math.min(s.to, stepped))
             if (v !== s.value)
                 s.moved(v)
         }

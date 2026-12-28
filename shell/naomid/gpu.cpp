@@ -54,6 +54,13 @@ Gpu::Gpu(QObject *parent)
     apply();
 }
 
+Gpu::~Gpu()
+{
+    m_holders.clear();
+    m_top = false;
+    apply();
+}
+
 void Gpu::HoldFast(bool on)
 {
     const QString who = calledFromDBus() ? message().service() : QStringLiteral("naomid");

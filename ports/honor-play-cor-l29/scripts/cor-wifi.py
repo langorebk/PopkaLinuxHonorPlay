@@ -105,6 +105,8 @@ def status():
                     info["ssid"] = v
                 elif k == "ip_address":
                     info["ip"] = v
+    if info["connected"] and not info["ip"]:
+        info["ip"] = iface_ipv4()
     return info
 
 
@@ -158,13 +160,16 @@ def connect(ssid: str, psk: str = ""):
         if shutil.which("dhclient"):
             run(["dhclient", "-1", IFACE], timeout=15)
         elif shutil.which("udhcpc"):
-            run(["udhcpc", "-n", "-q", "-i", IFACE], timeout=15)
+            run(["udhcpc", "-b", "-n", "-i", IFACE], timeout=15)
         elif shutil.which("busybox"):
-            run(["busybox", "udhcpc", "-n", "-q", "-i", IFACE], timeout=15)
+            run(["busybox", "udhcpc", "-b", "-n", "-i", IFACE], timeout=15)
         st = status()
         if not st.get("ip"):
             st["ip"] = iface_ipv4()
-    return {"ok": bool(st["connected"] and st.get("ip")), "status": st}
+    if not st["connected"] or not st.get("ip"):
+        stop_wpa()
+        return {"ok": False, "status": st}
+    return {"ok": True, "status": st}
 
 
 def main():

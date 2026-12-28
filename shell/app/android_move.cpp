@@ -89,8 +89,11 @@ void AndroidMove::setSurface(QQuickItem *surface)
 {
     if (surface == m_surface)
         return;
-    if (m_surface)
+    if (m_surface) {
+        for (QQuickItem *layer : m_surface->childItems())
+            layer->disconnect(&m_check);
         m_surface->disconnect(this);
+    }
     m_surface = surface;
     if (m_surface) {
         connect(m_surface, &QQuickItem::childrenChanged, this, &AndroidMove::watchLayers);
@@ -487,7 +490,7 @@ void AndroidMove::applyTask()
 // Android 2400 × 1290 → 1920 × 1146; или Android сам), — Android переносит в экран, как keep держит перетаскиваемое
 void AndroidMove::bringIntoView()
 {
-    if (!m_known || m_full || m_moving || m_settle.isActive() || !m_preview.isEmpty() || m_task.isEmpty()
+    if (!m_known || !m_surface || m_full || m_moving || m_settle.isActive() || !m_preview.isEmpty() || m_task.isEmpty()
         || m_surface->scale() <= 0)
         return;
     const QPointF in = keep(m_offset);
@@ -631,6 +634,8 @@ void AndroidMove::resizeTo(const QRect &to, const char *what, bool remember)
         m_moving = false;
         emit movingChanged();
     }
+    if (!m_surface || m_surface->scale() <= 0)
+        return;
     m_settle.stop();
     const QRect now = androidRect(m_task);
     if (!m_full && remember)   // где окно видно на столе — туда «вернуть»

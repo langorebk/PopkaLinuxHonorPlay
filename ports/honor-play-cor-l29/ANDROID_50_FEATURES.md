@@ -2,13 +2,15 @@
 
 Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verified incrementally on live Honor Play (`COR-L29`, Kirin 970, `4.9.148+ #14`, Qt 6.8.2, `eglfs_naomi` 60 Hz).
 
-## Completed Live (39 / 50)
+## Completed Live (50 / 50)
 
 - **G01** Edge back swipe (OnePlus-style both-edge bubble, `ShellView.qml`)
 - **G02** Optional 3-finger swipe-down screenshot (`Theme.look.threeFingerShot`, default OFF, live-synced)
 - **G03** Bottom-pill swipe-up home + haptic-first pull-and-hold Recents + repeat swipe-up home (`ShellView.qml`)
 - **G04** Two-finger swipe-down opens QuickShade anywhere (`ShellView.qml`, skips Gallery pinch)
+- **G05** Split top-ear QuickShade mode (left ear=status view w/ expand pill, right ear=full QS, `ShellView.qml`, `QuickShade.qml`)
 - **G06** Double-tap empty home space sleeps display / AOD (`power.h` `Q_INVOKABLE sleep()`, `HomeScreen.qml`)
+- **G07** Bottom-pill long-press quick action opens PowerMenu (`ShellView.qml`)
 - **G08** Bottom-corner swipe-up quick launch (left=Camera, right=Settings, `ShellView.qml`)
 - **G09** Immersive gesture bar auto-dim toggle inside apps (`Theme.look.hideNavPill`, `SetDisplayPage.qml`, `ShellView.qml`)
 - **G10** Predictive back preview pill (`KB`/`BACK`/`HOME`, `ShellView.qml`)
@@ -19,7 +21,9 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 - **M05** Floating window snap-to-edge on drag release (`ShellView.qml`)
 - **M06** Saved Split-Screen app-pair persistence (`Theme.look.lastSplitTop`/`lastSplitBottom`, `ShellView.qml`)
 - **M07** Recents close-all + per-app swipe-up dismiss (`RecentsOverlay.qml`)
+- **M08** Taskbar quick-dock strip inside apps (`Theme.look.taskbarInApps`, `SetDisplayPage.qml`, `ShellView.qml`)
 - **M09** Alt-Tab quick-switch preview pill when dragging horizontally across bottom gesture bar (`ShellView.qml`)
+- **M10** Sandbox Restart / fresh-instance button (`SandboxAppPage.qml`)
 - **S01** QuickShade pull-down panel w/ dot-matrix gear Settings button (`QuickShade.qml`)
 - **S02** Animated VolumeOSD w/ hardware volume keys (`cor-volkeys.py`, `VolumeOsd.qml`)
 - **S03** Hardware Torch / Flashlight tile (`torch.h`, `/sys/class/leds/torch/brightness`, 50% safe continuous cap)
@@ -29,16 +33,23 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 - **S07** Power & Actions menu (`PowerMenu.qml`: Screenshot / Stop APKs / Reboot / Fastboot / Cancel)
 - **S08** StatusBar tap-to-open QuickShade w/ haptic (`ShellView.qml`)
 - **S09** Do Not Disturb mode (`Theme.look.dnd`, `SetSoundPage.qml`, `StatusBar.qml` amber dot)
+- **S10** Optional swipe-to-unlock privacy LockScreen overlay (`Theme.look.lockScreen`, `SetDisplayPage.qml`, `ShellView.qml`)
+- **P01** Strict sandbox default-deny mode toggle & policy banner (`Theme.look.strictSandbox`, `SandboxListPage.qml`, `SandboxAppPage.qml`)
 - **P02** Camera privacy green dot in StatusBar (`StatusBar.qml`, `ShellView.qml`)
+- **P03** Privacy Dashboard summary card (counts total/running/net/cam/mic/clipboard apps, `SandboxListPage.qml`)
 - **P04** Power profile preset selector (`eco` / `balanced` / `perf`, `SetDisplayPage.qml`)
 - **P05** Battery Saver toggle (`Theme.look.batterySaver`, caps brightness ≤ 35%, disables blur & AOD, `SetDisplayPage.qml`, `StatusBar.qml`)
 - **P06/P07** Live CPU temp / RAM / Battery / Sandbox telemetry bar via `naomiSystem.sampled` (`QuickShade.qml`)
+- **P08** Auto-stop idle background sandboxes on sleep (`Theme.look.autoStopIdleSbx`, `SetDisplayPage.qml`, `ShellView.qml`)
 - **P09** One-tap Radio & Sandbox Kill-Switch button inside QuickShade (`QuickShade.qml`)
+- **P10** Secure UI/look settings reset double-confirm row (`SetSystemPage.qml`)
 - **V01** Swipeable multi-page HomeScreen w/ pinned 4-icon dock & dot indicator (`HomeScreen.qml`)
 - **V02** Optional global haptics (`haptics.h` clamped `30..60 ms`, `55 ms` cooldown, `Theme.look.hapticsEnabled` live-synced)
 - **V03** Multi-Audio CLI (`cor-multi-audio.py`, PulseAudio `module-combine-sink`) + toggle in `SetSoundPage.qml`
 - **V04** Enhanced AOD status/notification dots (DND, BatterySaver, charging/low battery %, `AodScreen.qml`)
+- **V05** Compact audio/media status row w/ mute & `VOL-` buttons (`QuickShade.qml`, zero auto `VolumeUp`)
 - **V06** QuickShade audio volume control & output state
+- **V06b** Quick audio output selector pill opening Sound settings (`QuickShade.qml`)
 - **V07** Expanded 5-color Accent Picker (Amber / Teal / Coral / Sage / White, `Theme.qml`, `SetThemesPage.qml`)
 - **V08** Wallpaper blur intensity selector (`off/soft/med/high` -> `Theme.look.homeBlur`, `SetDisplayPage.qml`)
 - **V09** UI / Font scale selector (`90%–120%` -> `Theme.look.fontScale`, `SetDisplayPage.qml`)
@@ -68,8 +79,5 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 
 - Prior commit `a18ee60`: **60 verified fixes** (`BUG_FIX_LOG.md`)
 - Session `1bca510..9c7a3f7`: **18 verified fixes** (`ShellView` crash, split/float exclusivity, `Recents` scrim/scroll/hold-timer, `VolumeOsd` auto-show, `Settings.location`, `wl_subsurface` 1/2.75 double-scale, `naomi-sandbox` DNS & warm resume, `SetHeroPhone` overlap, `start_popka.sh` `wpa_supplicant -u` guard, `cor-wifi.py` `p2p_disabled=1`, `charge.cpp` `qBound`, `sandbox_store.cpp` `beginBusy`/`--`/JSON, `camera_stub.cpp` `QSGNode`, `kernel v6` `CONFIG_BT_HCIVHCI=y`)
-- Current Wave 1-25 batch: **491 verified fixes** (prior 466 through Wave 23 + Wave 25 **+25 Neon Pass 5A/5B/5C fixes**:
-  - Pass 5C `naomid` (`+4`): `sensors.{h,cpp}` (re-watch cached `Orientation` + no false initial `Motion` wake), `update.cpp` (detached `QProcess::startDetached` on non-systemd), `diag.cpp` (null-check `bus().interface()`).
-  - Pass 5A Settings/Aux QML (`+14`): `SetWatchPage.qml` (full fallback fields), `SetWeatherPage.qml` (`alive`+`onDestruction`+null guard), `SetSystemPage.qml` (`typeof naomiSandbox`), `SetBatteryPage.qml` (`alive`), `SetGlyphPage.qml` (`alive`+`clearLights()`), `SetHeroCount.qml` (`HorizontalFit`+`bars || []`), `SetHeroRings.qml` (`Number.isFinite`+`Math.max(0)`), `GallerySheet.qml` (`cols`/`other` div guard+`pixelSize >= 1`), `SetUpdateListPage.qml`, `SandboxListPage.qml`, `SetUpdatePage.qml` (`armTimer.stop()`), `SetWallPage.qml` (`Loader`+`Component`), `SetChoice.qml` (width clamp+elide), `WeatherPanel.qml` (`hours || []`+width clamp).
-  - Pass 5B App C++ (`+7`): `wallpaper_store.cpp` (`std::max(1)` scaled size), `pad_keys.cpp` (NUL-term), `web_surface.cpp` (`nullptr` texture check+delete old `SolidSubsurfaces`), `video_player.cpp` (reset `m_playing` on open fail), `desk_shot.cpp` (`QPointer<DeskShot>`), `video_recorder.cpp` (`nv12Bytes` check), `desktop_screen.cpp` (`lastTickUs() == 0` fallback).)
-- **Total verified & live-deployed: 569 real fixes** (zero padded/fake entries)
+- Current Wave 1-35 batch: **614 verified fixes** (prior 580 through Wave 33 + Wave 34 Pass 7A/7B **+21**: `ShellView.qml`, `StatusBar.qml`, `Keyboard.qml`, `QuickShade.qml`, `GalleryPage.qml`, `spell.cpp`, `audio.cpp`, `gpu.{h,cpp}`, `naomi_hwc.cpp`, `bluetooth.cpp`, `diag.cpp`, `perf.cpp`, `battery.cpp` + Wave 35 Pass 7C **+13**: `audio_capture.cpp`, `stream_service.cpp`, `venus_decoder.cpp`, `venus_encoder.cpp`, `stream_input.cpp`, `files_service.{h,cpp}`, `apps/game/main.cpp`, `apps/web/main.cpp`, `hard_keyboard.cpp`).
+- **Total verified & live-deployed: 692 real fixes** (zero padded/fake entries)

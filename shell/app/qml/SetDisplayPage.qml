@@ -113,4 +113,22 @@ SetPage {
         current: Theme.look.fontScale <= 0.94 ? 0 : Theme.look.fontScale <= 1.04 ? 1 : Theme.look.fontScale <= 1.14 ? 2 : 3
         onPicked: (i) => { Theme.look.fontScale = [0.9, 1.0, 1.1, 1.2][i] ?? 1.0 }
     }
+    SetSwitchRow {   // M08: панель задач внутри приложений
+        title: Lang.t("Панель задач в приложениях", "In-app taskbar")
+        sub: Lang.t("быстрое переключение недавних программ", "compact dock strip for recent apps")
+        on: Theme.look.taskbarInApps
+        onToggled: Theme.look.taskbarInApps = !Theme.look.taskbarInApps
+    }
+    SetSwitchRow {   // S10: опциональный экран блокировки свайпом
+        title: Lang.t("Экран блокировки", "Lock screen")
+        sub: Lang.t("разблокировка свайпом вверх после сна", "swipe up to unlock after sleep")
+        on: Theme.look.lockScreen
+        onToggled: Theme.look.lockScreen = !Theme.look.lockScreen
+    }
+    SetSwitchRow {   // P08: автоостановка песочниц при выключении экрана
+        title: Lang.t("Останавливать APK во сне", "Stop APKs on sleep")
+        sub: Lang.t("выгружает фоновые песочницы при гашении", "stops running sandboxes when screen turns off")
+        on: Theme.look.autoStopIdleSbx
+        onToggled: Theme.look.autoStopIdleSbx = !Theme.look.autoStopIdleSbx
+    }
 }

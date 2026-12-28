@@ -20,8 +20,8 @@ fi
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then
     export GDK_BACKEND="${GDK_BACKEND:-wayland}"
     export MOZ_ENABLE_WAYLAND="${MOZ_ENABLE_WAYLAND:-1}"
-    export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland}"
-    export EGL_PLATFORM="${EGL_PLATFORM:-wayland}"
+    export QT_QPA_PLATFORM=wayland
+    export EGL_PLATFORM=wayland
     export OZONE_PLATFORM="${OZONE_PLATFORM:-wayland}"
     export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-wayland}"
 fi

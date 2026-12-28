@@ -597,22 +597,32 @@ void Bluetooth::mgmtPair(const QString &address, std::function<void(int)> done)
         done(-1);
         return;
     }
+    auto fdGuard = std::shared_ptr<int>(new int(fd), [](int *p) {
+        if (*p >= 0)
+            ::close(*p);
+        delete p;
+    });
     auto *notifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
     auto *timeout = new QTimer(this);
     auto finished = std::make_shared<bool>(false);
-    auto finish = [=](int status) {
+    auto finish = [fdGuard, notifier, timeout, finished, done](int status) {
         if (std::exchange(*finished, true))
             return;
         notifier->setEnabled(false);
         notifier->deleteLater();
         timeout->deleteLater();
-        ::close(fd);
+        if (*fdGuard >= 0) {
+            ::close(*fdGuard);
+            *fdGuard = -1;
+        }
         done(status);
     };
-    QObject::connect(notifier, &QSocketNotifier::activated, this, [=] {
+    QObject::connect(notifier, &QSocketNotifier::activated, this, [fdGuard, finish] {
+        if (*fdGuard < 0)
+            return;
         uint8_t ev[512];
         ssize_t n;
-        while ((n = ::read(fd, ev, sizeof ev)) >= 9) {
+        while ((n = ::read(*fdGuard, ev, sizeof ev)) >= 9) {
             const int code = ev[0] | ev[1] << 8, opcode = ev[6] | ev[7] << 8;
             if ((code == kMgmtEvComplete || code == kMgmtEvStatus) && opcode == kMgmtPairDevice) {
                 finish(ev[8]);
@@ -621,7 +631,7 @@ void Bluetooth::mgmtPair(const QString &address, std::function<void(int)> done)
         }
     });
     timeout->setSingleShot(true);
-    QObject::connect(timeout, &QTimer::timeout, this, [=] { finish(0xff); });
+    QObject::connect(timeout, &QTimer::timeout, this, [finish] { finish(0xff); });
     timeout->start(45000);
 }
 

@@ -10,16 +10,21 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QList>
+#include <QPointer>
 #include <QReadWriteLock>
 #include <QSet>
 #include <QString>
 #include <QStringList>
+
+class QThread;
 
 class WebFilter : public QWebEngineUrlRequestInterceptor
 {
     Q_OBJECT
 public:
     WebFilter(const QString &listPath, const QString &flagPath, QObject *parent = nullptr);
+    ~WebFilter() override;
     void interceptRequest(QWebEngineUrlRequestInfo &info) override;
     // профиль страниц (WebEngineProfile из QML): с этой минуты его запросы идут через фильтр
     Q_INVOKABLE void attach(QObject *profile);
@@ -45,6 +50,7 @@ private:
     QHash<QString, Rule> m_block, m_allow;
     QSet<QString> m_sites;
     int m_loads = 0;                // номер чтения списка: ответ устаревшего чтения отбрасывается
+    QList<QPointer<QThread>> m_workers;
     quint64 m_blocked = 0, m_logged = 0;
     qint64 m_logAt = 0;
     QDateTime m_listStamp;          // какой список загружен (время файла): не читать тот же дважды

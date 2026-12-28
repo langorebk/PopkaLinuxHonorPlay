@@ -221,6 +221,8 @@ void ForceQuit::watch(const QVariantList &items)
     m_surfaces = surfaces;
     for (auto it = m_pings.begin(); it != m_pings.end();)
         it = m_surfaces.contains(it.key()) ? std::next(it) : m_pings.erase(it);
+    for (auto it = m_serials.begin(); it != m_serials.end();)
+        it = m_surfaces.contains(it.value()) ? std::next(it) : m_serials.erase(it);
     if (!m_round.isActive()) {
         m_logged = false;
         m_round.start();
@@ -261,6 +263,7 @@ void ForceQuit::checkPings()
         if (!p.waiting || p.hung || now - p.sent < kPingMs - 50)
             continue;
         p.hung = true;
+        m_serials.remove(p.serial);
         changed = true;
         const auto t = std::find_if(m_targets.cbegin(), m_targets.cend(), [&](const Target &x) { return x.key == it.key(); });
         qCInfo(lcForce, "Не отвечает: %s (pid %lld)", t != m_targets.cend() ? qPrintable(t->name) : "?",

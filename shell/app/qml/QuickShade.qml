@@ -9,11 +9,16 @@ Item {
     anchors.fill: parent
     property date now: new Date()
     property bool open: false
+    property bool statusOnly: false  // G05: левое ухо открывает компактный вид статуса
     property real progress: 0   // 0 — закрыта, 1 — открыта
     onOpenChanged: {
         progress = open ? 1 : 0
         if (open && typeof naomiSystem !== "undefined" && naomiSystem)
             naomiSystem.refresh()
+    }
+    onVisibleChanged: {
+        if (!visible)
+            statusOnly = false
     }
     Component.onCompleted: {
         if (typeof naomiSystem !== "undefined" && naomiSystem)
@@ -155,9 +160,10 @@ Item {
                 }
             }
 
-            // Плитки быстрых переключателей (2 ряда × 3)
+            // Плитки быстрых переключателей (2 ряда × 3); скрыты в компактном режиме статуса (G05)
             Grid {
                 width: parent.width
+                visible: !shade.statusOnly
                 columns: 3
                 columnSpacing: 10
                 rowSpacing: 10
@@ -391,6 +397,96 @@ Item {
                 MouseArea {
                     anchors.fill: parent
                     onClicked: { shade.open = false; shade.openSettings(shade.activeSbx > 0 ? "sandboxes" : "sound") }
+                }
+            }
+
+            // V05 / V06b: Компактная аудио-строка (mute + VOL- без автовключения звука) и выбор вывода
+            Rectangle {
+                width: parent.width
+                height: 36
+                radius: 12
+                color: "#141414"
+                border.width: 1
+                border.color: "#262626"
+                Row {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 8
+                    spacing: 8
+                    Item {
+                        width: parent.width - 124
+                        height: parent.height
+                        Text {
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                            text: Theme.outputLabel(naomiPhone.audio ? naomiPhone.audio.output : "speaker").toUpperCase()
+                                  + " · " + (shade.muted ? "MUTE" : (naomiPhone.audio ? naomiPhone.audio.volume : 0) + "%")
+                            font.family: Theme.term
+                            font.pixelSize: 10
+                            font.letterSpacing: 0.8
+                            color: shade.muted ? Theme.muted : Theme.amber
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: { shade.open = false; shade.openSettings("sound") }
+                        }
+                    }
+                    Rectangle {
+                        width: 52; height: 24; radius: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: "#1d1d1d"; border.width: 1; border.color: "#333333"
+                        Text {
+                            anchors.centerIn: parent
+                            text: "VOL-"
+                            font.family: Theme.term; font.pixelSize: 9; color: Theme.text
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                if (naomiPhone.audio) {
+                                    const v = Math.max(0, (naomiPhone.audio.volume ?? 0) - 10)
+                                    naomiPhone.audio.call("SetVolume", [v])
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 56; height: 24; radius: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: shade.muted ? Qt.rgba(Theme.amber.r, Theme.amber.g, Theme.amber.b, 0.16) : "#1d1d1d"
+                        border.width: 1; border.color: shade.muted ? Theme.amber : "#333333"
+                        Text {
+                            anchors.centerIn: parent
+                            text: shade.muted ? "UNMUTE" : "MUTE"
+                            font.family: Theme.term; font.pixelSize: 9; color: shade.muted ? Theme.amber : Theme.text
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: if (naomiPhone.audio) naomiPhone.audio.call("SetMuted", [!shade.muted])
+                        }
+                    }
+                }
+            }
+
+            // G05: кнопка разворачивания плиток в компактном режиме статуса
+            Rectangle {
+                visible: shade.statusOnly
+                width: parent.width
+                height: 28
+                radius: 10
+                color: "#151515"
+                border.width: 1
+                border.color: Theme.amberEdge
+                Text {
+                    anchors.centerIn: parent
+                    text: Lang.t("ПОКАЗАТЬ ПЛИТКИ", "SHOW TILES")
+                    font.family: Theme.term; font.pixelSize: 10; font.letterSpacing: 1
+                    color: Theme.amber
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: shade.statusOnly = false
                 }
             }
 

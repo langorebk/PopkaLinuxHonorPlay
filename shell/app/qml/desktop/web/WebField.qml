@@ -10,16 +10,16 @@ Item {
     property var st                       // WebState
     height: DeskStyle.appH
 
-    readonly property var tab: st.shownActiveTab
-    readonly property bool starShown: st.typing && tab !== null && tab.url !== "" && width >= DeskStyle.webFieldMinW
-    readonly property bool starred: starShown && st.bookmarked(tab.url)
-    readonly property bool sentShown: !st.focused && st.sent !== ""
+    readonly property var tab: st ? st.shownActiveTab : null
+    readonly property bool starShown: !!st && st.typing && tab !== null && tab.url !== "" && width >= DeskStyle.webFieldMinW
+    readonly property bool starred: starShown && !!st && st.bookmarked(tab.url)
+    readonly property bool sentShown: !!st && !st.focused && st.sent !== ""
     readonly property alias input: input
     // Пустая вкладка: строка — только по слову «Поиск» (или тому, что в ней печатают, что ушло Enter-ом), справа от
     // слова тот же отступ, что слева от него до звезды; дальше — пустое место полосы, за него тянут окно (WebStrip).
     // Вкладка с сайтом — строка как была, во всё свободное место. Просьба пользователя 21 ноября 2026
     readonly property bool hugs: !tab || tab.url === ""
-    readonly property real hugW: 12 + Math.ceil(Math.max(label.implicitWidth, st.focused ? input.contentWidth + 2 : 0))
+    readonly property real hugW: 12 + Math.ceil(Math.max(label.implicitWidth, st && st.focused ? input.contentWidth + 2 : 0))
                                  + DeskStyle.webHugPad
 
     function take(initial) {
@@ -32,13 +32,13 @@ Item {
     Rectangle {   // наведение — только когда не печатают
         anchors.fill: parent
         color: DeskStyle.amberA(DeskStyle.itemHover)
-        visible: hover.hovered && !f.st.focused
+        visible: hover.hovered && (!f.st || !f.st.focused)
     }
     HoverHandler { id: hover; cursorShape: Qt.IBeamCursor }
 
     Item {
         x: 10; y: 1
-        width: f.width - 24 - (f.starShown ? 26 : 0) + 4
+        width: Math.max(0, f.width - 24 - (f.starShown ? 26 : 0) + 4)
         height: f.height - 2
         clip: true
         Text {   // «Поиск» или то, что только что ушло Enter-ом
@@ -46,8 +46,8 @@ Item {
             x: 2
             height: parent.height
             verticalAlignment: Text.AlignVCenter
-            visible: f.sentShown || input.text === "" || !f.st.focused
-            text: f.sentShown ? f.st.sent : f.st.focused || !f.tab || f.tab.url === "" ? "Поиск" : ""
+            visible: f.sentShown || input.text === "" || !f.st || !f.st.focused
+            text: f.sentShown ? f.st.sent : (f.st && f.st.focused) || !f.tab || f.tab.url === "" ? "Поиск" : ""
             font: input.font
             color: f.sentShown ? DeskStyle.text : DeskStyle.dim
         }
@@ -57,7 +57,7 @@ Item {
             width: parent.width - 4
             height: parent.height
             verticalAlignment: TextInput.AlignVCenter
-            visible: f.st.focused
+            visible: !!(f.st && f.st.focused)
             font.family: DeskStyle.mono
             font.pixelSize: 13
             color: DeskStyle.text
@@ -66,7 +66,7 @@ Item {
             selectByMouse: true
             persistentSelection: true
             clip: true
-            onActiveFocusChanged: if (!activeFocus && f.st.focused && f.st.renaming < 0 && !f.st.newTabPending) f.st.blurField(false)
+            onActiveFocusChanged: if (!activeFocus && f.st && f.st.focused && f.st.renaming < 0 && !f.st.newTabPending) f.st.blurField(false)
             onCursorPositionChanged: caret.restart()
             onTextEdited: caret.restart()
             cursorDelegate: Rectangle {
@@ -97,10 +97,11 @@ Item {
         anchors.fill: parent
         anchors.topMargin: -2
         anchors.bottomMargin: -2
-        enabled: !f.st.focused
+        enabled: !f.st || !f.st.focused
         cursorShape: Qt.IBeamCursor   // поверх поля: своя стрелка закрыла бы текстовый курсор
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         onPressed: (m) => {
+            if (!f.st) return
             if (m.button === Qt.LeftButton)
                 f.st.focusField(null)
             else if (f.tab && f.tab.id !== -2)
@@ -108,7 +109,7 @@ Item {
         }
     }
     TapHandler {
-        enabled: f.st.focused
+        enabled: !!(f.st && f.st.focused)
         onDoubleTapped: input.selectAll()
     }
 
@@ -136,12 +137,14 @@ Item {
             id: starArea
             anchors.fill: parent
             hoverEnabled: true
-            onPressed: naomiWeb.send({ type: "bookmark", url: f.tab.url, title: f.tab.title, on: !f.starred })
+            onPressed: if (f.tab) naomiWeb.send({ type: "bookmark", url: f.tab.url, title: f.tab.title, on: !f.starred })
         }
     }
 
     // клавиши строки (web_field_key): правка текста — у TextInput; здесь — Enter, Esc и сочетания браузера
     function key(e) {
+        if (!f.st)
+            return
         const ctrl = e.modifiers & Qt.ControlModifier, shift = e.modifiers & Qt.ShiftModifier
         if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
             f.st.submit(input.text)

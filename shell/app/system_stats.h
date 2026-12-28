@@ -11,12 +11,15 @@
 #include <QVariantMap>
 
 #include <atomic>
+#include <memory>
+#include <mutex>
 
 class SystemStats : public QObject
 {
     Q_OBJECT
 public:
-    using QObject::QObject;
+    explicit SystemStats(QObject *parent = nullptr);
+    ~SystemStats() override;
 
     // memUsed, memTotal (байты), cpuLoad (0…100 или −1), cores, freqs [ГГц по кластерам: малые, большие, главное],
     // gpuMhz (0 — неизвестно), nets [{kind: wifi | cable | mobile, iface, ip}], rxRate, txRate (байт/с или −1);
@@ -33,16 +36,24 @@ signals:
     void sampled(const QVariantMap &data);
 
 private:
-    QVariantMap sample(const QVariantMap &screen, const QVariantMap &wifi, const QVariantMap &cell);   // фоновый поток
+    struct SampleState {
+        QVariantMap staticInfo;   // модель, чип, система, ядро — читаются один раз
+        quint64 cpuBusy = 0, cpuAll = 0;
+        quint64 rx = 0, tx = 0;
+        QElapsedTimer since;
+    };
+    struct CallbackGuard {
+        std::mutex mutex;
+        SystemStats *target = nullptr;
+    };
+    static QVariantMap sampleState(SampleState &st, const QVariantMap &screen, const QVariantMap &wifi, const QVariantMap &cell);   // фоновый поток
 
     void askNetworks();   // nmcli и mmcli — в фоне; ответ ляжет в m_wifi и m_cell
 
-    QVariantMap m_static;   // модель, чип, система, ядро — читаются один раз
+    std::shared_ptr<SampleState> m_state;
+    std::shared_ptr<CallbackGuard> m_guard;
     QVariantMap m_wifi{{"ssid", QString()}, {"signal", 0}};
     QVariantMap m_cell{{"state", QStringLiteral("unknown")}, {"operator", QString()}, {"signal", 0}};
     bool m_asking = false;
     std::atomic<bool> m_sampling{false};
-    quint64 m_cpuBusy = 0, m_cpuAll = 0;
-    quint64 m_rx = 0, m_tx = 0;
-    QElapsedTimer m_since;
 };

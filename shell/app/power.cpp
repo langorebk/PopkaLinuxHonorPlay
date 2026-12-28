@@ -759,9 +759,9 @@ void Power::setScreenTimeout(int seconds)
 
 void Power::userActivity()
 {
-    if (m_keepAwake)
+    if (m_keepAwake || m_timeoutSec <= 0)
         m_idle.stop();
-    else if (m_screen == Screen::On && m_timeoutSec > 0)
+    else if (m_screen == Screen::On)
         m_idle.start(m_timeoutSec * 1000);
 }
 

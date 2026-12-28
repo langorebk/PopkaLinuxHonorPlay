@@ -126,13 +126,8 @@ bool AndroidApps::isAndroid(qint64 pid)
 {
     if (!m_installed || pid <= 0)
         return false;
-    const auto it = m_clients.constFind(pid);
-    if (it != m_clients.cend())
-        return *it;
     QFile f(QStringLiteral("/proc/%1/cgroup").arg(pid));
-    const bool android = f.open(QIODevice::ReadOnly) && f.readAll().contains("lxc.payload.waydroid");
-    m_clients.insert(pid, android);
-    return android;
+    return f.open(QIODevice::ReadOnly) && f.readAll().contains("lxc.payload.waydroid");
 }
 
 void AndroidApps::launch(const QString &pkg)
@@ -178,9 +173,12 @@ void AndroidApps::startSession()
     // разблокирован, система загружена) — Android готов: раньше команда «открыть приложение» доходила до Android, ещё
     // не готового его принять, и терялась (проверено 18 ноября 2026: Google Play после включения не открывался)
     m_session->setProcessChannelMode(QProcess::MergedChannels);
-    connect(m_session, &QProcess::readyReadStandardOutput, this, [this] {
-        while (m_session->canReadLine()) {
-            const QString line = QString::fromUtf8(m_session->readLine()).trimmed();
+    QPointer<QProcess> proc(m_session);
+    connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc] {
+        if (!proc || proc != m_session)
+            return;
+        while (proc->canReadLine()) {
+            const QString line = QString::fromUtf8(proc->readLine()).trimmed();
             if (line.isEmpty())
                 continue;
             qCInfo(lcAndroid, "waydroid: %s", qPrintable(line));
@@ -188,8 +186,11 @@ void AndroidApps::startSession()
                 androidReady();
         }
     });
-    connect(m_session, &QProcess::finished, this, [this](int code) {
+    connect(proc, &QProcess::finished, this, [this, proc](int code) {
+        if (proc != m_session)
+            return;
         qCInfo(lcAndroid, "сессия Android завершилась, код %d", code);
+        proc->disconnect(this);
         m_session->deleteLater();
         m_session = nullptr;
         if (m_state == State::Starting)   // не поднялась (имени на шине так и не было)
@@ -205,10 +206,11 @@ void AndroidApps::startSession()
                 }
             });
     });
-    connect(m_session, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
-        if (e != QProcess::FailedToStart || !m_session)
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart || !proc || proc != m_session)
             return;
-        qCWarning(lcAndroid, "waydroid session failed to start: %s", qPrintable(m_session->errorString()));
+        qCWarning(lcAndroid, "waydroid session failed to start: %s", qPrintable(proc->errorString()));
+        proc->disconnect(this);
         m_session->deleteLater();
         m_session = nullptr;
         sessionGone();

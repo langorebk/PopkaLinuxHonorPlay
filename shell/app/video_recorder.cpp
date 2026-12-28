@@ -377,6 +377,10 @@ void VideoRecorder::P::packet(const uchar *d, int n, qint64 us)
             return;
         }
         stream = avformat_new_stream(mux, nullptr);
+        if (!stream || !stream->codecpar) {
+            failed = true;
+            return;
+        }
         AVCodecParameters *par = stream->codecpar;
         par->codec_type = AVMEDIA_TYPE_VIDEO;
         par->codec_id = AV_CODEC_ID_H264;
@@ -385,6 +389,10 @@ void VideoRecorder::P::packet(const uchar *d, int n, qint64 us)
         par->format = AV_PIX_FMT_YUV420P;
         par->bit_rate = kBitrate;
         par->extradata = static_cast<uint8_t *>(av_mallocz(headerEnd + AV_INPUT_BUFFER_PADDING_SIZE));
+        if (!par->extradata) {
+            failed = true;
+            return;
+        }
         memcpy(par->extradata, d, headerEnd);
         par->extradata_size = headerEnd;
         stream->time_base = AVRational { 1, 90000 };
@@ -397,7 +405,7 @@ void VideoRecorder::P::packet(const uchar *d, int n, qint64 us)
         header = true;
     }
     AVPacket *pkt = av_packet_alloc();
-    if (av_new_packet(pkt, n) < 0) {
+    if (!pkt || av_new_packet(pkt, n) < 0) {
         av_packet_free(&pkt);
         failed = true;
         return;
@@ -452,7 +460,7 @@ void VideoRecorder::P::run()
             if (ioctl(fd, VIDIOC_DQBUF, &b) < 0)
                 break;
             any = true;
-            if (pl.bytesused)
+            if (pl.bytesused && b.index < cap.size() && pl.bytesused <= cap[b.index].len)
                 packet(static_cast<const uchar *>(cap[b.index].ptr), int(pl.bytesused),
                        qint64(b.timestamp.tv_sec) * 1000000 + b.timestamp.tv_usec);
             if (ioctl(fd, VIDIOC_QBUF, &b) < 0)

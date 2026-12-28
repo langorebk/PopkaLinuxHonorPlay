@@ -35,6 +35,7 @@ class AndroidSound : public QObject
     Q_OBJECT
 public:
     explicit AndroidSound(QObject *parent = nullptr);
+    ~AndroidSound() override;
     void start();   // Android включается: «приёмная» есть и на паузе, слежка за потоками
     void stop();    // Android выключился: слежка — прочь, «приёмную» — выгрузить
 

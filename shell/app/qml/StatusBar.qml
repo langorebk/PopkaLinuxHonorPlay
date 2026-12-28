@@ -139,7 +139,7 @@ Item {
                 width: 3; radius: 1.5
                 height: Math.max(3, parent.height * bar.charge)
                 y: parent.height - height
-                color: bar.charge < 0.15 && !naomiPhone.battery.charging ? Theme.bad : Theme.amber
+                color: bar.charge < 0.15 && !(naomiPhone && naomiPhone.battery && naomiPhone.battery.charging) ? Theme.bad : Theme.amber
             }
         }
     }

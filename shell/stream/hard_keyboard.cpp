@@ -50,8 +50,15 @@ HardKeyboard::HardKeyboard(QObject *parent)
 
 HardKeyboard::~HardKeyboard()
 {
-    for (auto it = m_devices.cbegin(); it != m_devices.cend(); ++it)
+    for (auto it = m_devices.begin(); it != m_devices.end(); ++it) {
+        if (it->notifier) {
+            it->notifier->setEnabled(false);
+            delete it->notifier;
+            it->notifier = nullptr;
+        }
         ::close(it.key());
+    }
+    m_devices.clear();
 }
 
 void HardKeyboard::scan()

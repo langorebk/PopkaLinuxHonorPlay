@@ -389,7 +389,9 @@ void StreamService::capture(int source)
     }
     if (s.source != source || (source == Desktop && s.deskResize))
         return;
-    QQuickWindow *window = source == Desktop ? m_desktop->window() : m_window.data();
+    QQuickWindow *window = source == Desktop ? (m_desktop ? m_desktop->window() : nullptr) : m_window.data();
+    if (!window)
+        return;
     if (!g.ready) {
         if (g.failed)
             return;
@@ -3021,6 +3023,10 @@ StreamService::StreamService(QObject *parent)
 
 StreamService::~StreamService()
 {
+    if (m_window)
+        m_window->disconnect(this);
+    if (m_desktop && m_desktop->window())
+        m_desktop->window()->disconnect(this);
     m_capture.stop();
     m_worker.reset();
 }

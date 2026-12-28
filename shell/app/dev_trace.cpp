@@ -45,8 +45,8 @@ void DevTrace::mark(char code)
     if (!m_timeline || m_dumped.load(std::memory_order_relaxed))
         return;
     const unsigned i = static_cast<unsigned>(m_markIndex.fetch_add(1, std::memory_order_relaxed)) % kMarks;
-    m_markNs[i] = m_clock.nsecsElapsed();
-    m_markCode[i] = code;
+    m_markNs[i].store(m_clock.nsecsElapsed(), std::memory_order_relaxed);
+    m_markCode[i].store(code, std::memory_order_relaxed);
 }
 
 bool DevTrace::eventFilter(QObject *, QEvent *event)
@@ -95,15 +95,15 @@ void DevTrace::dumpTimeline()
     const int end = m_markIndex.load(std::memory_order_acquire);
     if (end <= 0)
         return;
-    const qint64 last = m_markNs[static_cast<unsigned>(end - 1) % kMarks];
+    const qint64 last = m_markNs[static_cast<unsigned>(end - 1) % kMarks].load(std::memory_order_relaxed);
     std::string out;
     for (int i = std::max(0, end - kMarks); i < end; ++i) {
         const unsigned slot = static_cast<unsigned>(i) % kMarks;
-        const qint64 ns = m_markNs[slot];
+        const qint64 ns = m_markNs[slot].load(std::memory_order_relaxed);
         if (last - ns > 250000000)
             continue;
         char buf[32];
-        snprintf(buf, sizeof buf, " %.1f%c", (ns - last) / 1e6, m_markCode[slot]);
+        snprintf(buf, sizeof buf, " %.1f%c", (ns - last) / 1e6, m_markCode[slot].load(std::memory_order_relaxed));
         out += buf;
     }
     fprintf(stderr, "naomi-timeline:%s\n", out.c_str());

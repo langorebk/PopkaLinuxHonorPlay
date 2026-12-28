@@ -215,7 +215,7 @@ const QVector<Battery::Point> &Battery::records(const QString &kind, Cache &c) c
 // нет) — level −1. После последней записи на диске (UPower сбрасывает их раз в 10 мин) — заряд держится прежним.
 QVariantMap Battery::History(double seconds, double bins) const
 {
-    const int n = qBound(1, int(std::isfinite(bins) ? bins : 96.0), 1000);
+    const int n = int(qBound(1.0, std::isfinite(bins) ? bins : 96.0, 1000.0));
     const double safeSec = qBound(60.0, std::isfinite(seconds) ? seconds : 86400.0, 3650.0 * 86400.0);
     const qint64 step = qMax<qint64>(60, qint64(safeSec) / n);
     const qint64 now = QDateTime::currentSecsSinceEpoch();

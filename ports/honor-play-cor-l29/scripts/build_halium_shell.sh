@@ -22,7 +22,8 @@ cat <<'EOF'
 export QT_QPA_PLATFORM=eglfs
 export QT_QPA_EGLFS_INTEGRATION=eglfs_naomi
 export QT_PLUGIN_PATH=$BLD/plugins
-export QT_SCALE_FACTOR=2.75
+unset QT_SCALE_FACTOR
+export NAOMI_DENSITY=2.75
 export NAOMI_REFRESH=60
 export EGL_PLATFORM=hwcomposer
 EOF

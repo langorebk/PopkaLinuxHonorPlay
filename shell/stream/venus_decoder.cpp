@@ -91,6 +91,8 @@ bool VenusDecoder::open(int width, int height, bool hevc)
 
 bool VenusDecoder::queueOutput(int index)
 {
+    if (index < 0 || size_t(index) >= m_outputs.size())
+        return false;
     v4l2_plane planes[2]{};
     planes[0].m.userptr = static_cast<unsigned long>(m_outputs[index].fd);
     planes[0].length = uint32_t(m_outputs[index].size);
@@ -149,6 +151,8 @@ bool VenusDecoder::start(const std::vector<Buffer> &inputs, const std::vector<Bu
 
 bool VenusDecoder::decode(int input, size_t bytes, int64_t timestampUs)
 {
+    if (input < 0 || size_t(input) >= m_inputs.size())
+        return false;
     v4l2_plane plane{};
     plane.m.userptr = static_cast<unsigned long>(m_inputs[input].fd);
     plane.length = uint32_t(m_inputs[input].size);
@@ -213,7 +217,7 @@ bool VenusDecoder::takeFrame(Frame &out)
 
 bool VenusDecoder::returnFrame(int index)
 {
-    if (index < 0)
+    if (index < 0 || size_t(index) >= m_outputs.size())
         return false;
     return queueOutput(index);
 }

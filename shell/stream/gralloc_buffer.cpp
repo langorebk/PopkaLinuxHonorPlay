@@ -38,20 +38,32 @@ bool grallocAllocate(GrallocBuffer &b, int width, int height, int format, int us
         return false;
     }
     int numInts = 0, numFds = 0;
-    info(b.buffer, &numInts, &numFds);
-    std::vector<int> ints(numInts), fds(numFds);
-    serialize(b.buffer, ints.data(), fds.data());
-    if (numFds < 1) {
+    if (!info(b.buffer, &numInts, &numFds) || numInts < 0 || numFds < 1) {
         fprintf(stderr, "gralloc: у буфера нет fd\n");
         grallocFree(b, EGL_NO_DISPLAY);
         return false;
     }
+    std::vector<int> ints(numInts), fds(numFds);
+    if (!serialize(b.buffer, ints.data(), fds.data())) {
+        fprintf(stderr, "gralloc: не сериализовать буфер\n");
+        grallocFree(b, EGL_NO_DISPLAY);
+        return false;
+    }
+    for (int i = 1; i < numFds; ++i)
+        if (fds[i] >= 0)
+            close(fds[i]);
     b.fd = fds[0];
     b.stride = stride;
+    if (b.fd < 0) {
+        grallocFree(b, EGL_NO_DISPLAY);
+        return false;
+    }
     const off_t end = lseek(b.fd, 0, SEEK_END);
     lseek(b.fd, 0, SEEK_SET);
     b.size = end > 0 ? size_t(end) : 0;
     if (b.size == 0) {
+        close(b.fd);
+        b.fd = -1;
         grallocFree(b, EGL_NO_DISPLAY);
         return false;
     }
@@ -61,12 +73,18 @@ bool grallocAllocate(GrallocBuffer &b, int width, int height, int format, int us
 bool grallocAllocateLinear(GrallocBuffer &b, size_t bytes, int widthHint, int usage)
 {
     int w = widthHint;
+    if (w <= 0 || bytes == 0)
+        return false;
     for (int attempt = 0; attempt < 3; ++attempt) {
         const int h = int((bytes + size_t(w) * 4 - 1) / (size_t(w) * 4));
-        if (!grallocAllocate(b, w, h, kGrallocRgba8888, usage))
+        if (h <= 0 || !grallocAllocate(b, w, h, kGrallocRgba8888, usage))
             return false;
         if (b.stride == w)
             return true;
+        if (b.stride <= 0) {
+            grallocFree(b, EGL_NO_DISPLAY);
+            return false;
+        }
         w = b.stride;
         grallocFree(b, EGL_NO_DISPLAY);
     }
@@ -78,6 +96,10 @@ bool grallocBindGl(GrallocBuffer &b, EGLDisplay dpy)
 {
     static const auto createImage = proc<PFNEGLCREATEIMAGEKHRPROC>("eglCreateImageKHR");
     static const auto targetTexture = proc<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>("glEGLImageTargetTexture2DOES");
+    if (!createImage || !targetTexture || !b.buffer || dpy == EGL_NO_DISPLAY) {
+        fprintf(stderr, "gralloc: EGLImage/GL extension unavailable\n");
+        return false;
+    }
     const EGLint attrs[] = {EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE};
     b.image = createImage(dpy, EGL_NO_CONTEXT, kNativeBufferHybris, b.buffer, attrs);
     if (b.image == EGL_NO_IMAGE_KHR) {
@@ -122,8 +144,10 @@ void grallocFree(GrallocBuffer &b, EGLDisplay dpy)
         glDeleteFramebuffers(1, &b.fbo);
     if (b.texture)
         glDeleteTextures(1, &b.texture);
-    if (b.image != EGL_NO_IMAGE_KHR)
+    if (b.image != EGL_NO_IMAGE_KHR && destroyImage && dpy != EGL_NO_DISPLAY)
         destroyImage(dpy, b.image);
+    if (b.fd >= 0)
+        close(b.fd);
     if (b.buffer && release)
         release(b.buffer);
     b = GrallocBuffer{};

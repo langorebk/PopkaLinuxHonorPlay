@@ -192,7 +192,10 @@ void NaomiHwcIntegration::platformInit()
         m_scaled = true;
     }
     const QByteArray d = qgetenv("NAOMI_DENSITY");
-    m_density = (d.isEmpty() ? 2.75 : d.toDouble()) * m_size.width() / m_panel.width();
+    bool ok = false;
+    const double baseDensity = d.isEmpty() ? 2.75 : d.toDouble(&ok);
+    const double safeDensity = (!d.isEmpty() && (!ok || baseDensity <= 0.0)) ? 2.75 : baseDensity;
+    m_density = safeDensity * m_size.width() / m_panel.width();
 
     m_layer = hwc2_compat_display_create_layer(m_display);
     if (!m_layer)

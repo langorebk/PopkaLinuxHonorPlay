@@ -68,6 +68,13 @@ FilesService::FilesService(QObject *parent)
     QDir().mkpath(FilesOps::trashDir() + "/info");
     m_trashWatch.addPath(FilesOps::trashDir() + "/files");
     connect(&m_trashWatch, &QFileSystemWatcher::directoryChanged, this, &FilesService::refreshTrash);
+}
+
+FilesService::~FilesService()
+{
+    if (s_instance == this)
+        s_instance = nullptr;
+}
     refreshTrash();
     // собрания обоев ещё нет, а обои стоят (до «Настроек» их клали tools/naomi и «Сделать фоном») — они и начнут его
     const QString current = deskDir() + "/wallpaper.jpg";

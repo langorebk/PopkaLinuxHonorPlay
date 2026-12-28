@@ -86,22 +86,30 @@ void StreamInput::setDesktop(StreamScreen *desktop)
 {
     if (desktop == m_desktop)
         return;
-    if (m_desktop && m_buttons)
-        pointer(0, m_pointerAt.x() / m_desktop->logicalSize().width(),
-                m_pointerAt.y() / m_desktop->logicalSize().height());   // отпустить кнопки на прежнем
+    if (m_desktop && m_buttons) {
+        const QSize l = m_desktop->logicalSize();
+        if (l.width() > 0 && l.height() > 0)
+            pointer(0, m_pointerAt.x() / l.width(), m_pointerAt.y() / l.height());   // отпустить кнопки на прежнем
+    }
     m_desktop = desktop;
     m_buttons = 0;
 }
 
 QPointF StreamInput::toDesktop(double x, double y) const
 {
+    if (!m_desktop)
+        return {};
     const QSize l = m_desktop->logicalSize();
-    return {std::clamp(x, 0.0, 1.0) * l.width(), std::clamp(y, 0.0, 1.0) * l.height()};
+    const double nx = std::isfinite(x) ? std::clamp(x, 0.0, 1.0) : 0.0;
+    const double ny = std::isfinite(y) ? std::clamp(y, 0.0, 1.0) : 0.0;
+    return {nx * std::max(0, l.width()), ny * std::max(0, l.height())};
 }
 
 // окно стола не на экране (QQuickRenderControl): события — ему прямо
 void StreamInput::sendToDesktop(QEvent *event)
 {
+    if (!m_desktop || !m_desktop->window() || !event)
+        return;
     QCoreApplication::sendEvent(m_desktop->window(), event);
 }
 
@@ -111,7 +119,7 @@ void StreamInput::sendToDesktop(QEvent *event)
 // дополняем событием MouseButtonDblClick, как QGuiApplication.
 void StreamInput::pointer(int buttons, double x, double y)
 {
-    if (!m_desktop)
+    if (!m_desktop || !m_desktop->window())
         return;   // экрану телефона мышь — пальцем (Touch)
     const QPointF p = toDesktop(x, y);
     m_pointerAt = p;
@@ -191,10 +199,13 @@ void StreamInput::holdModifiers(Qt::KeyboardModifiers mods)
 {
     if (!m_held.isEmpty() || !(mods & (Qt::ControlModifier | Qt::ShiftModifier)))
         return;
-    auto *app = qobject_cast<QWaylandQuickItem *>(m_desktop->window()->focusObject());
-    if (!app || !app->surface() || !app->compositor() || !app->compositor()->defaultSeat()->keyboard())
+    if (!m_desktop || !m_desktop->window())
         return;
-    m_heldSeat = app->compositor()->defaultSeat();
+    auto *app = qobject_cast<QWaylandQuickItem *>(m_desktop->window()->focusObject());
+    QWaylandSeat *seat = (app && app->compositor()) ? app->compositor()->defaultSeat() : nullptr;
+    if (!app || !app->surface() || !seat || !seat->keyboard())
+        return;
+    m_heldSeat = seat;
     if (mods & Qt::ControlModifier)
         m_held << 37;
     if (mods & Qt::ShiftModifier)
@@ -216,21 +227,23 @@ void StreamInput::releaseModifiers()
 // доли экрана → пиксели экрана (как у сенсора: кадр Qt — 1080 × 2340 или 720 × 1560)
 QPointF StreamInput::toNative(double x, double y) const
 {
-    if (!m_window || !m_window->screen())
+    if (!m_window || !m_window->screen() || !m_window->screen()->handle())
         return {};
     const QRect g = m_window->screen()->handle()->geometry();
-    return {std::clamp(x, 0.0, 1.0) * (g.width() - 1), std::clamp(y, 0.0, 1.0) * (g.height() - 1)};
+    return {std::clamp(x, 0.0, 1.0) * std::max(0, g.width() - 1), std::clamp(y, 0.0, 1.0) * std::max(0, g.height() - 1)};
 }
 
 void StreamInput::sendTouch(int id, int state, QPointF pos)
 {
-    if (!m_window)
+    if (!m_window || !m_window->screen() || !m_window->screen()->handle())
         return;
     const auto st = QEventPoint::State(state);
     if (st == QEventPoint::State::Released)
         m_down.remove(id);
     QList<QWindowSystemInterface::TouchPoint> points;
     const QRect g = m_window->screen()->handle()->geometry();
+    if (g.width() <= 0 || g.height() <= 0)
+        return;
     auto point = [&](int pid, QEventPoint::State s, QPointF p) {
         QWindowSystemInterface::TouchPoint tp;
         tp.id = pid;
@@ -637,9 +650,11 @@ bool StreamInput::acceptsText(QObject *focus)
 // «назад», «домой», шторка — те же жесты, что пальцем: палец идёт от края за 0,15–0,2 с
 void StreamInput::nav(int action)
 {
-    if (!m_window || m_desktop || m_gestureTimer.isActive())
+    if (!m_window || m_desktop || m_gestureTimer.isActive() || !m_window->screen() || !m_window->screen()->handle())
         return;
     const QRect g = m_window->screen()->handle()->geometry();
+    if (g.width() <= 0 || g.height() <= 0)
+        return;
     const double dp = m_window->devicePixelRatio();
     const double w = g.width(), h = g.height();
     int ms = 150;

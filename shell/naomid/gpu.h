@@ -19,6 +19,7 @@ class Gpu : public BusObject, protected QDBusContext
 
 public:
     explicit Gpu(QObject *parent = nullptr);
+    ~Gpu() override;
     bool fast() const { return prop("Fast").toBool(); }
 
 public slots:

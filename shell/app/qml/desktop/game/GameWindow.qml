@@ -44,7 +44,7 @@ Item {
 
     readonly property bool barShown: !panelMode
     readonly property real barH: barShown ? DeskStyle.webBarH : 0
-    readonly property rect frame: panelMode || maximized ? Qt.rect(0, 0, area.width, area.height) : box
+    readonly property rect frame: (panelMode || maximized) && area ? Qt.rect(0, 0, area.width, area.height) : box
     readonly property real e: panelMode ? 0 : DeskStyle.corner(width, height)   // в доке — во всю область, углы прямые
     readonly property size minSize: Qt.size(320, 280)
     x: frame.x; y: frame.y; width: frame.width; height: frame.height
@@ -101,7 +101,7 @@ Item {
                                     ? Qt.size(screen.source.width / naomiDesk.scale, screen.source.height / naomiDesk.scale)
                                     : Qt.size(0, 0)
     onNaturalChanged: {
-        if (natural.width <= 0)
+        if (!area || natural.width <= 0 || natural.height <= 0)
             return
         // не помещается в стол (игра во весь экран: Wine тянет её кадр на весь вывод стола) — меньше, с теми же
         // пропорциями: картинка под полосой видна целиком
@@ -207,17 +207,19 @@ Item {
             property rect from
             property bool dragging: false
             onPressed: (m) => {
+                if (!win.area) return
                 win.activate()
                 start = mapToItem(win.area, m.x, m.y)
                 from = win.box
                 dragging = !win.maximized
             }
             onPositionChanged: (m) => {
+                if (!win.area) return
                 const p = mapToItem(win.area, m.x, m.y)
                 if (!dragging) {
                     if (Math.hypot(p.x - start.x, p.y - start.y) < 5)
                         return
-                    const fx = start.x / win.area.width
+                    const fx = win.area.width > 0 ? start.x / win.area.width : 0.5
                     win.box = Qt.rect(p.x - fx * from.width, p.y - start.y, from.width, from.height)
                     win.maximized = false
                     from = win.box
@@ -299,12 +301,13 @@ Item {
         property point start
         property rect from
         onPressed: (m) => {
+            if (!win.area) return
             win.activate()
             start = mapToItem(win.area, m.x, m.y)
             from = win.box
         }
         onPositionChanged: (m) => {
-            if (!pressed)
+            if (!pressed || !win.area)
                 return
             const p = mapToItem(win.area, m.x, m.y), dx = p.x - start.x, dy = p.y - start.y
             let x = from.x, y = from.y, w = from.width, h = from.height

@@ -64,6 +64,8 @@ DeskWindow {
         { id: "bystro", name: "Быстро", speed: 70, lines: 5, soft: 200, smooth: true, accel: 2, wheelAccel: true }]
     readonly property string preset: {
         const c = cfg
+        if (!c)
+            return "svoe"
         for (const p of presets)
             if (c.speed === p.speed && c.lines === p.lines && c.soft === p.soft && c.smooth === p.smooth
                     && c.accel === p.accel && c.wheelAccel === p.wheelAccel)
@@ -73,7 +75,7 @@ DeskWindow {
     readonly property string presetName: preset === "svoe" ? "Своё" : presets.find(p => p.id === preset).name
     function applyPreset(id) {
         const p = presets.find(o => o.id === id)
-        if (!p)
+        if (!p || !cfg)
             return
         cfg.speed = p.speed; cfg.lines = p.lines; cfg.soft = p.soft
         cfg.smooth = p.smooth; cfg.accel = p.accel; cfg.wheelAccel = p.wheelAccel
@@ -93,7 +95,7 @@ DeskWindow {
                        : "сильное: рывок рукой — через весь стол"
     }
     function hint() {
-        return cfg.natural ? "колесо к себе — страница вверх, как пальцем по экрану" : "колесо к себе — страница вниз"
+        return cfg && cfg.natural ? "колесо к себе — страница вверх, как пальцем по экрану" : "колесо к себе — страница вниз"
     }
     // как у приставки (pi/dock/input.cpp, main.cpp): ускорение от скорости руки (отсчётов мыши в мс) и множитель скорости
     function gain(v, accel) {
@@ -172,7 +174,7 @@ DeskWindow {
     property var loaded: ({})
     property int loadedCount: 0
     function loadPage(name) {   // sw — начальным свойством: он есть до первых привязок раздела
-        if (loaded[name])
+        if (!loaders[name] || !pageFiles[name] || loaded[name])
             return
         loaded[name] = true
         ++loadedCount
@@ -185,7 +187,7 @@ DeskWindow {
     Component.onCompleted: loadPage(page)
     Timer {   // остальные разделы — когда окно появилось и стол в покое: фоном, по частям (asynchronous)
         interval: 600
-        running: sw.shown && sw.loadedCount < 9
+        running: sw.shown && sw.loadedCount < Object.keys(sw.loaders).length
         repeat: true
         onTriggered: if (naomiDesk.idleMs() > 300) for (const n in sw.loaders) sw.loadPage(n)
     }

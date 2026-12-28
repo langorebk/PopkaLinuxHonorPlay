@@ -79,6 +79,7 @@ private:
     QString m_sortKey = QStringLiteral("name");
     bool m_descending = false;
     bool m_readable = true;
+    bool m_emittedReadable = true;
     QList<Item> m_items;
     QFileSystemWatcher m_watcher;
     QTimer m_reload;   // папка шумит (копирование) — обновлять не чаще 150 мс

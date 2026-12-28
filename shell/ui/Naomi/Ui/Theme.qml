@@ -35,6 +35,10 @@ QtObject {
         property string lastSplitTop: ""      // M06: последняя пара split-screen
         property string lastSplitBottom: ""
         property string mutedApps: ""         // S06: пакеты с заглушенными уведомлениями (CSV)
+        property bool taskbarInApps: false    // M08: быстрая панель задач внутри приложений
+        property bool lockScreen: false       // S10: экран блокировки свайпом
+        property bool strictSandbox: false    // P01: строгий режим песочниц (default-deny)
+        property bool autoStopIdleSbx: false  // P08: автоостановка фоновых песочниц во сне
     }
     readonly property color amber: look.accent === "teal" ? "#63b6b0"
                                  : look.accent === "coral" ? "#e06c65"

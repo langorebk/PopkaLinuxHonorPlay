@@ -72,6 +72,8 @@ DeskWindow {
         if (p === path && isOpen && !fresh)
             return
         video.close()
+        waitingFrame = false
+        frameWait.stop()
         info = infoOf(p)   // сначала сведения, потом путь: привязки по сведениям (GIF, плитка) берут путь из них же
         path = p
         shownAt = Date.now()
@@ -96,22 +98,30 @@ DeskWindow {
         if (!isOpen)
             return
         video.close()
+        loadingTimer.stop()
+        frameWait.stop()
+        waitingFrame = false
         close()
-        if (source)
+        if (source && typeof source.focusKeys === "function")
             source.focusKeys()
         else if (back)
             back.forceActiveFocus()
         back = null
     }
     onClosed: {   // спрятано (анимация кончилась): окно остаётся, память — обратно
+        loadingTimer.stop()
+        frameWait.stop()
+        waitingFrame = false
         closing = false
         full = false
         path = ""
         info = ({})
         infos = ({})
         source = null
-        for (let i = 0; i < slots.count; ++i)
-            slots.itemAt(i).file = ""
+        for (let i = 0; i < slots.count; ++i) {
+            const it = slots.itemAt(i)
+            if (it) it.file = ""
+        }
     }
     onActivated: keys.forceActiveFocus()
     function detachSource() {   // окно «Файлов» закрыли — дальше листаем папку сами
@@ -124,6 +134,8 @@ DeskWindow {
     // ---------- размер и место ----------
     // Окно под фото w × h пикселей: до 80 % стола, мелкое — в родном размере (window_fit_scaled)
     function fitSize(w, h) {
+        if (!desk || w <= 0 || h <= 0 || s <= 0)
+            return Qt.size(480, 280)
         const boxW = desk.width * fitPercent / 100, boxH = desk.height * fitPercent / 100 - 40
         const iw = w / s, ih = h / s
         const k = Math.min(1, boxW / iw, boxH / ih)
@@ -142,6 +154,8 @@ DeskWindow {
         x = r.x; y = r.y; width = r.width; height = r.height
     }
     function boxAround(size, center) {
+        if (!area)
+            return Qt.rect(0, 0, size.width, size.height)
         const c = center || Qt.point(area.width / 2, area.height / 2)
         return Qt.rect(Math.round(Math.max(0, Math.min(area.width - size.width, c.x - size.width / 2))),
                        Math.round(Math.max(0, Math.min(area.height - size.height, c.y - size.height / 2))),
@@ -151,6 +165,8 @@ DeskWindow {
         if (on === full)
             return
         if (on) {
+            if (!desk)
+                return
             normalBox = Qt.rect(x, y, width, height)
             full = true
             x = 0; y = -DeskStyle.panelH; width = desk.width; height = desk.height
@@ -214,9 +230,11 @@ DeskWindow {
             folderFiles = folderFiles.filter(o => o !== gone)
         }
         delete infos[gone]
-        for (let i = 0; i < slots.count; ++i)
-            if (slots.itemAt(i).file === gone)
-                slots.itemAt(i).file = ""
+        for (let i = 0; i < slots.count; ++i) {
+            const it = slots.itemAt(i)
+            if (it && it.file === gone)
+                it.file = ""
+        }
         if (!next) {
             hide()
             return
@@ -547,6 +565,8 @@ DeskWindow {
     }
     // Декодировать под стол: влезает (с запасом 2 %) — в родном размере, больше — вписанным в кадр стола
     function decodeSize(w, h) {
+        if (!desk || w <= 0 || h <= 0 || s <= 0)
+            return Qt.size(-1, -1)
         const dw = desk.width * s, dh = desk.height * s
         if (w <= dw * 1.02 && h <= dh * 1.02)
             return Qt.size(w, h)
@@ -557,10 +577,13 @@ DeskWindow {
     function loadImages() {
         if (pv.info.animated)
             return
-        for (let i = 0; i < slots.count; ++i)
-            if (slots.itemAt(i).file === path)
+        for (let i = 0; i < slots.count; ++i) {
+            const it = slots.itemAt(i)
+            if (it && it.file === path)
                 return prefetch()
-        slotFor([path]).file = path
+        }
+        const sl = slotFor([path])
+        if (sl) sl.file = path
     }
     function prefetch() {   // у видео соседей заранее не грузим (как у НаомиОС)
         if (kind !== "image")
@@ -579,20 +602,28 @@ DeskWindow {
         const photos = want.filter(f => { const i = infoOf(f); return i.kind === "image" && !i.animated })
         for (const f of photos) {
             let has = false
-            for (let i = 0; i < slots.count; ++i)
-                has = has || slots.itemAt(i).file === f
-            if (!has)
-                slotFor(photos).file = f
+            for (let i = 0; i < slots.count; ++i) {
+                const it = slots.itemAt(i)
+                if (it && it.file === f) has = true
+            }
+            if (!has) {
+                const sl = slotFor(photos)
+                if (sl) sl.file = f
+            }
         }
     }
     // ячейка под новый файл: пустая, иначе та, чей файл больше не нужен
     function slotFor(keep) {
-        for (let i = 0; i < slots.count; ++i)
-            if (slots.itemAt(i).file === "")
-                return slots.itemAt(i)
-        for (let i = 0; i < slots.count; ++i)
-            if (keep.indexOf(slots.itemAt(i).file) < 0 && slots.itemAt(i).file !== path)
-                return slots.itemAt(i)
+        for (let i = 0; i < slots.count; ++i) {
+            const it = slots.itemAt(i)
+            if (it && it.file === "")
+                return it
+        }
+        for (let i = 0; i < slots.count; ++i) {
+            const it = slots.itemAt(i)
+            if (it && keep.indexOf(it.file) < 0 && it.file !== path)
+                return it
+        }
         return slots.itemAt(0)
     }
 }

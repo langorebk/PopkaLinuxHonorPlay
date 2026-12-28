@@ -62,11 +62,44 @@ SetPage {
     }
 
     // Status / launch controls
-    SetButton {
+    Timer {
+        id: restartTimer
+        interval: 600
+        onTriggered: if (page.pkg !== "") naomiSandbox.launch(page.pkg)
+    }
+    Component.onDestruction: restartTimer.stop()
+
+    Row {
         width: parent.width
-        accent: !page.active
-        text: page.active ? Lang.t("Остановить песочницу", "Stop sandbox") : Lang.t("Запустить в песочнице", "Launch in sandbox")
-        onClicked: page.active ? naomiSandbox.stop(page.pkg) : naomiSandbox.launch(page.pkg)
+        spacing: 8
+        SetButton {
+            width: (parent.width - 8) * 0.62
+            accent: !page.active
+            text: page.active ? Lang.t("Остановить", "Stop sandbox") : Lang.t("Запустить", "Launch")
+            onClicked: page.active ? naomiSandbox.stop(page.pkg) : naomiSandbox.launch(page.pkg)
+        }
+        SetButton {   // M10: Restart / fresh instance
+            width: (parent.width - 8) * 0.38
+            text: Lang.t("Перезапуск", "Restart")
+            onClicked: {
+                if (page.pkg === "") return
+                if (page.active) {
+                    naomiSandbox.stop(page.pkg)
+                    restartTimer.restart()
+                } else {
+                    naomiSandbox.launch(page.pkg)
+                }
+            }
+        }
+    }
+    Text {
+        visible: Theme.look.strictSandbox
+        width: parent.width
+        topPadding: 6
+        text: Lang.t("режим strict default-deny активен", "strict default-deny policy active")
+        font.family: Theme.term
+        font.pixelSize: 10
+        color: Theme.amber
     }
     Item { width: 1; height: 8 }
     Row {

@@ -283,8 +283,10 @@ int DeskProbe::Scene(const QString &path)
     QJsonArray items;
     walk(w->contentItem(), 1.0, items);
     QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        g_sampler.samples = {};
         return -1;
+    }
     const QSize s = m_desk->logicalSize();
     f.write(QJsonDocument(QJsonObject{{QStringLiteral("desk"), QJsonArray{s.width(), s.height()}},
                                       {QStringLiteral("items"), items}}).toJson(QJsonDocument::Compact));
@@ -316,8 +318,10 @@ int DeskProbe::Sample(const QString &path)
         return -1;
     std::map<void *, QByteArray> names;
     QFile f(g_sampler.path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        g_sampler.samples = {};
         return -1;
+    }
     for (const StackSample &s : g_sampler.samples) {
         QByteArray line = QByteArray::number(s.us);
         for (int k = s.n - 1; k >= 2; --k) {   // снаружи внутрь; 0–1 — сам обработчик и трамплин сигнала
@@ -374,14 +378,15 @@ QString DeskProbe::Web(const QString &command)
 QString DeskProbe::Gc()
 {
     const long before = rssKb();
-    QQmlEngine *engine = m_desk->window() ? qmlEngine(m_desk->window()->contentItem()->childItems().value(0)) : nullptr;
+    QQuickItem *ci = (m_desk && m_desk->window()) ? m_desk->window()->contentItem() : nullptr;
+    QQmlEngine *engine = ci ? qmlEngine(ci->childItems().value(0)) : nullptr;
     if (engine)
         engine->collectGarbage();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     const long afterGc = rssKb();
     malloc_trim(0);
     const long afterTrim = rssKb();
-    const int objects = m_desk->window() ? countObjects(m_desk->window()->contentItem()) : 0;
+    const int objects = ci ? countObjects(ci) : 0;
     return QStringLiteral("{\"rss\":%1,\"rssAfterGc\":%2,\"rssAfterTrim\":%3,\"objects\":%4}")
         .arg(before).arg(afterGc).arg(afterTrim).arg(objects);
 }
