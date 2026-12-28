@@ -1293,7 +1293,7 @@ DeskWindow {
             radius: 2
             color: DeskStyle.amberA(0.30)
             readonly property point at: v.mapToItem(viewport, 0, 0)
-            height: Math.max(24, v.height * v.height / total)
+            height: Math.max(24, v.height * v.height / Math.max(1, total))
             y: at.y + (v.height - height) * (v.contentY + v.topMargin - v.originY) / Math.max(1, total - v.height)
         }
 

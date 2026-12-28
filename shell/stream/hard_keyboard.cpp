@@ -80,7 +80,8 @@ void HardKeyboard::scan()
             continue;
         }
         char name[128] = "?";
-        ioctl(fd, EVIOCGNAME(sizeof name), name);
+        ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
+        name[sizeof(name) - 1] = '\0';
         ioctl(fd, EVIOCGRAB, 1);
         // Apple (0x004C по Bluetooth, 0x05AC по USB) без клавиш громкости в описании — драйвер hid-apple её не ведёт
         input_id id{};
@@ -151,10 +152,14 @@ int HardKeyboard::appleKey(int code, int value)
 
 void HardKeyboard::drop(int fd)
 {
+    if (!m_devices.contains(fd))
+        return;
     const Device d = m_devices.take(fd);
     qCInfo(lcKeyboard, "клавиатура отключена: %s", qPrintable(d.name));
-    d.notifier->setEnabled(false);
-    d.notifier->deleteLater();
+    if (d.notifier) {
+        d.notifier->setEnabled(false);
+        d.notifier->deleteLater();
+    }
     ::close(fd);
     m_keys.releaseModifiers();
     m_fn = false;

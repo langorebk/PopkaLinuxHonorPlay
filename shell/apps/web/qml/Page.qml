@@ -78,13 +78,12 @@ WebEngineView {
     profile: browser.profile
     settings.fullScreenSupportEnabled: true
     settings.dnsPrefetchEnabled: true   // адреса ссылок — заранее (в Qt WebEngine по умолчанию выключено)
-    settings.localContentCanAccessFileUrls: true   // значки «Избранного» на новой вкладке — файлы профиля
+    settings.localContentCanAccessFileUrls: newtab   // only newtab may read local icon files
     // Новая вкладка — файл (newtab.html), и движок не пускал её на сайты: щелчок по плитке давал «Your Internet access
     // is blocked» (проверено 20 ноября 2026; фоновые открытия шли мимо — их открывает программа). Разрешено только ей:
     // свой файл со своими данными; прочим локальным страницам — по-прежнему нет
     settings.localContentCanAccessRemoteUrls: newtab
     settings.javascriptCanAccessClipboard: true
-    settings.javascriptCanPaste: true
 
     // новая вкладка: «Избранное» и «Часто» (newtab.js — naomiNewtab)
     function fillNewtab() {

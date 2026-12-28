@@ -37,6 +37,7 @@ VenusDecoder::~VenusDecoder()
 
 bool VenusDecoder::open(int width, int height, bool hevc)
 {
+    close();
     m_hevc = hevc;
     m_fd = ::open(kDevice, O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (m_fd < 0) {
@@ -191,6 +192,8 @@ bool VenusDecoder::takeFrame(Frame &out)
         b.m.planes = planes;
         b.length = m_extradataSize ? 2 : 1;
         if (xioctl(m_fd, VIDIOC_DQBUF, &b) < 0)
+            return false;
+        if (b.index >= m_outputs.size())
             return false;
         out.index = int(b.index);
         out.timestampUs = int64_t(b.timestamp.tv_sec) * 1000000 + b.timestamp.tv_usec;

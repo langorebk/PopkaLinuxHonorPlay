@@ -33,6 +33,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <dirent.h>
@@ -329,8 +330,10 @@ void closeAudio()
     if (!audioLoop)
         return;
     pa_threaded_mainloop_stop(audioLoop);
-    if (audioStream)
+    if (audioStream) {
+        pa_stream_disconnect(audioStream);
         pa_stream_unref(audioStream);
+    }
     if (audioContext) {
         pa_context_disconnect(audioContext);
         pa_context_unref(audioContext);
@@ -404,8 +407,10 @@ void openAudio(double rate, const char *name)
             else
                 pa_threaded_mainloop_wait(audioLoop);
         }
-        if (ok)
-            audioQueue = pa_stream_get_buffer_attr(audioStream)->tlength;
+        if (ok) {
+            if (const pa_buffer_attr *ba = pa_stream_get_buffer_attr(audioStream))
+                audioQueue = ba->tlength;
+        }
     }
     pa_threaded_mainloop_unlock(audioLoop);
     if (!ok || !audioQueue) {
@@ -849,17 +854,28 @@ bool environment(unsigned command, void *data)
         auto *variable = static_cast<retro_variable *>(data);
         variable->value = nullptr;
         // разведка: NAOMI_GAME_VARS="ключ=значение,ключ=значение" — поверх всего
-        static const std::string probe = getenv("NAOMI_GAME_VARS") ? getenv("NAOMI_GAME_VARS") : "";
-        static std::string probed;
-        if (variable->key && !probe.empty()) {
-            const std::string key = std::string(variable->key) + "=";
-            size_t at = 0;
-            while ((at = probe.find(key, at)) != std::string::npos && at != 0 && probe[at - 1] != ',')
-                ++at;
-            if (at != std::string::npos) {
-                const size_t from = at + key.size(), to = probe.find(',', from);
-                probed = probe.substr(from, to == std::string::npos ? to : to - from);
-                variable->value = probed.c_str();
+        static const std::unordered_map<std::string, std::string> probeMap = [] {
+            std::unordered_map<std::string, std::string> m;
+            const char *raw = getenv("NAOMI_GAME_VARS");
+            if (!raw)
+                return m;
+            std::string s(raw);
+            size_t pos = 0;
+            while (pos < s.size()) {
+                const size_t comma = s.find(',', pos);
+                const std::string item = s.substr(pos, comma == std::string::npos ? comma : comma - pos);
+                const size_t eq = item.find('=');
+                if (eq != std::string::npos && eq > 0)
+                    m[item.substr(0, eq)] = item.substr(eq + 1);
+                if (comma == std::string::npos)
+                    break;
+                pos = comma + 1;
+            }
+            return m;
+        }();
+        if (variable->key) {
+            if (auto it = probeMap.find(variable->key); it != probeMap.end()) {
+                variable->value = it->second.c_str();
                 return true;
             }
         }
@@ -903,13 +919,15 @@ void pump(int64_t timeout)
 {
     while (wl_display_prepare_read(display) != 0)
         wl_display_dispatch_pending(display);
-    if (wl_display_flush(display) < 0 && errno != EAGAIN) {
+    const int flushRc = wl_display_flush(display);
+    const short wlEvents = (flushRc < 0 && errno == EAGAIN) ? short(POLLIN | POLLOUT) : short(POLLIN);
+    if (flushRc < 0 && errno != EAGAIN) {
         wl_display_cancel_read(display);
         quit = true;
         return;
     }
     // стол, сигналы, «подключили устройство», геймпады
-    std::vector<pollfd> fds = {{wl_display_get_fd(display), POLLIN, 0}, {signalFd, POLLIN, 0}, {inputWatch, POLLIN, 0}};
+    std::vector<pollfd> fds = {{wl_display_get_fd(display), wlEvents, 0}, {signalFd, POLLIN, 0}, {inputWatch, POLLIN, 0}};
     for (const Gamepad &g : gamepads)
         fds.push_back({g.fd, POLLIN, 0});
     timespec wait = {time_t(timeout / 1000000000), long(timeout % 1000000000)};

@@ -24,6 +24,7 @@
 #include <QLoggingCategory>
 #include <QOpenGLContext>
 #include <QQuickWindow>
+#include <QSaveFile>
 #include <QScreen>
 #include <QSettings>
 #include <QUrl>
@@ -2360,8 +2361,8 @@ void StreamService::Worker::onPacket(VenusEncoder::Packet &pkt)
     if (auto it = m_inEncoder.find(pkt.timestampUs); it != m_inEncoder.end()) {
         m_statEncode.push_back((encoded - pkt.timestampUs) / 1000.0);
         m_statVpu.push_back((encoded - it->second) / 1000.0);
-        m_inEncoder.erase(it);
     }
+    m_inEncoder.erase(m_inEncoder.begin(), m_inEncoder.upper_bound(pkt.timestampUs));
     // H.264: срез 1, опорный 5, SPS 7, PPS 8; HEVC: срезы 0…31, опорные (IRAP) 16…23, VPS 32, SPS 33, PPS 34
     const bool hevc = m_encHevc;
     bool slice = false, idr = false, sps = false;
@@ -2409,8 +2410,8 @@ void StreamService::Worker::onPacket(VenusEncoder::Packet &pkt)
         put64(echo, uint64_t(pkt.timestampUs));
         put64(echo, it->second);
         echoMsg = message(stream::Echo, echo.data(), echo.size());
-        m_tickOf.erase(m_tickOf.begin(), std::next(it));   // и старше (кадры, что кодер не выдал)
     }
+    m_tickOf.erase(m_tickOf.begin(), m_tickOf.upper_bound(pkt.timestampUs));
     sendVideo(msg, idr, echoMsg, awayMsg);
 }
 
@@ -3288,14 +3289,18 @@ void StreamService::updateCapture()
 
 void StreamService::attach(QQuickWindow *window)
 {
+    if (!window)
+        return;
     m_window = window;
     m_input->setWindow(window);
     // кадр потока — той же формы, что экран: ширина своя (720), высота в той же доле, чётная
-    const QSize screen = window->screen()->handle()->geometry().size();
+    const QScreen *scr = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
+    const QSize screen = (scr && scr->handle()) ? scr->handle()->geometry().size() : window->size();
     m_gl[Phone]->source = screen;
     {
         std::lock_guard lock(m_shared->m);
-        m_shared->height[Phone] = qRound(double(screen.height()) * m_shared->width[Phone] / screen.width() / 2) * 2;
+        if (screen.width() > 0 && m_shared->width[Phone] > 0)
+            m_shared->height[Phone] = qMax(2, qRound(double(screen.height()) * m_shared->width[Phone] / screen.width() / 2) * 2);
     }
     connect(window, &QQuickWindow::afterRendering, this, [this] { capture(Phone); }, Qt::DirectConnection);
     m_worker = std::make_unique<Worker>(this, m_shared);
@@ -3720,14 +3725,11 @@ void StreamService::onViewerWallpaper(const QString &hash, const QByteArray &jpe
     const QString dir = QDir::homePath() + QStringLiteral("/.config/naomi/desktop/wallpapers");
     QDir().mkpath(dir);
     const QString path = dir + QStringLiteral("/Mac.jpg");
-    QFile f(path + QStringLiteral(".tmp"));
-    if (!f.open(QIODevice::WriteOnly) || f.write(jpeg) != jpeg.size()) {
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly) || f.write(jpeg) != jpeg.size() || !f.commit()) {
         qCWarning(lcStream, "обои зрителя %s: не записать %s", qPrintable(viewer), qPrintable(path));
         return;
     }
-    f.close();
-    QFile::remove(path);
-    QFile::rename(path + QStringLiteral(".tmp"), path);
     st.setValue(QStringLiteral("wallpaper/viewer"), hash);
     qCInfo(lcStream, "обои зрителя %s (%s, %dx%d, %lld КБ) — фоном стола", qPrintable(viewer), qPrintable(hash), img.width(),
            img.height(), (long long)jpeg.size() / 1024);

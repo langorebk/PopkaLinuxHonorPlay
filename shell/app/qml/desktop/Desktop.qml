@@ -516,7 +516,10 @@ Item {
     Connections {
         target: naomiApps
         function onDeskWindow(toplevel, xdgSurface) {
-            const app = naomiApps.deskApp(xdgSurface.surface.client.processId)
+            const c = xdgSurface && xdgSurface.surface ? xdgSurface.surface.client : null
+            if (!c)
+                return
+            const app = naomiApps.deskApp(c.processId)
             if (app === "game") {   // окно игры (naomi-game)
                 desk.gameArrived(toplevel, xdgSurface)
                 return
@@ -533,8 +536,18 @@ Item {
                 st: web, area: windows, toplevel: toplevel, xdgSurface: xdgSurface, box: desk.webBox(),
                 maximized: webSettings.maximized, panelMode: Qt.binding(() => webSettings.panel),
                 bookmarksOpen: Qt.binding(() => bookmarks.open) })
+            if (!w)
+                return
             w.activated.connect(() => raise(w))
-            w.closed.connect(() => { w.destroy(); desk.webWindow = null; ++windowsTick })
+            w.closed.connect(() => {
+                w.destroy()
+                if (desk.webWindow === w)
+                    desk.webWindow = null
+                ++windowsTick
+                const rest = windows.children.filter(o => o !== w && !o.minimized && !o.closing && !o.parked)
+                if (rest.length)
+                    raise(rest.reduce((a, b) => a.z > b.z ? a : b))
+            })
             w.panelToggled.connect(() => desk.setWebPanel(!webSettings.panel))
             w.saveRequested.connect(() => {
                 webSettings.window = w.box
@@ -1440,6 +1453,8 @@ Item {
             if (naomiAndroid.state === "off") {
                 desk.androidSent = Qt.size(0, 0)
                 desk.androidGhosts = []
+                desk.androidCovered = ({})
+                desk.androidLaunching = ({})
             }
         }
     }
@@ -1522,7 +1537,7 @@ Item {
     function windowAt(p) {   // верхнее видимое окно под точкой стола (окно Android — только его слои)
         let best = null
         for (const w of windows.children) {
-            if (w.closing || w.minimized)
+            if (w.closing || w.minimized || w.parked || !w.visible)
                 continue
             const q = w.mapFromItem(desk, p.x, p.y)
             const inside = w.android ? w.hits(q) : q.x >= 0 && q.y >= 0 && q.x < w.width && q.y < w.height

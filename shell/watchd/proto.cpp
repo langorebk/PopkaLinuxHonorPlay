@@ -235,19 +235,27 @@ bool Assembler::add(const QByteArray &piece, QByteArray *whole)
     if (!whole || piece.size() < 2)
         return false;
     const int index = quint8(piece[0]), count = quint8(piece[1]);
-    if (count == 0 || index >= count)
+    if (count == 0 || index >= count) {
+        reset();
         return false;
-    if (index == 0)
-        m_buf.clear();
+    }
+    if (index == 0) {
+        reset();
+        m_count = count;
+    } else if (m_count == 0 || count != m_count || index != m_next) {
+        reset();
+        return false;
+    }
     if (m_buf.size() + (piece.size() - 2) > 65536) {
-        m_buf.clear();
+        reset();
         return false;
     }
     m_buf.append(piece.mid(2));
-    if (index + 1 < count)
+    m_next = index + 1;
+    if (m_next < m_count)
         return false;
     *whole = m_buf;
-    m_buf.clear();
+    reset();
     return true;
 }
 

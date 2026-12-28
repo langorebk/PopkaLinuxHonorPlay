@@ -156,9 +156,9 @@ Item {
                                        : program ? view.surface.destinationSize : view.surface.bufferSize
         // NES — кадр с пикселем 8 к 7; PS1 — всегда 4 к 3, каким бы ни был кадр (320, 512, 640 в ширину)
         // окно Windows и Linux — как есть
-        readonly property real aspect: win.system === "nes" && source.height > 0 ? source.width / source.height * 8 / 7
-                                     : program && source.height > 0 ? source.width / source.height : 4 / 3
-        readonly property real px: naomiDesk.pixelScale
+        readonly property real aspect: win.system === "nes" && source.width > 0 && source.height > 0 ? source.width / source.height * 8 / 7
+                                     : program && source.width > 0 && source.height > 0 ? source.width / source.height : 4 / 3
+        readonly property real px: Math.max(0.01, naomiDesk.pixelScale)
         readonly property real fitH: Math.round(Math.min(height, width / aspect) * px) / px
         readonly property real fitW: Math.round(Math.min(width, fitH * aspect) * px) / px
         WebSurface {   // поверхность, обрезанная по контуру окна (web_surface.h): картинка во всё окно — углы скруглены

@@ -33,7 +33,7 @@ Item {
         running: page.visible
         repeat: true
         triggeredOnStart: true
-        onTriggered: naomiPhone.battery.call("Sample", [], s => { if (page && page.alive) page.sample = s })
+        onTriggered: naomiPhone.battery.call("Sample", [], s => { if (page && page.alive && s) page.sample = s })
     }
 
     function comma(v, d) { return v.toFixed(d).replace(".", ",") }

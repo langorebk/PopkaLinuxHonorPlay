@@ -117,6 +117,8 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
                          Format format, const std::string &gateSink, Idle onIdle)
 {
     stop();
+    if (rate == 0 || channels == 0 || chunkMs <= 0)
+        return;
     auto st = std::make_shared<State>();
     m_state = st;
     m_thread = std::thread([st, device, rate, channels, chunkMs, format, gateSink, onChunk = std::move(onChunk),
@@ -125,6 +127,8 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
         const size_t frames = size_t(rate) * size_t(chunkMs) / 1000;
         const size_t frameBytes = size_t(channels) * (format == F32 ? 4 : 2);
         const size_t bytes = frames * frameBytes;
+        if (frames == 0 || bytes == 0)
+            return;
         const pa_sample_spec spec{int(format), rate, channels};
         // кусок — chunkMs: столько PulseAudio копит, прежде чем отдать (fragsize); остальное — как он решит
         const pa_buffer_attr attr{uint32_t(-1), uint32_t(-1), uint32_t(-1), uint32_t(-1), uint32_t(bytes)};
@@ -133,13 +137,26 @@ void AudioCapture::start(const std::string &device, uint32_t rate, uint8_t chann
         bool warned = false;
         while (!st->quit) {
             pa_threaded_mainloop *ml = pa_threaded_mainloop_new();
-            pa_threaded_mainloop_start(ml);
+            if (!ml || pa_threaded_mainloop_start(ml) < 0) {
+                if (ml)
+                    pa_threaded_mainloop_free(ml);
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+                continue;
+            }
             {
                 std::lock_guard<std::mutex> lock(st->m);
                 st->loop = ml;
             }
             pa_threaded_mainloop_lock(ml);
             pa_context *ctx = pa_context_new(pa_threaded_mainloop_get_api(ml), "naomi-shell");
+            if (!ctx) {
+                pa_threaded_mainloop_unlock(ml);
+                pa_threaded_mainloop_stop(ml);
+                pa_threaded_mainloop_free(ml);
+                std::lock_guard<std::mutex> lock(st->m);
+                st->loop = nullptr;
+                continue;
+            }
             pa_context_set_state_callback(ctx, [](pa_context *, void *m) { wake(static_cast<pa_threaded_mainloop *>(m)); }, ml);
             pa_stream *s = nullptr;
             const char *why = nullptr;

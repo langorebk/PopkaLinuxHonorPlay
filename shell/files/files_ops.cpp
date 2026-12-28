@@ -133,13 +133,19 @@ QString FilesOps::trashFile(const QString &path, QString *error)
 
 bool FilesOps::restoreFile(const QString &trashName, QString *restoredTo, QString *error)
 {
+    if (trashName.isEmpty() || trashName == QLatin1String(".") || trashName == QLatin1String("..")
+        || trashName.contains(QLatin1Char('/')) || trashName.contains(QLatin1Char('\\'))) {
+        if (error)
+            *error = "недопустимое имя файла";
+        return false;
+    }
     // «Path=…» в [Trash Info] — путь с %-кодами
     QString original;
     QFile f(infoPath(trashName));
     if (f.open(QIODevice::ReadOnly)) {
         for (const QByteArray &line : f.readAll().split('\n'))
             if (line.startsWith("Path="))
-                original = QUrl::fromPercentEncoding(line.mid(5));
+                original = QDir::cleanPath(QUrl::fromPercentEncoding(line.mid(5).trimmed()));
     }
     if (original.isEmpty()) {
         if (error)
@@ -381,12 +387,18 @@ void FilesOps::execute(Job &job)
                 return false;
             }
             const qint64 n = in.read(buf.data(), buf.size());
-            if (n < 0)
+            if (n < 0) {
+                out.close();
+                QFile::remove(to);
                 return false;
+            }
             if (n == 0)
                 break;
-            if (out.write(buf.constData(), n) != n)
+            if (out.write(buf.constData(), n) != n) {
+                out.close();
+                QFile::remove(to);
                 return false;
+            }
             bytesDone += n;
             const int percent = bytesTotal > 0 ? int(bytesDone * 100 / bytesTotal) : 100;
             setStatus(QString("%1 %2 ИЗ %3 · %4%").arg(verb).arg(index).arg(total).arg(percent));
@@ -406,8 +418,10 @@ void FilesOps::execute(Job &job)
         case Move:
         case Drop: {
             const bool move = job.kind == Move || (job.kind == Drop && sameDevice(src, job.dest));
-            const QString dstAbs = QFileInfo(job.dest).absoluteFilePath();
-            const QString srcAbs = fi.absoluteFilePath();
+            const QString dstCanon = QFileInfo(job.dest).canonicalFilePath();
+            const QString srcCanon = fi.canonicalFilePath();
+            const QString dstAbs = dstCanon.isEmpty() ? QFileInfo(job.dest).absoluteFilePath() : dstCanon;
+            const QString srcAbs = srcCanon.isEmpty() ? fi.absoluteFilePath() : srcCanon;
             if (dstAbs == srcAbs || dstAbs.startsWith(srcAbs + "/") || (move && fi.absolutePath() == dstAbs))
                 continue;   // в саму себя или туда же, где лежит, — нечего делать
             const QString target = uniqueChild(job.dest, fi.fileName());

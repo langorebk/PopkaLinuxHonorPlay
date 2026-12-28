@@ -238,7 +238,10 @@ Window {
         const c = closedTabs[closedTabs.length - 1]
         closedTabs = closedTabs.slice(0, -1)
         const id = newTab(c.url)
-        moveTo(id, Math.min(c.index, tabs.length - 1))
+        let pinnedCount = 0
+        for (let k = 0; k < tabs.length; ++k)
+            if (tabs[k].pinned) ++pinnedCount
+        moveTo(id, Math.max(pinnedCount, Math.min(c.index, tabs.length - 1)))
     }
 
     function moveTo(id, index) {

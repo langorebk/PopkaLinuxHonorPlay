@@ -45,6 +45,8 @@ Item {
     }
     function toggleMaximize() {
         if (!maximized) {
+            if (!area)
+                return
             normal = Qt.rect(x, y, width, height)
             x = 0; y = 0; width = area.width; height = area.height
         } else {

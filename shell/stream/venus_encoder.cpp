@@ -67,6 +67,7 @@ bool VenusEncoder::setControl(uint32_t id, int32_t value, const char *name)
 
 bool VenusEncoder::open(const Settings &s)
 {
+    close();
     m_settings = s;
     m_fd = ::open(kDevice, O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (m_fd < 0) {
@@ -131,6 +132,8 @@ bool VenusEncoder::open(const Settings &s)
         setControl(id, value, "добавочная");
     setControl(kCidOperatingRate, s.operatingRate == 0 ? INT32_MAX : (s.operatingRate < 0 ? s.fps : s.operatingRate) << 16,
                "скорость работы");
+    if (!ok)
+        close();
     return ok;
 }
 
@@ -231,11 +234,13 @@ bool VenusEncoder::takePacket(Packet &out)
     b.length = 1;
     if (xioctl(m_fd, VIDIOC_DQBUF, &b) < 0)
         return false;   // EAGAIN — ещё нет
+    if (b.index >= m_outputs.size())
+        return false;
     const Buffer &buf = m_outputs[b.index];
     const uint32_t offset = plane.data_offset, used = plane.bytesused;
     out.timestampUs = int64_t(b.timestamp.tv_sec) * 1000000 + b.timestamp.tv_usec;
     out.key = b.flags & V4L2_BUF_FLAG_KEYFRAME;
-    if (buf.map && used && offset + used <= buf.size) {
+    if (buf.map && used && size_t(offset) <= buf.size && size_t(used) <= buf.size - size_t(offset)) {
         cpuRead(buf.fd, true);
         const auto *p = static_cast<const uint8_t *>(buf.map) + offset;
         out.data.assign(p, p + used);

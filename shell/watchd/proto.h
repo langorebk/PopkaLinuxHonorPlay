@@ -79,10 +79,12 @@ class Assembler
 public:
     // true — пришёл последний кусок, whole — сообщение целиком
     bool add(const QByteArray &piece, QByteArray *whole);
-    void reset() { m_buf.clear(); }
+    void reset() { m_buf.clear(); m_next = 0; m_count = 0; }
 
 private:
     QByteArray m_buf;
+    int m_next = 0;
+    int m_count = 0;
 };
 
 // Open-Meteo: тот же запрос, что у часов (wxfetch.h) и у приложения для iPhone

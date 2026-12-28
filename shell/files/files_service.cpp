@@ -291,8 +291,11 @@ void FilesService::setWallpaper(const QString &path)
         if (src.absolutePath() != QFileInfo(wallDir()).absoluteFilePath()) {
             // в собрание: то же имя и размер — уже там; имя занято другой — «имя (2)»
             pick = wallDir() + "/" + src.fileName();
-            for (int n = 2; QFile::exists(pick) && QFileInfo(pick).size() != src.size(); ++n)
-                pick = wallDir() + "/" + src.completeBaseName() + QStringLiteral(" (%1).").arg(n) + src.suffix();
+            for (int n = 2; n < 10000 && QFile::exists(pick) && QFileInfo(pick).size() != src.size(); ++n) {
+                const QString suf = src.suffix();
+                pick = wallDir() + "/" + src.completeBaseName() + QStringLiteral(" (%1)").arg(n)
+                       + (suf.isEmpty() ? QString() : QLatin1Char('.') + suf);
+            }
             if (!QFile::exists(pick) && !copyWhole(path, pick)) {
                 m_error = "не вышло";
                 return;
@@ -343,6 +346,8 @@ QVariantList FilesService::crumbs(const QString &location) const
         return {QVariantMap{{"label", "ИЗБРАННОЕ"}, {"path", location}}};
     if (location == QLatin1String("trash:"))
         return {QVariantMap{{"label", "КОРЗИНА"}, {"path", location}}};
+    if (location.isEmpty())
+        return {};
     QVariantList out;
     const QString home = QDir::homePath();
     QString p = QDir::cleanPath(location);
@@ -353,7 +358,10 @@ QVariantList FilesService::crumbs(const QString &location) const
         out.prepend(QVariantMap{{"label", label}, {"path", p}});
         if (isHome || p == QLatin1String("/"))
             break;
-        p = QFileInfo(p).absolutePath();
+        const QString next = QFileInfo(p).absolutePath();
+        if (next.isEmpty() || next == p)
+            break;
+        p = next;
     }
     return out;
 }

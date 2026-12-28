@@ -20,6 +20,7 @@
 #include <QPalette>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QFile>
 #include <QFileInfo>
@@ -282,20 +283,23 @@ static void startBoost(QGuiApplication &app)
     if (qEnvironmentVariableIsSet("NAOMI_WEB_NO_BOOST"))
         return;
     static std::atomic_flag busy = ATOMIC_FLAG_INIT;
+    auto stopping = std::make_shared<std::atomic<bool>>(false);
     auto worker = std::make_shared<std::thread>();
-    const auto inBackground = [worker] {
-        if (busy.test_and_set())
+    auto *again = new QTimer(&app);
+    const auto inBackground = [worker, stopping] {
+        if (stopping->load() || busy.test_and_set())
             return;
         if (worker->joinable())
             worker->join();
         *worker = std::thread([] { boostFrameThreads(); busy.clear(); });
     };
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [worker] {
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [worker, again, stopping] {
+        stopping->store(true);
+        again->stop();
         if (worker->joinable())
             worker->join();
     });
     QTimer::singleShot(1500, &app, inBackground);
-    auto *again = new QTimer(&app);
     QObject::connect(again, &QTimer::timeout, &app, inBackground);
     again->start(5000);
 }
@@ -304,6 +308,11 @@ static void startBoost(QGuiApplication &app)
 // свой профиль (~/.local/share/naomi/webapp/ИМЯ): веб-программа своим окном. Вход, клавиши, масштаб — как у браузера.
 static int runApp(QGuiApplication &app, const QString &url, const QString &name)
 {
+    static const QRegularExpression validName(QStringLiteral("^[A-Za-z0-9._-]+$"));
+    if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String("..") || !validName.match(name).hasMatch()) {
+        qWarning("naomi-web: invalid --name '%s'", qPrintable(name));
+        return 1;
+    }
     app.setApplicationName("naomi-webapp");
     app.setDesktopFileName(name);
     const QString data = QDir::homePath() + "/.local/share/naomi/webapp/" + name;
@@ -479,9 +488,9 @@ int main(int argc, char **argv)
     // реклама и слежка — мимо (web_filter.h); раньше движка QML: профиль страниц держит его до конца
     WebFilter filter(data + "/filters.txt", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                                                 + "/naomi/web-shield.ini");
-    WebStore store(data);            // «Избранное», история, значки, сеанс
-    WebBridge bridge;                // связь со столом
     QQmlApplicationEngine engine;
+    WebStore store(data, &engine);   // «Избранное», история, значки, сеанс
+    WebBridge bridge;                // связь со столом
     QQmlContext *ctx = engine.rootContext();
     ctx->setContextProperty("webDataDir", data);
     ctx->setContextProperty("webCacheDir", cache);

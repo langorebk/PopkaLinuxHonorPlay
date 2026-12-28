@@ -22,8 +22,8 @@ Item {
     Component.onDestruction: alive = false
 
     function load() {
-        naomiPhone.charge.call("Health", [], h => { if (page && page.alive) page.health = h })
-        naomiPhone.battery.call("History", [7 * 86400, 168], h => { if (page && page.alive) page.history = h })
+        naomiPhone.charge.call("Health", [], h => { if (page && page.alive && h) page.health = h })
+        naomiPhone.battery.call("History", [7 * 86400, 168], h => { if (page && page.alive && h) page.history = h })
     }
     Timer {
         interval: 60000

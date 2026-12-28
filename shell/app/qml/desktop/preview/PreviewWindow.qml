@@ -508,7 +508,7 @@ DeskWindow {
         visible: false
         width: canvas.width
         height: canvas.height
-        layer.enabled: true
+        layer.enabled: canvas.layer.enabled && pv.visible
         Shape {
             preferredRendererType: Shape.CurveRenderer
             ShapePath {

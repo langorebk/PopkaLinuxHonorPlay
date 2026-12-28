@@ -192,7 +192,7 @@ QtObject {
     readonly property Timer clock: Timer {   // 25 к/с, пока что-то грузится или растекается (WEB_LOAD_FRAME_MS)
         interval: 40
         repeat: true
-        running: st.animating
+        running: st.animating && naomiStream.connected && !naomiStream.deskAway
         onTriggered: st.now = Date.now()
     }
     // черта под вкладкой: {a, b, edge, soft, peak} — отрезок a…b в долях черты (обрезается по ней), прозрачность

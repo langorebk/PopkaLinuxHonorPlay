@@ -16,8 +16,8 @@ Item {
 
     Item {   // в пикселях кадра: точка стола — frameK
         id: src
-        width: Math.max(1, Math.round(l.mw * l.frameK / l.monK))
-        height: Math.max(1, Math.round(l.mh * l.frameK / l.monK))
+        width: Math.max(1, Math.round(l.mw * l.frameK / Math.max(0.01, l.monK)))
+        height: Math.max(1, Math.round(l.mh * l.frameK / Math.max(0.01, l.monK)))
         Rectangle { anchors.fill: parent; color: DeskStyle.surface }
         Text {
             x: 5 * l.frameK; y: 0
@@ -37,6 +37,7 @@ Item {
     }
     ShaderEffectSource {   // кадр телефона: пиксель в пиксель, растянут до пикселей монитора плавно
         id: frame
+        live: l.visible
         sourceItem: src
         hideSource: true
         textureSize: Qt.size(src.width, src.height)
@@ -44,6 +45,7 @@ Item {
         smooth: true
     }
     ShaderEffectSource {   // пиксели монитора ×3
+        live: l.visible
         sourceItem: frame
         hideSource: true
         textureSize: Qt.size(l.mw, l.mh)

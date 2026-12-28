@@ -46,7 +46,9 @@ Item {
     }
     readonly property var bars: {
         const out = []
-        for (let i = 0; i < n; ++i) {
+        if (!history || !history.watt)
+            return out
+        for (let i = 0; i < n && i < history.watt.length; ++i) {
             const w = history.watt[i]
             if (w === undefined || w === null || isNaN(w) || history.level[i] < 0)
                 continue

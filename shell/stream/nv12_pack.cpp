@@ -143,6 +143,7 @@ static GLuint build(const char *fragment, const char *tail = nullptr)
 
 bool Nv12Packer::init(int w, int h, int nvStride, int yScan, size_t size, int pitch)
 {
+    release();
     m_pitch = pitch;
     m_rows = int((size + size_t(pitch) * 4 - 1) / (size_t(pitch) * 4));   // строк цели под весь кадр NV12
     m_w = w;

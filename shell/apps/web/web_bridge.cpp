@@ -45,13 +45,26 @@ void WebBridge::send(const QVariantMap &message)
 
 void WebBridge::read()
 {
+    static bool s_discarding = false;
     while (m_socket->canReadLine()) {
         const QByteArray line = m_socket->readLine(65536);
-        if (line.size() >= 65535 && !line.endsWith('\n'))
+        const bool complete = line.endsWith('\n');
+        if (s_discarding) {
+            if (complete)
+                s_discarding = false;
             continue;
+        }
+        if (line.size() >= 65535 && !complete) {
+            s_discarding = true;
+            continue;
+        }
         const QJsonDocument doc = QJsonDocument::fromJson(line);
         if (doc.isObject())
             emit command(doc.object().toVariantMap());
+    }
+    if (m_socket->bytesAvailable() > 262144) {
+        m_socket->readAll();
+        s_discarding = true;
     }
 }
 
