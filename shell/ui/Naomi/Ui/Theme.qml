@@ -29,6 +29,8 @@ QtObject {
         property bool dnd: false        // S09: режим «Не беспокоить»
         property bool batterySaver: false // P05: энергосбережение
         property bool hideNavPill: false  // G09: скрывать нижнюю полосу в приложениях
+        property bool threeFingerShot: false  // G02: скриншот тремя пальцами
+        property bool hapticsEnabled: false   // V02: глобальный хаптик
     }
     readonly property color amber: look.accent === "teal" ? "#63b6b0"
                                  : look.accent === "coral" ? "#e06c65"

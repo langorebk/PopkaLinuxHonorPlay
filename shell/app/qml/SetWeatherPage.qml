@@ -14,7 +14,7 @@ SetPage {
     title: Lang.t("Погода", "Weather")
     note: Weather.hasPlace ? Weather.place.name + (Weather.place.zip !== "" ? " · " + Weather.place.zip : "")
                            : Lang.t("место не задано", "no place set")
-    onVisibleChanged: if (!visible) { ++searchToken; field.text = ""; wait.stop(); found = []; searching = false; Qt.inputMethod.hide() }
+    onVisibleChanged: if (!visible) { ++searchToken; field.text = ""; field.focus = false; wait.stop(); found = []; searching = false; Qt.inputMethod.hide() }
 
     function pick(p) {
         ++searchToken

@@ -74,12 +74,13 @@ void AndroidMove::itemChange(ItemChange change, const ItemChangeData &data)
     if (change == ItemSceneChange) {
         disconnect(m_sync);
         if (data.window)
+            // Always run check() on GUI thread (never touch QTimers/QML signals from render thread)
             m_sync = connect(data.window, &QQuickWindow::beforeSynchronizing, this, [this] {
                 if (m_check.isActive()) {
                     m_check.stop();
                     check();
                 }
-            }, Qt::DirectConnection);
+            }, Qt::QueuedConnection);
     }
     QQuickItem::itemChange(change, data);
 }

@@ -351,12 +351,55 @@ Item {
                 }
             }
 
-            // Нижний ряд быстрых действий: Фонарик, Скриншот и Меню питания
+            // S05: Компактная группа активных уведомлений/режимов
+            Rectangle {
+                width: parent.width
+                height: 30
+                radius: 10
+                color: "#15120c"
+                border.width: 1
+                border.color: Theme.amberEdge
+                visible: Theme.look.dnd || Theme.look.batterySaver || shade.activeSbx > 0 || shade.muted
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Text {
+                        visible: Theme.look.dnd
+                        text: Lang.t("НЕТ БЕСП.", "DND")
+                        font.family: Theme.term; font.pixelSize: 9; font.letterSpacing: 0.9
+                        color: Theme.amber
+                    }
+                    Text {
+                        visible: Theme.look.batterySaver
+                        text: Lang.t("ЭКО", "SAVER")
+                        font.family: Theme.term; font.pixelSize: 9; font.letterSpacing: 0.9
+                        color: "#e0a94d"
+                    }
+                    Text {
+                        visible: shade.muted
+                        text: Lang.t("ТИХО", "MUTED")
+                        font.family: Theme.term; font.pixelSize: 9; font.letterSpacing: 0.9
+                        color: Theme.muted
+                    }
+                    Text {
+                        visible: shade.activeSbx > 0
+                        text: Lang.t("APK: ", "APK: ") + shade.activeSbx
+                        font.family: Theme.term; font.pixelSize: 9; font.letterSpacing: 0.9
+                        color: "#3dd68c"
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: { shade.open = false; shade.openSettings(shade.activeSbx > 0 ? "sandboxes" : "sound") }
+                }
+            }
+
+            // Нижний ряд быстрых действий: Фонарик, Скриншот, Kill-Switch и Меню питания
             Row {
                 width: parent.width
                 spacing: 8
                 Rectangle {
-                    width: (parent.width - 16) / 3
+                    width: (parent.width - 24) / 4
                     height: 36
                     radius: 12
                     readonly property bool lit: (typeof naomiTorch !== "undefined" && naomiTorch) ? naomiTorch.on : false
@@ -381,7 +424,7 @@ Item {
                     }
                 }
                 Rectangle {
-                    width: (parent.width - 16) / 3
+                    width: (parent.width - 24) / 4
                     height: 36
                     radius: 12
                     color: shotQsMa.pressed ? "#262014" : "#161616"
@@ -401,8 +444,35 @@ Item {
                         onClicked: { shade.open = false; shade.requestScreenshot() }
                     }
                 }
+                Rectangle {   // P09: Radio & Sandbox Kill-Switch
+                    width: (parent.width - 24) / 4
+                    height: 36
+                    radius: 12
+                    color: killQsMa.pressed ? "#2b1616" : "#161616"
+                    border.width: 1
+                    border.color: killQsMa.pressed ? Theme.bad : "#2b2b2b"
+                    Text {
+                        anchors.centerIn: parent
+                        text: Lang.t("БЛОК", "KILL")
+                        font.family: Theme.term
+                        font.pixelSize: 10
+                        font.letterSpacing: 1
+                        color: "#e0a94d"
+                    }
+                    MouseArea {
+                        id: killQsMa
+                        anchors.fill: parent
+                        onClicked: {
+                            if (naomiPhone && naomiPhone.wifi) naomiPhone.wifi.call("SetEnabled", [false])
+                            if (naomiPhone && naomiPhone.bluetooth) naomiPhone.bluetooth.call("SetPowered", [false])
+                            if (naomiPhone && naomiPhone.audio) naomiPhone.audio.call("SetMuted", [true])
+                            shade.stopAllSandboxes()
+                            shade.open = false
+                        }
+                    }
+                }
                 Rectangle {
-                    width: (parent.width - 16) / 3
+                    width: (parent.width - 24) / 4
                     height: 36
                     radius: 12
                     color: pwrQsMa.pressed ? "#2b1616" : "#161616"
@@ -410,7 +480,7 @@ Item {
                     border.color: pwrQsMa.pressed ? "#d96b6b" : "#2b2b2b"
                     Text {
                         anchors.centerIn: parent
-                        text: Lang.t("ПИТАНИЕ", "POWER")
+                        text: Lang.t("ПИТ.", "PWR")
                         font.family: Theme.term
                         font.pixelSize: 10
                         font.letterSpacing: 1

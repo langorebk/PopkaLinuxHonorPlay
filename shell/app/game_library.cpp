@@ -70,6 +70,7 @@ void GameLibrary::scanPads()
         it = nodes.contains(it->section(QLatin1Char('/'), -1)) ? std::next(it) : m_notPads.erase(it);
     for (auto it = m_denied.begin(); it != m_denied.end();)
         it = nodes.contains(it.key().section(QLatin1Char('/'), -1)) ? std::next(it) : m_denied.erase(it);
+    bool retryLater = false;
     for (const QString &n : nodes) {
         const QString path = QStringLiteral("/dev/input/") + n;
         if (m_pads.contains(path) || m_notPads.contains(path))
@@ -79,7 +80,7 @@ void GameLibrary::scanPads()
         const int fd = ::open(path.toLocal8Bit().constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) {
             if (errno == EACCES && ++m_denied[path] <= 6)
-                QTimer::singleShot(500, this, &GameLibrary::scanPads);
+                retryLater = true;
             continue;
         }
         m_denied.remove(path);
@@ -103,6 +104,8 @@ void GameLibrary::scanPads()
         qCInfo(lcGames, "геймпад: %s (%s)", name, qPrintable(path));
         changed = true;
     }
+    if (retryLater)
+        QTimer::singleShot(500, this, &GameLibrary::scanPads);
     if (changed)
         emit gamepadsChanged();
 }

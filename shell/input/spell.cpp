@@ -122,6 +122,8 @@ Spell::~Spell()
 
 SpellDict *Spell::dict(const QString &lang)
 {
+    if (lang.isEmpty() || lang.contains(QLatin1Char('/')) || lang.contains(QLatin1Char('\\')) || lang.contains(QLatin1String("..")))
+        return nullptr;
     if (!m_dicts.contains(lang)) {
         auto *d = new SpellDict;
         const QString path = dictDir() + "/" + lang + ".ndict";
@@ -139,6 +141,11 @@ SpellDict *Spell::dict(const QString &lang)
 
 QHash<QString, int> &Spell::user(const QString &lang)
 {
+    if (lang.isEmpty() || lang.contains(QLatin1Char('/')) || lang.contains(QLatin1Char('\\')) || lang.contains(QLatin1String(".."))) {
+        static QHash<QString, int> empty;
+        empty.clear();
+        return empty;
+    }
     if (!m_user.contains(lang)) {
         QHash<QString, int> words;
         QFile f(dictDir() + "/user-" + lang + ".txt");
@@ -265,6 +272,8 @@ QVariantMap Spell::decode(const QString &lang, const QVariantList &tapList)
                 row[a] = d->alphabet[a] == t.ch ? 0.0f : kExactMiss;
             continue;
         }
+        if (m_sx <= 0 || m_sy <= 0)
+            return out;
         float norm = 0;
         for (int a = 0; a < A; ++a) {
             const auto it = m_keys.constFind(d->alphabet[a]);

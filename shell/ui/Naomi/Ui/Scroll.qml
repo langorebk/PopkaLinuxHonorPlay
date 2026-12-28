@@ -126,7 +126,11 @@ Flickable {
         }
     }
     onFlickStarted: cancelFlick()
-    onContentHeightChanged: if (frames.running && d.spring) halt()
+    onContentHeightChanged: if (frames.running && d.spring) {
+        halt()
+        if (contentY < minY || contentY > maxY)
+            f.returnToBounds()
+    }
 
     // касание останавливает движение сразу (и до того, как Flickable признает жест); слой — поверх содержимого,
     // событий не забирает (пассивный захват)

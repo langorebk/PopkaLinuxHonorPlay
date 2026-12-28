@@ -4,14 +4,33 @@
 #include <QLoggingCategory>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QTimer>
 
 #include <atomic>
+#include <linux/reboot.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 Q_LOGGING_CATEGORY(lcSystem, "naomid.system")
 
 namespace {
 std::atomic<bool> g_powerBusy{false};
+
+bool dispatchNonSystemd(const QString &systemctlArg, const char *fallbackCmd)
+{
+    ::sync();
+    if (systemctlArg == QLatin1String("bootloader")) {
+        if (::syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
+                      LINUX_REBOOT_CMD_RESTART2, "bootloader") == 0)
+            return true;
+    }
+    const QString bb = QStandardPaths::findExecutable(QStringLiteral("busybox"));
+    if (!bb.isEmpty() && QProcess::startDetached(bb, {QString::fromLatin1(fallbackCmd), QStringLiteral("-f")}, QStringLiteral("/"))) {
+        qCInfo(lcSystem, "power action '%s' dispatched via busybox %s -f", qPrintable(systemctlArg), fallbackCmd);
+        return true;
+    }
+    return false;
+}
 
 bool tryPower(const QString &systemctlArg, const QStringList &sysArgs, const char *fallbackCmd)
 {
@@ -22,36 +41,51 @@ bool tryPower(const QString &systemctlArg, const QStringList &sysArgs, const cha
         const QString sc = QStandardPaths::findExecutable(QStringLiteral("systemctl"));
         if (!sc.isEmpty()) {
             auto *proc = new QProcess();
-            QObject::connect(proc, &QProcess::finished, [proc, systemctlArg, fallbackCmd](int code, QProcess::ExitStatus st) {
+            auto done = std::make_shared<bool>(false);
+            auto *timer = new QTimer(proc);
+            timer->setSingleShot(true);
+            timer->setInterval(8000);
+            auto fallback = [proc, done, timer, systemctlArg, fallbackCmd] {
+                if (*done)
+                    return;
+                *done = true;
+                timer->stop();
+                proc->kill();
                 proc->deleteLater();
-                if (st == QProcess::NormalExit && code == 0)
-                    return;
-                qCWarning(lcSystem, "systemctl '%s' exited %d, trying busybox fallback", qPrintable(systemctlArg), code);
-                ::sync();
-                const QString bb = QStandardPaths::findExecutable(QStringLiteral("busybox"));
-                if (!bb.isEmpty() && QProcess::startDetached(bb, {QString::fromLatin1(fallbackCmd), QStringLiteral("-f")}, QStringLiteral("/")))
-                    return;
-                g_powerBusy = false;
-            });
-            QObject::connect(proc, &QProcess::errorOccurred, [proc](QProcess::ProcessError e) {
-                if (e == QProcess::FailedToStart) {
-                    proc->deleteLater();
+                if (!dispatchNonSystemd(systemctlArg, fallbackCmd))
                     g_powerBusy = false;
+            };
+            QObject::connect(timer, &QTimer::timeout, proc, [systemctlArg, fallback] {
+                qCWarning(lcSystem, "systemctl '%s' timed out, trying fallback", qPrintable(systemctlArg));
+                fallback();
+            });
+            QObject::connect(proc, &QProcess::finished, proc, [proc, done, timer, systemctlArg, fallback](int code, QProcess::ExitStatus st) {
+                if (*done)
+                    return;
+                if (st == QProcess::NormalExit && code == 0) {
+                    *done = true;
+                    timer->stop();
+                    proc->deleteLater();
+                    return;
+                }
+                qCWarning(lcSystem, "systemctl '%s' exited %d, trying fallback", qPrintable(systemctlArg), code);
+                fallback();
+            });
+            QObject::connect(proc, &QProcess::errorOccurred, proc, [systemctlArg, fallback](QProcess::ProcessError e) {
+                if (e == QProcess::FailedToStart) {
+                    qCWarning(lcSystem, "systemctl '%s' failed to start, trying fallback", qPrintable(systemctlArg));
+                    fallback();
                 }
             });
+            timer->start();
             proc->start(sc, sysArgs);
             return true;
         }
     }
-    // Non-systemd Halium chroot fallback: sync filesystems cleanly first
-    ::sync();
-    const QString bb = QStandardPaths::findExecutable(QStringLiteral("busybox"));
-    if (!bb.isEmpty() && QProcess::startDetached(bb, {QString::fromLatin1(fallbackCmd), QStringLiteral("-f")}, QStringLiteral("/"))) {
-        qCInfo(lcSystem, "power action '%s' dispatched via busybox %s -f", qPrintable(systemctlArg), fallbackCmd);
+    if (dispatchNonSystemd(systemctlArg, fallbackCmd))
         return true;
-    }
     g_powerBusy = false;
-    qCWarning(lcSystem, "power action '%s' failed: no working systemctl/busybox", qPrintable(systemctlArg));
+    qCWarning(lcSystem, "power action '%s' failed: no working systemctl/reboot", qPrintable(systemctlArg));
     return false;
 }
 } // namespace

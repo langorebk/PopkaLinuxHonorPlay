@@ -8,7 +8,7 @@ SetPage {
     property real keyboardHeight: 0
     readonly property var info: {
         void naomiSandbox.apps
-        return naomiSandbox.appInfo(pkg)
+        return naomiSandbox.appInfo(pkg) || ({})
     }
     readonly property var fw: info.firewall ?? ({})
     readonly property var iso: info.isolation ?? ({})
@@ -36,6 +36,9 @@ SetPage {
         if (visible && pkg !== "") {
             naomiSandbox.refresh()
             naomiSandbox.requestFirewallStatus(pkg)
+        } else if (!visible) {
+            if (typeof ruleField !== "undefined" && ruleField) ruleField.focus = false
+            Qt.inputMethod.hide()
         }
     }
 
@@ -43,7 +46,7 @@ SetPage {
         target: naomiSandbox
         function onFirewallStatusReady(p, data) {
             if (p === page.pkg)
-                page.fwLive = data
+                page.fwLive = data || ({})
         }
         function onSelfTestReady(p, data) {
             if (p === page.pkg)

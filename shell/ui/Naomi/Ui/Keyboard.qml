@@ -335,7 +335,8 @@ Item {
         property int pointId: -1
         onTriggered: {
             const h = root.held[pointId]
-            if (h && !h.used && root.keys[h.key].kind === "space")
+            const k = h ? root.keys[h.key] : null
+            if (h && !h.used && k && k.kind === "space")
                 root.startPad(pointId)
         }
     }
@@ -375,7 +376,7 @@ Item {
         }
         if (!h || h.used)
             return
-        if (keys[h.key].kind === "space" && Math.abs(x - h.x0) > 14) {   // повёл по пробелу вбок — тачпад сразу
+        if (keys[h.key] && keys[h.key].kind === "space" && Math.abs(x - h.x0) > 14) {   // повёл по пробелу вбок — тачпад сразу
             startPad(id)
             if (padActive) {
                 naomiKeyboard.trackMove(x - h.x, y - h.y)
@@ -406,7 +407,7 @@ Item {
             padId = -1
             naomiKeyboard.trackEnd()
         }
-        if (commit && !h.used)
+        if (commit && !h.used && keys[h.key])
             activate(keys[h.key], h.x, h.y)
         updateDown()
     }
@@ -436,6 +437,9 @@ Item {
         }
         held = {}
         downKeys = []
+        hold.stop()
+        padHold.stop()
+        reshift.stop()
         resetWord()
         undo = null
         if (visible) {
@@ -458,6 +462,10 @@ Item {
                 return
             }
             const k = root.keys[h.key]
+            if (!k) {
+                stop()
+                return
+            }
             if (k.kind === "bksp") {
                 root.backspace()
                 interval = 60

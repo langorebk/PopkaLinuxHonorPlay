@@ -64,7 +64,7 @@ Item {
     // для жеста «назад» оболочки: что закроет «назад» — лист, страницу или ничего (тогда — программу)
     property var dragAx: secAx
     function backKind() {
-        return wifiPage.sheetMode !== "" || btPage.sheetMode !== "" ? "sheet" : sub !== "" || section !== "" ? "page" : ""
+        return wifiPage.sheetMode !== "" || btPage.sheetMode !== "" || updChild || sbxChild ? "sheet" : sub !== "" || section !== "" ? "page" : ""
     }
     function backBegin() { dragAx = sub !== "" ? subAx : secAx; dragAx.dragBegin() }
     function backMove(dx) { dragAx.dragMove(-dx) }

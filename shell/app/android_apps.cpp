@@ -205,6 +205,14 @@ void AndroidApps::startSession()
                 }
             });
     });
+    connect(m_session, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart || !m_session)
+            return;
+        qCWarning(lcAndroid, "waydroid session failed to start: %s", qPrintable(m_session->errorString()));
+        m_session->deleteLater();
+        m_session = nullptr;
+        sessionGone();
+    });
     m_session->start(kWaydroid, {QStringLiteral("session"), QStringLiteral("start")});
     m_startTimeout.start();
     qCInfo(lcAndroid, "включаю Android: waydroid session start");

@@ -125,7 +125,17 @@ QImage makeThumb(const QString &id)
     stamp.toLongLong(&stampOk);
     if (path.isEmpty() || !stampOk || stamp.contains('/') || stamp.contains(".."))
         return {};
-    const QString cached = thumbFile(path, stamp);
+    const QString canon = QFileInfo(path).canonicalFilePath();
+    const QString home = QDir::homePath();
+    if (canon.isEmpty()
+        || (!canon.startsWith(home + QLatin1String("/Pictures/"))
+            && !canon.startsWith(home + QLatin1String("/Movies/"))
+            && !canon.startsWith(home + QLatin1String("/DCIM/"))
+            && !canon.startsWith(QStringLiteral("/home/droidian/Pictures/"))
+            && !canon.startsWith(QStringLiteral("/home/droidian/Movies/"))
+            && !canon.startsWith(QStringLiteral("/home/droidian/DCIM/"))))
+        return {};
+    const QString cached = thumbFile(canon, stamp);
     QImage img(cached);
     if (!img.isNull())
         return img.convertToFormat(QImage::Format_RGB32);

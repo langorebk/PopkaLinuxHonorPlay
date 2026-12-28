@@ -132,8 +132,12 @@ struct AuthWatch
             if (evLen < 8 || 6 + int(evLen) > n)
                 continue;
             // заголовок: событие, адаптер, длина; дальше адрес (6), его вид, статус
-            if ((ev[0] | ev[1] << 8) == kMgmtEvAuthFailed && ::memcmp(ev + 6, address.constData(), 6) == 0)
+            if ((ev[0] | ev[1] << 8) == kMgmtEvAuthFailed && ::memcmp(ev + 6, address.constData(), 6) == 0) {
                 failed = true;
+                if (notifier)
+                    notifier->setEnabled(false);   // prevent 100% CPU loop on level-triggered fd
+                break;
+            }
         }
     }
     ~AuthWatch()
@@ -805,7 +809,10 @@ BtAgent::BtAgent(QObject *parent)
 {
     m_timeout.setSingleShot(true);
     m_timeout.setInterval(30000);
-    connect(&m_timeout, &QTimer::timeout, this, [this] { answer(false); });
+    connect(&m_timeout, &QTimer::timeout, this, [this] {
+        if (answer(false))
+            emit request(QString(), QString(), QStringLiteral("cancel"));
+    });
 }
 
 bool BtAgent::answer(bool accept)

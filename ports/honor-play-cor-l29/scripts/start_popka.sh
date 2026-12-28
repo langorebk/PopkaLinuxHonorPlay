@@ -66,11 +66,17 @@ fi
 # 4. Kirin 970 HWC2 quirk: first composer@2.2 instance ignores presentDisplay (pf=-1, frame_count stuck).
 # Restarting composer@2.2 once lets init respawn it cleanly bound to live hisifb0 (141 us AFBC scanout).
 if [ ! -f /run/.cor_hwc_restarted ]; then
-    COMP_PID=$(ps -ef | awk '/[c]omposer@2\.2/ {print $2; exit}')
+    COMP_PID=$(pgrep -f '[c]omposer@2\.2' 2>/dev/null | head -n 1 || true)
     if [ -n "${COMP_PID:-}" ]; then
         kill -9 "$COMP_PID" 2>/dev/null || true
-        sleep 2
-        touch /run/.cor_hwc_restarted
+        for _ in $(seq 1 15); do
+            NEW_PID=$(pgrep -f '[c]omposer@2\.2' 2>/dev/null | head -n 1 || true)
+            if [ -n "${NEW_PID:-}" ] && [ "$NEW_PID" != "$COMP_PID" ]; then
+                touch /run/.cor_hwc_restarted
+                break
+            fi
+            sleep 0.5
+        done
     fi
 fi
 
@@ -113,9 +119,13 @@ if command -v amixer >/dev/null 2>&1 && [ -e /dev/snd/controlC0 ]; then
     amixer -c 0 cset "name='M1L MUX'" DACL_48 >/dev/null 2>&1 || true
     amixer -c 0 cset "name='M1R MUX'" DACR_48 >/dev/null 2>&1 || true
 fi
-if [ -x /usr/bin/pulseaudio ] && [ -f /etc/pulse/cor-alsa.pa ] && ! ps -ef | grep -q '[p]ulseaudio'; then
+if [ -x /usr/bin/pulseaudio ] && [ -f /etc/pulse/cor-alsa.pa ] && ! pidof pulseaudio >/dev/null 2>&1; then
+    rm -f /run/xdg/pulse/pid 2>/dev/null || true
     /usr/bin/pulseaudio -n -F /etc/pulse/cor-alsa.pa --daemonize=yes --exit-idle-time=-1 --log-target=file:/tmp/pulseaudio.log >/dev/null 2>&1 || true
-    sleep 1
+    for _ in $(seq 1 10); do
+        [ -S /run/xdg/pulse/native ] && break
+        sleep 0.3
+    done
     mkdir -p /run/user/32011 /run/naomid
     rm -rf /run/user/32011/pulse
     ln -sfn /run/xdg/pulse /run/user/32011/pulse
@@ -171,11 +181,16 @@ if [ -x /userdata/droiduin/bin/droiduin-system ] && ! ps -ef | grep -q '[d]roidu
         setsid /userdata/droiduin/bin/droiduin-system --socket /run/xdg/droiduin/system.sock >/tmp/droiduin-system.log 2>&1 </dev/null &
 fi
 
-# 7. Start naomid on system D-Bus
+# 7. Start naomid on system D-Bus and wait for org.naomi.Phone ownership
 BLD=/opt/naomi
-if [ -x "$BLD/naomid/naomid" ] && ! ps -ef | grep -q '[n]aomid'; then
+if [ -x "$BLD/naomid/naomid" ] && ! pidof naomid >/dev/null 2>&1; then
     "$BLD/naomid/naomid" >/tmp/naomid.log 2>&1 &
-    sleep 1
+    for _ in $(seq 1 20); do
+        dbus-send --system --dest=org.freedesktop.DBus --type=method_call --print-reply \
+            /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.naomi.Phone 2>/dev/null \
+            | grep -q "boolean true" && break
+        sleep 0.25
+    done
 fi
 
 # 7b. Hardware volume buttons (/dev/input/event1, hisi_gpio_key) -> org.naomi.Phone.Audio
@@ -218,9 +233,17 @@ export NAOMI_QML="$BLD/app/qml/Main.qml"
 export LANG=C.UTF-8
 export LC_ALL=C.UTF-8
 
-# Stop any prior test compositor holding HWC2
-killall phoc phosh-tour naomi-shell 2>/dev/null || true
-sleep 1
+# Stop any prior test compositor holding HWC2 (TERM -> wait -> KILL)
+for proc in phoc phosh-tour naomi-shell; do
+    pids=$(pidof "$proc" 2>/dev/null || true)
+    [ -n "$pids" ] && kill -TERM $pids 2>/dev/null || true
+done
+for _ in $(seq 1 10); do
+    pidof naomi-shell >/dev/null 2>&1 || break
+    sleep 0.2
+done
+pids=$(pidof naomi-shell 2>/dev/null || true)
+[ -n "$pids" ] && kill -KILL $pids 2>/dev/null || true
 
 cd "$BLD/app" || exit 1
 exec dbus-run-session "$BLD/app/naomi-shell"

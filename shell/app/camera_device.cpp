@@ -539,6 +539,7 @@ void CameraDevice::setActive(bool on)
         if (m_shooting) { m_shooting = false; Q_EMIT shootingChanged(); }
         Q_EMIT activeChanged();
         m_jobs.start([this] {
+            d->wantShot = false;
             d->close(true);
             QMutexLocker lock(&d->mutex);
             d->frame = QImage();

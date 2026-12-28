@@ -5,6 +5,7 @@ Uses Linux namespaces (netns + veth + iptables/ip6tables default-deny, mnt_ns, p
 instead of separate VM kernels — ~1-2 MB overhead per app on 3.6 GB RAM.
 """
 import argparse
+import fcntl
 import hashlib
 import ipaddress
 import json
@@ -118,10 +119,14 @@ def save_policy(data: dict):
 
 
 def alloc_slot() -> int:
-    used = {int(d.get("slot", 0)) for d in list_policies()}
-    for i in range(1, MAX_SLOTS + 1):
-        if i not in used:
-            return i
+    ensure_dirs()
+    lock_path = os.path.join(CONFIG_DIR, ".slot.lock")
+    with open(lock_path, "a+", encoding="utf-8") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        used = {int(d.get("slot", 0)) for d in list_policies()}
+        for i in range(1, MAX_SLOTS + 1):
+            if i not in used:
+                return i
     raise RuntimeError("No free sandbox slots left")
 
 
@@ -158,9 +163,18 @@ def ensure_sandbox_fs(pol: dict):
     }
     for name, content in files.items():
         fp = os.path.join(etc, name)
-        with open(fp, "w", encoding="utf-8") as f:
+        try:
+            if os.path.exists(fp):
+                with open(fp, "r", encoding="utf-8") as rf:
+                    if rf.read() == content:
+                        continue
+        except OSError:
+            pass
+        tmp = f"{fp}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(content)
-        os.chmod(fp, 0o444)
+        os.chmod(tmp, 0o444)
+        os.replace(tmp, fp)
 
 
 def parse_apk_meta(apk_path: str):
@@ -513,7 +527,7 @@ def wd_sh(wpid: int, script: str, timeout: int = 20):
 
 
 def apply_waydroid_firewall(pol: dict) -> dict:
-    """Apply host waydroid0 bridge default-deny firewall + per-app allowlist + Android appops isolation."""
+    """Apply host waydroid0 bridge default-deny firewall + per-app allowlist + Android appops isolation atomically."""
     pkg = pol["pkg"]
     fw = pol.get("firewall", {})
     iso = pol.get("isolation", {})
@@ -523,48 +537,36 @@ def apply_waydroid_firewall(pol: dict) -> dict:
     if run(["ip", "link", "show", bridge]).returncode != 0:
         run(["/usr/lib/waydroid/data/scripts/waydroid-net.sh", "start"])
 
-    # Rebuild waydroid0 rules cleanly: remove existing ACCEPT/DROP rules for bridge, then insert default-deny
-    for args in (
-        ["-D", "INPUT", "-i", bridge, "-j", "ACCEPT"],
-        ["-D", "INPUT", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
-        ["-D", "INPUT", "-i", bridge, "-j", "DROP"],
-        ["-D", "FORWARD", "-i", bridge, "-j", "ACCEPT"],
-        ["-D", "FORWARD", "-o", bridge, "-j", "ACCEPT"],
-        ["-D", "FORWARD", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
-        ["-D", "FORWARD", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
-        ["-D", "FORWARD", "-i", bridge, "-j", "DROP"],
-        ["-D", "FORWARD", "-o", bridge, "-j", "DROP"],
-    ):
-        while run(["iptables"] + args).returncode == 0:
-            pass
-    # Clear custom forward chain if used
-    run(["iptables", "-F", "WD_ALLOW"])
-    run(["iptables", "-N", "WD_ALLOW"])
-    while run(["iptables", "-D", "FORWARD", "-i", bridge, "-j", "WD_ALLOW"]).returncode == 0:
-        pass
-    while run(["iptables", "-t", "nat", "-D", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"]).returncode == 0:
-        pass
+    # Drop IPv6 traffic on waydroid0 bridge to match IPv4 default-deny policy
+    run(["ip6tables", "-D", "INPUT", "-i", bridge, "-j", "DROP"])
+    run(["ip6tables", "-D", "FORWARD", "-i", bridge, "-j", "DROP"])
+    run(["ip6tables", "-D", "FORWARD", "-o", bridge, "-j", "DROP"])
+    run(["ip6tables", "-I", "INPUT", "1", "-i", bridge, "-j", "DROP"])
+    run(["ip6tables", "-I", "FORWARD", "1", "-o", bridge, "-j", "DROP"])
+    run(["ip6tables", "-I", "FORWARD", "1", "-i", bridge, "-j", "DROP"])
 
-    run(["iptables", "-I", "INPUT", "1", "-i", bridge, "-j", "DROP"])
-    run(["iptables", "-I", "INPUT", "1", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
-    run(["iptables", "-I", "FORWARD", "1", "-o", bridge, "-j", "DROP"])
-    run(["iptables", "-I", "FORWARD", "1", "-i", bridge, "-j", "DROP"])
-    run(["iptables", "-I", "FORWARD", "1", "-i", bridge, "-j", "WD_ALLOW"])
-    run(["iptables", "-I", "FORWARD", "1", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
-    run(["iptables", "-I", "FORWARD", "1", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
-
-    # Always block host LAN/RFC1918 unless allow_lan is explicitly enabled
+    # Build WD_ALLOW rules first, swap atomically with iptables-restore --noflush so no open window exists
+    wd_rules = [
+        "*filter",
+        ":WD_ALLOW - [0:0]",
+        "-F WD_ALLOW",
+        # Always block host rescue telnet even when allow_lan is enabled
+        "-A WD_ALLOW -d 192.168.2.15/32 -j DROP",
+    ]
     if not fw.get("allow_lan", False):
         for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", "169.254.0.0/16"):
-            run(["iptables", "-A", "WD_ALLOW", "-d", net, "-j", "DROP"])
+            wd_rules.append(f"-A WD_ALLOW -d {net} -j DROP")
     else:
         for net in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"):
-            run(["iptables", "-A", "WD_ALLOW", "-d", net, "-j", "ACCEPT"])
+            wd_rules.append(f"-A WD_ALLOW -d {net} -j ACCEPT")
 
     if fw.get("allow_dns", False):
         for dns_ip in ("1.1.1.1", "8.8.8.8"):
-            run(["iptables", "-A", "WD_ALLOW", "-d", dns_ip, "-p", "udp", "--dport", "53", "-j", "ACCEPT"])
-            run(["iptables", "-A", "WD_ALLOW", "-d", dns_ip, "-p", "tcp", "--dport", "53", "-j", "ACCEPT"])
+            wd_rules.append(f"-A WD_ALLOW -d {dns_ip} -p udp --dport 53 -j ACCEPT")
+            wd_rules.append(f"-A WD_ALLOW -d {dns_ip} -p tcp --dport 53 -j ACCEPT")
+    else:
+        wd_rules.append("-A WD_ALLOW -p udp --dport 53 -j DROP")
+        wd_rules.append("-A WD_ALLOW -p tcp --dport 53 -j DROP")
 
     resolved_count = 0
     for rule in fw.get("allow_rules", []):
@@ -573,18 +575,48 @@ def apply_waydroid_firewall(pol: dict) -> dict:
         except ValueError:
             continue
         for ip in resolve_rule_ips(parsed):
-            cmd = ["iptables", "-A", "WD_ALLOW", "-d", ip]
+            line = f"-A WD_ALLOW -d {ip}"
             if parsed["port"]:
-                cmd += ["-p", parsed["proto"], "--dport", str(parsed["port"])]
-            cmd += ["-j", "ACCEPT"]
-            if run(cmd).returncode == 0:
-                resolved_count += 1
+                line += f" -p {parsed['proto']} --dport {int(parsed['port'])}"
+            line += " -j ACCEPT"
+            wd_rules.append(line)
+            resolved_count += 1
 
     if fw.get("allow_internet", False):
-        run(["iptables", "-A", "WD_ALLOW", "-j", "ACCEPT"])
-        run(["iptables", "-t", "nat", "-A", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"])
-    elif fw.get("allow_dns", False) or resolved_count > 0 or fw.get("allow_lan", False):
-        run(["iptables", "-t", "nat", "-A", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"])
+        wd_rules.append("-A WD_ALLOW -j ACCEPT")
+    wd_rules.append("COMMIT")
+    try:
+        subprocess.run(
+            ["iptables-restore", "--noflush"],
+            input="\n".join(wd_rules) + "\n",
+            text=True,
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+    # Ensure bridge jump rules exist without creating a DROP-free gap
+    def ensure_rule(args):
+        if run(["iptables", "-C"] + args).returncode != 0:
+            run(["iptables", "-I"] + [args[0], "1"] + args[1:])
+
+    ensure_rule(["INPUT", "-i", bridge, "-j", "DROP"])
+    ensure_rule(["INPUT", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    ensure_rule(["FORWARD", "-o", bridge, "-j", "DROP"])
+    ensure_rule(["FORWARD", "-i", bridge, "-j", "DROP"])
+    ensure_rule(["FORWARD", "-i", bridge, "-j", "WD_ALLOW"])
+    ensure_rule(["FORWARD", "-i", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    ensure_rule(["FORWARD", "-o", bridge, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+
+    need_nat = bool(fw.get("allow_internet", False) or fw.get("allow_dns", False) or resolved_count > 0 or fw.get("allow_lan", False))
+    if need_nat:
+        if run(["iptables", "-t", "nat", "-C", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"]).returncode != 0:
+            run(["iptables", "-t", "nat", "-A", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"])
+    else:
+        while run(["iptables", "-t", "nat", "-D", "POSTROUTING", "-s", "192.168.240.0/24", "-j", "MASQUERADE"]).returncode == 0:
+            pass
 
     # Enforce per-app Android appops isolation inside Waydroid
     wpid = waydroid_pid()
@@ -645,9 +677,21 @@ def fw_status(pkg: str) -> dict:
 
 def write_status(pkg: str, state: str, **extra):
     ensure_dirs()
+    p = status_path(pkg)
     data = {"pkg": pkg, "state": state, "updated_at": int(time.time()), **extra}
-    with open(status_path(pkg), "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    tmp = f"{p}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, p)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
 
 
 def read_status(pkg: str) -> dict:

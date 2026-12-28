@@ -734,8 +734,11 @@ void TermView::sendPaste(const QString &text)
     QByteArray d = text.toUtf8();
     d.replace("\r\n", "\r");
     d.replace('\n', '\r');
-    if (s() && s()->screen().bracketedPaste())
+    if (s() && s()->screen().bracketedPaste()) {
+        // Strip bracketed-paste terminator to prevent paste-escape command injection
+        d.replace("\x1b[201~", "");
         d = "\x1b[200~" + d + "\x1b[201~";
+    }
     send(d);
 }
 

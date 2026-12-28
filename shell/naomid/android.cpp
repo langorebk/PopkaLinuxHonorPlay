@@ -126,10 +126,18 @@ QVariantMap Android::Memory(const QStringList &pkgs) const
         qint64 kb = 0;
         for (const qint64 pid : pids.value(pkg)) {
             QFile rollup(QStringLiteral("/proc/%1/smaps_rollup").arg(pid));
-            if (rollup.open(QIODevice::ReadOnly))
+            // Linux 4.9 (COR-L29 Kirin 970) lacks smaps_rollup; fall back to /proc/<pid>/smaps
+            if (rollup.open(QIODevice::ReadOnly)) {
                 for (const QByteArray &line : rollup.readAll().split('\n'))
                     if (line.startsWith("Pss:"))
                         kb += line.mid(4).trimmed().split(' ').value(0).toLongLong();
+            } else {
+                QFile smaps(QStringLiteral("/proc/%1/smaps").arg(pid));
+                if (smaps.open(QIODevice::ReadOnly))
+                    for (const QByteArray &line : smaps.readAll().split('\n'))
+                        if (line.startsWith("Pss:"))
+                            kb += line.mid(4).trimmed().split(' ').value(0).toLongLong();
+            }
         }
         out.insert(pkg, kb);
     }

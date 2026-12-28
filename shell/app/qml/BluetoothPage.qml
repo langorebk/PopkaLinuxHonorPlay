@@ -44,7 +44,7 @@ Item {
             openSheet(d, "actions")
         } else {
             note = ""
-            bt.call("Connect", [d.address])
+            if (root.bt) bt.call("Connect", [d.address])
         }
     }
     function hold(d) {
@@ -60,8 +60,8 @@ Item {
         interval: 25000
         repeat: true
         triggeredOnStart: true
-        running: root.active && naomiPower.displayOn && root.bt.powered
-        onTriggered: root.bt.call("Scan")
+        running: root.active && naomiPower.displayOn && !!(root.bt && root.bt.powered)
+        onTriggered: if (root.bt) root.bt.call("Scan")
     }
     Connections {
         target: root.bt
@@ -153,14 +153,14 @@ Item {
         readonly property real room: Math.max(0, root.height - (head.y + head.height + 20) - 34)
         x: Theme.pageMargin
         width: root.width - 2 * Theme.pageMargin
-        height: Math.min(room, power.height + (root.bt.powered ? lists.height : 0))
+        height: Math.min(room, power.height + (root.bt && root.bt.powered ? lists.height : 0))
         y: root.height - 34 - height
         SetSwitchRow {
             id: power
             title: "Bluetooth"
-            sub: !root.bt.powered ? Lang.t("выключен", "off") : root.bt.discovering ? Lang.t("ищу устройства…", "searching…") : Lang.t("включён", "on")
-            on: root.bt.powered
-            onToggled: root.bt.call("SetPowered", [!root.bt.powered])
+            sub: !(root.bt && root.bt.powered) ? Lang.t("выключен", "off") : root.bt.discovering ? Lang.t("ищу устройства…", "searching…") : Lang.t("включён", "on")
+            on: !!(root.bt && root.bt.powered)
+            onToggled: if (root.bt) root.bt.call("SetPowered", [!root.bt.powered])
         }
         Scroll {
             y: power.height
@@ -171,7 +171,7 @@ Item {
             Column {
                 id: lists
                 width: parent.width
-                visible: root.bt.powered
+                visible: !!(root.bt && root.bt.powered)
                 Item {
                     visible: root.mine.length > 0
                     width: parent.width; height: 40
@@ -185,7 +185,7 @@ Item {
                     Rectangle { width: parent.width; height: 1; color: Theme.surfaceHigh }
                     Caps {
                         anchors.bottom: parent.bottom; anchors.bottomMargin: 6
-                        text: root.nearby.length > 0 ? Lang.t("рядом", "nearby") : root.bt.discovering ? Lang.t("ищу устройства…", "searching…") : Lang.t("рядом никого", "nothing nearby")
+                        text: root.nearby.length > 0 ? Lang.t("рядом", "nearby") : (root.bt && root.bt.discovering) ? Lang.t("ищу устройства…", "searching…") : Lang.t("рядом никого", "nothing nearby")
                         font.pixelSize: 11
                     }
                 }

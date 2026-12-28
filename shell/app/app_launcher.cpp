@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QLoggingCategory>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QTimer>
 #include <QWaylandCompositor>
@@ -286,6 +287,11 @@ void AppLauncher::pause(qint64 pid, bool on)
 
 qint64 AppLauncher::launch(const QString &app, double scale, const QStringList &args)
 {
+    static const QRegularExpression validApp(QStringLiteral("^[A-Za-z0-9._-]+$"));
+    if (app.isEmpty() || app == QLatin1String(".") || app == QLatin1String("..") || !validApp.match(app).hasMatch()) {
+        qCWarning(lcApps, "rejected invalid app name: %s", qPrintable(app));
+        return -1;
+    }
     return run(app, m_appsDir + "/" + app + "/naomi-" + app, scale, args);
 }
 
@@ -316,7 +322,9 @@ qint64 AppLauncher::run(const QString &app, const QString &program, double scale
         freezeDesk(false);   // запускают со стола, который смотрят, — мороза быть не должно
     // своя подгруппа программы — в desk (морозится со столом) или в apps; не вышло — как раньше, в desk или в своей
     QByteArray group;
-    if (scale > 0 && !(freeze ? m_deskGroup : m_appsGroup).isEmpty()) {
+    static const QRegularExpression validApp(QStringLiteral("^[A-Za-z0-9._-]+$"));
+    if (scale > 0 && !(freeze ? m_deskGroup : m_appsGroup).isEmpty()
+        && !app.isEmpty() && app != QLatin1String(".") && app != QLatin1String("..") && validApp.match(app).hasMatch()) {
         group = (freeze ? m_deskGroup : m_appsGroup) + '/' + app.toUtf8() + '-' + QByteArray::number(++m_groupSeq);
         if (mkdir(group.constData(), 0755) != 0 && errno != EEXIST) {
             qCWarning(lcApps, "%s: своей подгруппы нет (%s)", qPrintable(app), strerror(errno));

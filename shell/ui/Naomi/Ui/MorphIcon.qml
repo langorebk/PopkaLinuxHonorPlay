@@ -49,9 +49,16 @@ Item {
         UniformAnimator { id: outMorph; target: fx; uniform: "morph"; to: 0; easing.type: Easing.InOutCubic }
     }
 
+    onVisibleChanged: if (!visible) { enter.stop(); leave.stop() } else if (busy) { enter.start() }
+    onOpacityChanged: if (opacity <= 0) { enter.stop(); leave.stop() } else if (busy && !enter.running && visible) { enter.start() }
     onBusyChanged: {
         enter.stop()
         leave.stop()
+        if (!visible || opacity <= 0) {
+            fx.morph = busy ? 1 : 0
+            fx.phase = busy ? 0 : -1
+            return
+        }
         const m = fx.morph, p = fx.phase
         const spinning = p >= 0 && p < 1
         if (busy) {

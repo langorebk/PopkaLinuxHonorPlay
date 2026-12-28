@@ -7,13 +7,13 @@ import Naomi.Ui
 
 SetPage {
     id: page
-    readonly property var w: naomiPhone.watch
-    readonly property bool paired: w.address !== ""
+    readonly property var w: (naomiPhone && naomiPhone.watch) ? naomiPhone.watch : ({ address: "", state: "", lastSeen: 0, battery: -1, charging: false, name: "", version: "", fw: "", call: function() {} })
+    readonly property bool paired: !!w.address
     property real nowS: Date.now() / 1000
     property bool confirmForget: false
     readonly property int seenFreshS: 4200
     onVisibleChanged: { nowS = Date.now() / 1000; confirmForget = false; if (!visible && w && w.state === "searching") w.call("StopSearch") }
-    Connections { target: page.w; function onLastSeenChanged() { page.nowS = Date.now() / 1000 } }
+    Connections { target: (naomiPhone && naomiPhone.watch) ? naomiPhone.watch : null; function onLastSeenChanged() { page.nowS = Date.now() / 1000 } }
     Timer {   // «N мин назад» — раз в минуту, пока страница на экране
         interval: 60000
         repeat: true

@@ -113,6 +113,12 @@ Audio::Audio(QObject *parent)
         qCInfo(lcAudio, "связи с PulseAudio нет, пробую снова через 5 с");
         m_retry.start();
     });
+    connect(&m_events, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            qCInfo(lcAudio, "pactl subscribe failed to start, retrying in 5s");
+            m_retry.start();
+        }
+    });
     subscribe();
     // служба перезапустилась при живом столе — его порядок придёт следом (PhoneClient видит службу заново); своим
     // правилом раньше времени звук ушёл бы с «Монитора» на динамик
@@ -158,10 +164,24 @@ void Audio::pactl(const QStringList &args, std::function<void(const QByteArray &
     auto *p = new QProcess(this);
     p->setProcessEnvironment(pulseEnv());
     auto handled = std::make_shared<bool>(false);
-    connect(p, &QProcess::finished, this, [p, handled, done = std::move(done), fail](int code, QProcess::ExitStatus status) {
+    auto *timer = new QTimer(p);
+    timer->setSingleShot(true);
+    timer->setInterval(5000);
+    connect(timer, &QTimer::timeout, p, [p, handled, fail] {
         if (*handled)
             return;
         *handled = true;
+        qCWarning(lcAudio, "pactl %s timed out", qPrintable(p->arguments().join(' ')));
+        p->kill();
+        p->deleteLater();
+        if (fail)
+            fail();
+    });
+    connect(p, &QProcess::finished, this, [p, timer, handled, done = std::move(done), fail](int code, QProcess::ExitStatus status) {
+        if (*handled)
+            return;
+        *handled = true;
+        timer->stop();
         const QByteArray out = p->readAllStandardOutput();
         const QByteArray err = p->readAllStandardError();
         p->deleteLater();
@@ -175,15 +195,17 @@ void Audio::pactl(const QStringList &args, std::function<void(const QByteArray &
         if (done)
             done(out);
     });
-    connect(p, &QProcess::errorOccurred, this, [p, handled, fail](QProcess::ProcessError e) {
+    connect(p, &QProcess::errorOccurred, this, [p, timer, handled, fail](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart && !*handled) {
             *handled = true;
+            timer->stop();
             qCDebug(lcAudio, "pactl failed to start: %s", qPrintable(p->errorString()));
             p->deleteLater();
             if (fail)
                 fail();
         }
     });
+    timer->start();
     p->start("pactl", args);
 }
 
@@ -286,10 +308,23 @@ void Audio::fetchDefaultSink(std::function<void(const QString &)> done)
     auto *p = new QProcess(this);
     p->setProcessEnvironment(pulseEnv());
     auto handled = std::make_shared<bool>(false);
-    connect(p, &QProcess::finished, this, [this, p, handled, done, runText](int code, QProcess::ExitStatus status) {
+    auto *timer = new QTimer(p);
+    timer->setSingleShot(true);
+    timer->setInterval(5000);
+    connect(timer, &QTimer::timeout, p, [p, handled, done] {
         if (*handled)
             return;
         *handled = true;
+        qCWarning(lcAudio, "pactl info timed out");
+        p->kill();
+        p->deleteLater();
+        done(QString());
+    });
+    connect(p, &QProcess::finished, this, [this, p, timer, handled, done, runText](int code, QProcess::ExitStatus status) {
+        if (*handled)
+            return;
+        *handled = true;
+        timer->stop();
         const QByteArray out = p->readAllStandardOutput();
         const QByteArray err = p->readAllStandardError();
         p->deleteLater();
@@ -305,13 +340,15 @@ void Audio::fetchDefaultSink(std::function<void(const QString &)> done)
         }
         done(QString());
     });
-    connect(p, &QProcess::errorOccurred, this, [p, handled, done](QProcess::ProcessError e) {
+    connect(p, &QProcess::errorOccurred, this, [p, timer, handled, done](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart && !*handled) {
             *handled = true;
+            timer->stop();
             p->deleteLater();
             done(QString());
         }
     });
+    timer->start();
     p->start("pactl", {"-f", "json", "info"});
 }
 
@@ -327,10 +364,26 @@ void Audio::fetchSinks(std::function<void(const QJsonArray &)> done, std::functi
     auto *p = new QProcess(this);
     p->setProcessEnvironment(pulseEnv());
     auto handled = std::make_shared<bool>(false);
-    connect(p, &QProcess::finished, this, [this, p, handled, done, fail, runText](int code, QProcess::ExitStatus status) {
+    auto *timer = new QTimer(p);
+    timer->setSingleShot(true);
+    timer->setInterval(5000);
+    connect(timer, &QTimer::timeout, p, [p, handled, done, fail] {
         if (*handled)
             return;
         *handled = true;
+        qCWarning(lcAudio, "pactl list sinks timed out");
+        p->kill();
+        p->deleteLater();
+        if (fail)
+            fail();
+        else
+            done(QJsonArray());
+    });
+    connect(p, &QProcess::finished, this, [this, p, timer, handled, done, fail, runText](int code, QProcess::ExitStatus status) {
+        if (*handled)
+            return;
+        *handled = true;
+        timer->stop();
         const QByteArray out = p->readAllStandardOutput();
         const QByteArray err = p->readAllStandardError();
         p->deleteLater();
@@ -349,9 +402,10 @@ void Audio::fetchSinks(std::function<void(const QJsonArray &)> done, std::functi
         else
             done(QJsonArray());
     });
-    connect(p, &QProcess::errorOccurred, this, [p, handled, done, fail](QProcess::ProcessError e) {
+    connect(p, &QProcess::errorOccurred, this, [p, timer, handled, done, fail](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart && !*handled) {
             *handled = true;
+            timer->stop();
             p->deleteLater();
             if (fail)
                 fail();
@@ -359,13 +413,20 @@ void Audio::fetchSinks(std::function<void(const QJsonArray &)> done, std::functi
                 done(QJsonArray());
         }
     });
+    timer->start();
     p->start("pactl", {"-f", "json", "list", "sinks"});
 }
 
 void Audio::refresh()
 {
-    fetchDefaultSink([this](const QString &def) {
-        fetchSinks([this, def](const QJsonArray &sinks) {
+    static quint64 s_refreshGen = 0;
+    const quint64 gen = ++s_refreshGen;
+    fetchDefaultSink([this, gen](const QString &def) {
+        if (gen != s_refreshGen)
+            return;
+        fetchSinks([this, gen, def](const QJsonArray &sinks) {
+            if (gen != s_refreshGen)
+                return;
             QSet<QString> names;
             QHash<QString, QString> bluez;   // выходы наушников Bluetooth → имя устройства
             QString fresh;                   // только что подключившиеся

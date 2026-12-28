@@ -13,6 +13,8 @@
 
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <QDir>
+#include <QStandardPaths>
 #include <unistd.h>
 
 Q_LOGGING_CATEGORY(lcCharge, "naomid.charge")
@@ -435,7 +437,17 @@ void Charge::tick()
     if (m_lowTicks >= 2 && uptimeS() > 120) {
         qCWarning(lcCharge, "заряд %d %% без кабеля — выключаю телефон", level);
         m_lowTicks = -1000;   // один раз
-        QProcess::startDetached("systemctl", {"poweroff"});
+        if (QDir(QStringLiteral("/run/systemd/system")).exists()) {
+            const QString sc = QStandardPaths::findExecutable(QStringLiteral("systemctl"));
+            if (!sc.isEmpty() && QProcess::startDetached(sc, {QStringLiteral("poweroff")})) {
+                m_level = level;
+                return;
+            }
+        }
+        ::sync();
+        const QString bb = QStandardPaths::findExecutable(QStringLiteral("busybox"));
+        if (!bb.isEmpty())
+            QProcess::startDetached(bb, {QStringLiteral("poweroff"), QStringLiteral("-f")}, QStringLiteral("/"));
     }
     m_level = level;
 }

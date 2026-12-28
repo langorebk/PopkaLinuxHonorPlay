@@ -52,14 +52,16 @@ void AndroidSurface::committed()
     if (!s)
         return;
     QWaylandViewPrivate *v = QWaylandViewPrivate::get(view());
-    const Shown now{v->nextBuffer.wl_buffer(), s->sourceGeometry(), s->destinationSize(), s->bufferScale()};
-    if (now == m_shownBuffer) {
+    {
         QMutexLocker lock(&v->bufferMutex);
-        if (v->currentBuffer.wl_buffer() == v->nextBuffer.wl_buffer())
-            v->nextBufferCommitted = false;
-        return;
+        const Shown now{v->nextBuffer.wl_buffer(), s->sourceGeometry(), s->destinationSize(), s->bufferScale()};
+        if (now == m_shownBuffer) {
+            if (v->currentBuffer.wl_buffer() == v->nextBuffer.wl_buffer())
+                v->nextBufferCommitted = false;
+            return;
+        }
+        m_shownBuffer = now;
     }
-    m_shownBuffer = now;
     if (!isVisible()) {   // окно свёрнуто: буфер заперт (itemChange), кадр — когда покажут
         m_missed = true;
         return;

@@ -87,4 +87,24 @@ SetPage {
         current: Theme.look.homeBlur <= 0 ? 0 : Theme.look.homeBlur <= 3 ? 1 : Theme.look.homeBlur <= 6 ? 2 : 3
         onPicked: (i) => { Theme.look.homeBlur = Theme.look.batterySaver ? 0 : ([0, 2, 5, 8][i] ?? 0) }
     }
+    SetChoice {   // P04: профиль питания
+        title: Lang.t("Профиль питания", "Power profile")
+        options: Lang.en ? ["eco", "balanced", "perf"] : ["эко", "баланс", "макс"]
+        current: Theme.look.batterySaver ? 0 : (Theme.look.homeBlur >= 5 ? 2 : 1)
+        onPicked: (i) => {
+            if (i === 0) {
+                Theme.look.batterySaver = true
+                naomiPower.aod = false
+                naomiPower.autoBrightness = false
+                if (naomiPower.brightness > 0.35) naomiPower.brightness = 0.35
+                Theme.look.homeBlur = 0
+            } else if (i === 1) {
+                Theme.look.batterySaver = false
+                Theme.look.homeBlur = 2
+            } else {
+                Theme.look.batterySaver = false
+                Theme.look.homeBlur = 5
+            }
+        }
+    }
 }

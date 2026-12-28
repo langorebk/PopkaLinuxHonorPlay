@@ -276,12 +276,12 @@ Item {
                 SetButton {
                     visible: root.sheetMode === "actions" && root.sheetNet.active === true
                     text: Lang.t("отключить", "disconnect")
-                    onClicked: { root.wifi.call("Disconnect"); root.closeSheet() }
+                    onClicked: { if (root.wifi) root.wifi.call("Disconnect"); root.closeSheet() }
                 }
                 SetButton {
                     visible: root.sheetMode === "actions" && root.sheetNet.known === true
                     text: Lang.t("забыть", "forget")
-                    onClicked: { root.wifi.call("Forget", [root.sheetSsid]); root.closeSheet() }
+                    onClicked: { if (root.wifi) root.wifi.call("Forget", [root.sheetSsid]); root.closeSheet() }
                 }
             }
         }

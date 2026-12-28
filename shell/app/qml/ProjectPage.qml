@@ -20,7 +20,7 @@ Item {
     property string overId: ""           // верхний экран
     property string underId: ""          // тот, от которого или к которому идёт переход
     readonly property var apps: project && project.apps ? project.apps : []
-    function reset() { stack = [first]; overId = first; underId = ""; ax.jump(1) }
+    function reset() { stack = first !== "" ? [first] : []; overId = first; underId = ""; ax.jump(1) }
     onFirstChanged: reset()
     Component.onCompleted: reset()          // (первое значение first приходит без onFirstChanged)
 

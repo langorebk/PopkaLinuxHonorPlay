@@ -73,6 +73,10 @@ AndroidSound::AndroidSound(QObject *parent)
         else
             next();
     });
+    connect(&m_sh, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart && m_busy)
+            finish(-1);
+    });
 }
 
 void AndroidSound::start()
@@ -93,6 +97,12 @@ void AndroidSound::stop()
     m_events.kill();
     m_corked.clear();
     m_loading = false;
+    if (m_busy) {
+        while (m_jobs.size() > 1)
+            m_jobs.removeLast();
+    } else {
+        m_jobs.clear();
+    }
     pactl({"-f", "json", "list", "sinks"}, [this](const QByteArray &list) {
         for (const QJsonValue &v : QJsonDocument::fromJson(list).array())
             if (v.toObject().value("name").toString() == QLatin1String(kRoom))
@@ -161,6 +171,8 @@ void AndroidSound::check()
     if (!m_on)
         return;
     pactl({"-f", "json", "list", "sinks"}, [this](const QByteArray &sinks) {
+        if (!m_on)
+            return;
         int room = -1;
         for (const QJsonValue &v : QJsonDocument::fromJson(sinks).array())
             if (v.toObject().value("name").toString() == QLatin1String(kRoom))
@@ -183,6 +195,8 @@ void AndroidSound::check()
             return;
         }
         pactl({"-f", "json", "list", "sink-inputs"}, [this, room](const QByteArray &inputs) {
+            if (!m_on)
+                return;
             const qint64 now = QDateTime::currentMSecsSinceEpoch();
             QHash<int, qint64> corked;
             bool recheck = false;

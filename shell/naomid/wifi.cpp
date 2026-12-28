@@ -471,7 +471,11 @@ void Wifi::applyPowerSave()
     m_iw = p;
     m_iwPending = false;
     auto handled = std::make_shared<bool>(false);
-    auto finish = [this, p, handled] {
+    auto *timer = new QTimer(p);
+    timer->setSingleShot(true);
+    timer->setInterval(5000);
+    auto finish = [this, p, handled, timer] {
+        timer->stop();
         if (m_iw == p)
             m_iw = nullptr;
         p->deleteLater();
@@ -480,6 +484,14 @@ void Wifi::applyPowerSave()
             applyPowerSave();
         }
     };
+    connect(timer, &QTimer::timeout, p, [p, handled, awake, finish] {
+        if (*handled)
+            return;
+        *handled = true;
+        qCWarning(lcWifi, "iw power_save %s timed out", awake ? "off" : "on");
+        p->kill();
+        finish();
+    });
     connect(p, &QProcess::finished, this, [this, p, handled, awake, finish](int code, QProcess::ExitStatus status) {
         if (*handled)
             return;
@@ -500,5 +512,6 @@ void Wifi::applyPowerSave()
             finish();
         }
     });
+    timer->start();
     p->start(iw, {"dev", wifiIface(), "set", "power_save", awake ? "off" : "on"});
 }

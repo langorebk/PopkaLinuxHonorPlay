@@ -12,7 +12,7 @@ SetPage {
     property bool active                // страница на экране
     property bool inUse                 // раздел открыт или открывается / закрывается (строки списка держатся)
 
-    readonly property var screens: naomiStream.screens
+    readonly property var screens: naomiStream.screens || []
     readonly property int showing: screens.filter(s => s.state === "desk").length
     readonly property var mainNow: screens.find(s => s.mainNow && s.state !== "offline")
     readonly property string deskValue: !naomiStream.enabled ? Lang.t("выкл", "off")

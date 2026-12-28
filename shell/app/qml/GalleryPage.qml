@@ -335,6 +335,7 @@ Item {
                         return m + ":" + (r < 10 ? "0" : "") + r
                     }
                     Rectangle { anchors.fill: parent; radius: 26; color: Qt.rgba(0, 0, 0, 0.45) }
+                    MouseArea { anchors.fill: parent }   // block taps on video bar from toggling playback behind it
                     onVisibleChanged: if (!visible) page.scrubbing = false
                     Component.onDestruction: page.scrubbing = false
                     PointHandler { onActiveChanged: page.scrubbing = active }
@@ -349,7 +350,7 @@ Item {
                             renderType: Text.NativeRendering
                             color: Theme.text
                         }
-                        TapHandler { margin: 6; onTapped: film.playing = !film.playing }
+                        TapHandler { margin: 6; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: film.playing = !film.playing }
                     }
                     Text {
                         id: nowText
@@ -431,13 +432,14 @@ Item {
                     color: Theme.text
                 }
             }
-            TapHandler { id: delTap; margin: 8; onTapped: page.removeCurrent() }
+            TapHandler { id: delTap; margin: 8; enabled: page.count > 0 && viewAx.atRest; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: page.removeCurrent() }
         }
 
         // сверху по центру — когда снято. Снимок под надписью не затемнён и не размыт (просьба владельца 2 декабря
         // 2026: на фотографии эффектов нет) — у букв только тонкая тёмная кромка, чтобы читались на светлом
         Column {
             id: info
+            visible: page.count > 0
             readonly property date when: new Date(page.rev >= 0 && page.viewing ? naomiGallery.time(page.current) : 0)
             anchors.horizontalCenter: parent.horizontalCenter
             y: Theme.statusBarHeight + 4

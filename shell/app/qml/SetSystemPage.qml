@@ -19,13 +19,6 @@ SetPage {
     signal browserRequested()
     signal sandboxRequested()
     property string armed: ""        // какая строка ждёт второго касания: "reboot", "fastboot"
-    Settings {
-        id: corFeatures
-        location: "file:///var/lib/naomi/state/cor_features.conf"
-        category: "cor_features"
-        property bool threeFingerShot: false
-        property bool hapticsEnabled: false
-    }
     readonly property var s: sys || ({})
     function confirm(what, method) {
         if (armed === what) {
@@ -104,14 +97,14 @@ SetPage {
     SetSwitchRow {
         title: Lang.t("Скриншот тремя пальцами", "3-finger screenshot")
         sub: Lang.t("свайп тремя пальцами вниз", "swipe down with three fingers")
-        on: corFeatures.threeFingerShot
-        onToggled: corFeatures.threeFingerShot = !corFeatures.threeFingerShot
+        on: Theme.look.threeFingerShot
+        onToggled: Theme.look.threeFingerShot = !Theme.look.threeFingerShot
     }
     SetSwitchRow {
         title: Lang.t("Глобальный хаптик", "Global haptics")
         sub: Lang.t("виброотклик нажатий и жестов", "haptic feedback for taps and gestures")
-        on: corFeatures.hapticsEnabled
-        onToggled: corFeatures.hapticsEnabled = !corFeatures.hapticsEnabled
+        on: Theme.look.hapticsEnabled
+        onToggled: Theme.look.hapticsEnabled = !Theme.look.hapticsEnabled
     }
     SetRow {   // обновление системы без ядра (docs/UPDATE.md)
         title: Lang.t("Обновления", "Updates")

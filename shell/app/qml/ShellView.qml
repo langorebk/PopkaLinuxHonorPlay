@@ -32,16 +32,9 @@ Item {
     property real floatY: 110
     property real floatW: 320
     property real floatH: 480
-    Settings {
-        id: corFeatures
-        location: "file:///var/lib/naomi/state/cor_features.conf"
-        category: "cor_features"
-        property bool threeFingerShot: false
-        property bool hapticsEnabled: false
-    }
     property real shotFlash: 0
     function haptic(ms) {
-        if (!corFeatures.hapticsEnabled) return
+        if (!Theme.look.hapticsEnabled) return
         if (typeof naomiHaptics !== "undefined" && naomiHaptics)
             naomiHaptics.pulse(ms || 35)
     }
@@ -920,19 +913,62 @@ Item {
             yAxis.enabled: false
             property real tx0: 0
             property real dx: 0
+            property string previewName: ""
             onActiveChanged: {
-                if (active) { tx0 = centroid.scenePosition.x; dx = 0; return }
+                if (active) { tx0 = centroid.scenePosition.x; dx = 0; previewName = ""; return }
+                const target = previewName
+                previewName = ""
                 if (Math.abs(dx) < 38 || root.recentApps.length === 0) return
-                const cur = root.recentApps.indexOf(root.app)
-                if (dx < 0) {
-                    const nextIdx = cur < 0 ? 0 : (cur + 1) % root.recentApps.length
-                    root.openApp(root.recentApps[nextIdx])
-                } else {
-                    const prevIdx = cur < 0 ? 0 : (cur - 1 + root.recentApps.length) % root.recentApps.length
-                    root.openApp(root.recentApps[prevIdx])
+                if (target !== "") {
+                    root.haptic(25)
+                    root.openApp(target)
                 }
             }
-            onTranslationChanged: if (active) dx = centroid.scenePosition.x - tx0
+            onTranslationChanged: if (active) {
+                dx = centroid.scenePosition.x - tx0
+                if (Math.abs(dx) >= 24 && root.recentApps.length > 0) {
+                    const cur = root.recentApps.indexOf(root.app)
+                    const idx = dx < 0
+                        ? (cur < 0 ? 0 : (cur + 1) % root.recentApps.length)
+                        : (cur < 0 ? 0 : (cur - 1 + root.recentApps.length) % root.recentApps.length)
+                    previewName = root.recentApps[idx]
+                } else {
+                    previewName = ""
+                }
+            }
+        }
+    }
+    // M09: Alt-Tab quick-switch preview pill when dragging horizontally on bottom gesture bar
+    Rectangle {
+        z: 53
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: parent.height - 62
+        visible: pillSwipe.active && pillSwipe.previewName !== ""
+        height: 28
+        width: Math.min(220, pillPrevText.implicitWidth + 28)
+        radius: 14
+        color: "#141414"
+        border.width: 1
+        border.color: Theme.amber
+        Text {
+            id: pillPrevText
+            anchors.centerIn: parent
+            text: {
+                const id = pillSwipe.previewName
+                if (id === "settings") return Lang.t("НАСТРОЙКИ", "SETTINGS")
+                if (id === "gallery") return Lang.t("ГАЛЕРЕЯ", "GALLERY")
+                if (id === "camera") return Lang.t("КАМЕРА", "CAMERA")
+                if (id === "web") return Lang.t("БРАУЗЕР", "BROWSER")
+                if (id.startsWith("sandbox:")) return id.substring(8).split(".").pop().toUpperCase()
+                return id.toUpperCase()
+            }
+            font.family: Theme.term
+            font.pixelSize: 10
+            font.letterSpacing: 1.1
+            color: Theme.amber
+            elide: Text.ElideRight
+            width: Math.min(192, implicitWidth)
+            horizontalAlignment: Text.AlignHCenter
         }
     }
 
@@ -1788,7 +1824,7 @@ Item {
         z: 75
         anchors.fill: parent
         DragHandler {
-            enabled: corFeatures.threeFingerShot && naomiPower.displayOn && root.aodAmount === 0
+            enabled: Theme.look.threeFingerShot && naomiPower.displayOn && root.aodAmount === 0
             target: null
             acceptedDevices: PointerDevice.TouchScreen
             minimumPointCount: 3

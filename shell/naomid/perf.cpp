@@ -21,6 +21,14 @@ Q_LOGGING_CATEGORY(lcPerf, "naomid.perf")
 
 namespace {
 
+#ifdef NAOMI_DEVICE_COR_L29
+// Kirin 970 (Honor Play COR-L29): A53 little (policy0), A73 big (policy4)
+const struct { const char *policy; const char *floor; } kFloors[] = {
+    {"policy0", "1248000"}, {"policy4", "1536000"}};
+const char kCpufreq[] = "/sys/devices/system/cpu/cpufreq/";
+const struct { const char *policy; const char *floor; } kSmoothFloors[] = {
+    {"policy0", "1036800"}, {"policy4", "1228800"}};
+#else
 // Пол частоты по группам ядер SM7250 (кГц): малые A55 (policy0), большое A76 (policy6), главное A76 (policy7) —
 // ступени из scaling_available_frequencies, около 3/4 наибольшей. Замер 17 ноября 2026 (docs/DESKTOP.md)
 const struct { const char *policy; const char *floor; } kFloors[] = {
@@ -30,6 +38,7 @@ const char kCpufreq[] = "/sys/devices/system/cpu/cpufreq/";
 // большие A78 (policy4, до 2400000), главное A78 (policy7, до 2515200); ступени из scaling_available_frequencies
 const struct { const char *policy; const char *floor; } kSmoothFloors[] = {
     {"policy0", "1324800"}, {"policy4", "1228800"}, {"policy7", "1324800"}};
+#endif
 // группа планировщика оболочки: schedtune подключает shell-prepare (/dev/stune)
 const char kStune[] = "/dev/stune";
 const char kShellGroup[] = "/dev/stune/shell";
@@ -88,8 +97,10 @@ Perf::Perf(Gpu *gpu, QObject *parent)
         m_watch.removeWatchedService(who);
         if (m_holders.remove(who)) {
             qCInfo(lcPerf, "стол на полную: %s ушёл с шины — отпускаю", qPrintable(who));
-            m_shellPid = 0;
-            apply();
+            if (m_holders.isEmpty())
+                apply();
+            if (m_holders.isEmpty())
+                m_shellPid = 0;
         }
         if (m_awakeHolders.remove(who)) {
             set("Awake", !m_awakeHolders.isEmpty());
