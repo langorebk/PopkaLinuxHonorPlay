@@ -56,16 +56,14 @@ static QSGSimpleTextureNode *solidNode(QWaylandQuickItem *item, QSGNode *oldNode
     const QImage image = buffer.image();
     if (image.isNull())
         return nullptr;
+    QSGTexture *tex = item->window()->createTextureFromImage(image);
+    if (!tex)
+        return nullptr;
     auto *own = dynamic_cast<QSGSimpleTextureNode *>(oldNode);
     if (!own || !own->ownsTexture()) {   // узел остался от Qt Wayland — свой
         delete oldNode;
         own = new QSGSimpleTextureNode;
         own->setOwnsTexture(true);
-    }
-    QSGTexture *tex = item->window()->createTextureFromImage(image);
-    if (!tex) {
-        delete own;
-        return nullptr;
     }
     own->setTexture(tex);
     own->setFiltering(item->smooth() ? QSGTexture::Linear : QSGTexture::Nearest);

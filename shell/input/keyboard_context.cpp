@@ -194,11 +194,17 @@ void KeyboardContext::trackMove(qreal dx, qreal dy)
             item->setProperty("cursorPosition", pos);
         return;
     }
+    if (!qIsFinite(dx) || !qIsFinite(dy))
+        return;
     m_arrowCarry += dx * gain;   // однострочное поле (TextInput): стрелками
-    while (qAbs(m_arrowCarry) >= 9) {
+    int steps = 0;
+    while (m_tracking && qAbs(m_arrowCarry) >= 9 && steps < 64) {
         key(m_arrowCarry > 0 ? Qt::Key_Right : Qt::Key_Left);
         m_arrowCarry -= m_arrowCarry > 0 ? 9 : -9;
+        ++steps;
     }
+    if (steps >= 64)
+        m_arrowCarry = 0;
 }
 
 void KeyboardContext::trackEnd()

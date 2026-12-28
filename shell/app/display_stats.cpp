@@ -56,7 +56,7 @@ void DisplayStats::setRenderWidth(int width)
 
 void DisplayStats::attach(QQuickWindow *window)
 {
-    if (m_snapshot || !window)
+    if (m_snapshot || !window || m_meter.attached())
         return;   // цифры даёт свой драйвер экрана
     m_meter.attach(window);
     connect(&m_meter, &FrameMeter::spinChanged, this, &DisplayStats::spinChanged);

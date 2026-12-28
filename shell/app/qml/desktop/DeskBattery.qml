@@ -89,7 +89,7 @@ QtObject {
         running: b.live && (b.open || !b.plugged)
         repeat: true
         triggeredOnStart: true
-        onTriggered: naomiPhone.battery.call("Sample", [], s => { if (b) b.take(s) })
+        onTriggered: naomiPhone.battery.call("Sample", [], s => { if (b && s) b.take(s) })
     }
 
     function loadHistory() {

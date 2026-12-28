@@ -298,6 +298,8 @@ qint64 AppLauncher::launch(const QString &app, double scale, const QStringList &
 qint64 AppLauncher::run(const QString &app, const QString &program, double scale, const QStringList &args,
                          bool freeze)
 {
+    if (m_closing != Closing::No)
+        return -1;
     auto *proc = new QProcess(this);
     QProcessEnvironment env = m_env;
     if (scale > 0) {

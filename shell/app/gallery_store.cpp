@@ -208,7 +208,13 @@ private:
 
 GalleryStore::GalleryStore(QObject *parent) : QObject(parent)
 {
+    m_pool.setMaxThreadCount(1);
     QImageReader::setAllocationLimit(1024);   // большие снимки (до 1 ГБ в памяти при чтении) — читать
+}
+
+GalleryStore::~GalleryStore()
+{
+    m_pool.waitForDone();
 }
 
 QQmlImageProviderBase *GalleryStore::thumbProvider() { return new ThumbProvider; }
@@ -220,26 +226,21 @@ void GalleryStore::rescan()
     m_busy = true;
     emit busyChanged();
     const int rev = m_revision;
-    QPointer<GalleryStore> self(this);
-    QThreadPool::globalInstance()->start([self, rev] {
+    m_pool.start([this, rev] {
         QVector<Entry> found = scan();
-        if (!self)
-            return;
-        QMetaObject::invokeMethod(self, [self, rev, found] {
-            if (!self)
-                return;
-            self->m_busy = false;
-            emit self->busyChanged();
-            if (self->m_revision != rev) {
-                self->rescan();
+        QMetaObject::invokeMethod(this, [this, rev, found] {
+            m_busy = false;
+            emit busyChanged();
+            if (m_revision != rev) {
+                rescan();
                 return;
             }
-            if (found == self->m_items)
+            if (found == m_items)
                 return;
-            self->m_items = found;
-            self->m_videos = int(std::count_if(found.begin(), found.end(), [](const Entry &e) { return e.video; }));
-            ++self->m_revision;
-            emit self->changed();
+            m_items = found;
+            m_videos = int(std::count_if(found.begin(), found.end(), [](const Entry &e) { return e.video; }));
+            ++m_revision;
+            emit changed();
         }, Qt::QueuedConnection);
     });
 }

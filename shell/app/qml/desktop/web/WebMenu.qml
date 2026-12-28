@@ -37,9 +37,11 @@ FocusScope {
     function show(px, py, list) {
         items = list
         let x = px + 2, y = py + 2
-        if (y + height > bounds.height - 8)
-            y = py - 4 - height - 2
-        x = Math.max(DeskStyle.popGap, Math.min(x, bounds.width - 8 - width))
+        if (bounds) {
+            if (y + height > bounds.height - 8)
+                y = py - 4 - height - 2
+            x = Math.max(DeskStyle.popGap, Math.min(x, bounds.width - 8 - width))
+        }
         menu.x = x
         menu.y = Math.max(DeskStyle.popGap, y)
         open = true

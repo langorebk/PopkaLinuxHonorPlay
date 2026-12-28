@@ -154,7 +154,7 @@ Item {
             fillColor: "transparent"
             strokeColor: DeskStyle.amberA(DeskStyle.line)
             strokeWidth: 1
-            PathPolyline { path: DeskStyle.outline(0.5, 0.5, win.width - 1, win.height - 1, win.corner - 0.5) }
+            PathPolyline { path: DeskStyle.outline(0.5, 0.5, win.width - 1, win.height - 1, Math.max(0, win.corner - 0.5)) }
         }
     }
 

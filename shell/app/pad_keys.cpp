@@ -247,7 +247,10 @@ void PadKeys::openPads()
 void PadKeys::closePads()
 {
     for (auto it = m_pads.begin(); it != m_pads.end(); ++it) {
-        delete it->notifier;
+        if (it->notifier) {
+            it->notifier->setEnabled(false);
+            it->notifier->deleteLater();
+        }
         ioctl(it.key(), EVIOCGRAB, 0);
         ::close(it.key());
     }
@@ -311,10 +314,10 @@ void PadKeys::axis(Pad &pad, int code, int value)
     if (code == ABS_HAT0X || code == ABS_HAT0Y) {
         now = value < 0 ? -1 : value > 0 ? 1 : 0;
     } else if (code == ABS_Z || code == ABS_RZ) {   // курок: 0…1
-        const double v = double(value - lo) / (hi - lo);
+        const double v = (double(value) - double(lo)) / (double(hi) - double(lo));
         now = v > 0.5 ? 1 : v < 0.33 ? 0 : was;
     } else {   // стик: −1…1; между третью и половиной — как было (не дребезжит)
-        const double v = 2.0 * (value - lo) / (hi - lo) - 1.0;
+        const double v = 2.0 * (double(value) - double(lo)) / (double(hi) - double(lo)) - 1.0;
         now = std::abs(v) > 0.5 ? (v < 0 ? -1 : 1) : std::abs(v) < 0.33 ? 0 : was;
     }
     if (now == was)

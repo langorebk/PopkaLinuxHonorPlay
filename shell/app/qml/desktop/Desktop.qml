@@ -787,7 +787,7 @@ Item {
     }
     function startGame(game) {
         const args = naomiGames.command(game.path)
-        if (!args.length) {
+        if (!args.length || (game.system === "win" && args.length < 2)) {
             volumeOsd.showMessage("ИГРЫ", "ЭМУЛЯТОР НЕ СОБРАН", "tools/naomi cores")
             return
         }
@@ -1186,7 +1186,7 @@ Item {
     // туда уходит полоса Android окна «на весь экран» (AndroidMove.togglePanel), приложение — на всю видимую область.
     // Поднять окно выше экрана нельзя (Android не принимает отрицательных мест), поэтому экран выше видимого
     readonly property int androidHiddenPx: 64            // полоса Android — 42,7 dp, при плотности 240 — 64 пикселя
-    readonly property real androidHidden: androidHiddenPx / naomiDesk.scale   // она же в точках стола
+    readonly property real androidHidden: androidHiddenPx / Math.max(0.01, naomiDesk.scale)   // она же в точках стола
     readonly property size androidSize: Qt.size(Math.round(windows.width * naomiDesk.scale),
                                                 Math.round(windows.height * naomiDesk.scale) + androidHiddenPx)
     property size androidSent: Qt.size(0, 0)
@@ -1910,8 +1910,8 @@ Item {
     ShotThumb {
         id: shotThumb
         z: 1993   // поверх всего, как layer_osd
-        restX: Math.round((desk.width - 14) * naomiDesk.pixelScale) / naomiDesk.pixelScale - width   // THUMB_MARGIN
-        y: Math.round((DeskStyle.panelH + 14) * naomiDesk.pixelScale) / naomiDesk.pixelScale
+        restX: Math.round((desk.width - 14) * Math.max(0.01, naomiDesk.pixelScale)) / Math.max(0.01, naomiDesk.pixelScale) - width   // THUMB_MARGIN
+        y: Math.round((DeskStyle.panelH + 14) * Math.max(0.01, naomiDesk.pixelScale)) / Math.max(0.01, naomiDesk.pixelScale)
         onOpened: (path) => desk.openPreview(null, path)   // окном, как пробел в «Файлах»
     }
     ShotSelect {

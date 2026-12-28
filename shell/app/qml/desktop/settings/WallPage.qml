@@ -139,9 +139,10 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             onClicked: {
-                                if (tile.modelData.kind === "files")
-                                    page.sw.desk.openFiles(naomiFiles.home + "/Pictures")
-                                else if (!tile.on)
+                                if (tile.modelData.kind === "files") {
+                                    if (page.sw && page.sw.desk)
+                                        page.sw.desk.openFiles(naomiFiles.home + "/Pictures")
+                                } else if (!tile.on)
                                     naomiFiles.setWallpaper(tile.modelData.path)
                             }
                         }

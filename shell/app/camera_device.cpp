@@ -706,7 +706,12 @@ QSGNode *CameraView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         m_serial = serial - 1;
     }
     if (serial != m_serial) {
-        node->setTexture(window()->createTextureFromImage(img, QQuickWindow::TextureIsOpaque));
+        QSGTexture *tex = window()->createTextureFromImage(img, QQuickWindow::TextureIsOpaque);
+        if (!tex) {
+            delete node;
+            return nullptr;
+        }
+        node->setTexture(tex);
         m_serial = serial;
     }
     node->setRect(boundingRect());

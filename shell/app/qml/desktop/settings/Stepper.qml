@@ -14,7 +14,8 @@ Row {
     spacing: 8
 
     function go(dir) {
-        const v = Math.max(from, Math.min(to, (dir > 0 ? Math.floor(value / step + 1e-6) + 1 : Math.ceil(value / step - 1e-6) - 1) * step))
+        const st = Math.max(1, step)
+        const v = Math.max(from, Math.min(to, (dir > 0 ? Math.floor(value / st + 1e-6) + 1 : Math.ceil(value / st - 1e-6) - 1) * st))
         if (v !== value)
             moved(v)
     }

@@ -79,5 +79,5 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 
 - Prior commit `a18ee60`: **60 verified fixes** (`BUG_FIX_LOG.md`)
 - Session `1bca510..9c7a3f7`: **18 verified fixes** (`ShellView` crash, split/float exclusivity, `Recents` scrim/scroll/hold-timer, `VolumeOsd` auto-show, `Settings.location`, `wl_subsurface` 1/2.75 double-scale, `naomi-sandbox` DNS & warm resume, `SetHeroPhone` overlap, `start_popka.sh` `wpa_supplicant -u` guard, `cor-wifi.py` `p2p_disabled=1`, `charge.cpp` `qBound`, `sandbox_store.cpp` `beginBusy`/`--`/JSON, `camera_stub.cpp` `QSGNode`, `kernel v6` `CONFIG_BT_HCIVHCI=y`)
-- Current Wave 1-38 batch: **655 verified fixes** (prior 614 through Wave 35 + Wave 36 Pass 8C **+14** + Wave 37 Pass 8A **+12** + Wave 38 Pass 8B **+15** incl. P0 `apps/web/main.cpp` `WebStore` stack double-free fix, `apps/game/main.cpp` overflow/null guards, `term/main.cpp` ring/buffer caps & fd leak, `web_bridge`, `web_store`, `watchd/{proto,watch}`).
-- **Total verified & live-deployed: 733 real fixes** (zero padded/fake entries)
+- Current Wave 1-43 batch: **710 verified fixes** (prior 702 through Wave 42 + Wave 43 Pass 10C **+8**: `power.cpp` `goDark`/`attach`/overflow/`KeyRelease`, `web_settings.cpp` allow+3p, `main_mainline.cpp` `display()`, `app_launcher.cpp` `m_closing`, `display_stats.cpp` `m_meter.attached()`).
+- **Total verified & live-deployed: 788 real fixes** (zero padded/fake entries)

@@ -9,6 +9,7 @@
 
 #include <QObject>
 #include <QStringList>
+#include <QThreadPool>
 #include <QUrl>
 
 class WallpaperStore : public QObject
@@ -26,6 +27,7 @@ class WallpaperStore : public QObject
 
 public:
     explicit WallpaperStore(QObject *parent = nullptr);
+    ~WallpaperStore() override;
     QStringList pictures() const { return m_pictures; }
     QString base() const;
     QUrl current() const;
@@ -52,6 +54,7 @@ private:
     void save();
 
     QStringList m_pictures;
+    QThreadPool m_pool;
     QString m_crop;       // имя файла вырезки
     QString m_file;
     double m_cx = 0.5, m_cy = 0.5, m_scale = 1;

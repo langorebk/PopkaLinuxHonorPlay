@@ -45,12 +45,12 @@ Item {
         cable.call("SetEnabled", [on])
     }
     readonly property bool cableDiffers: available && cable.enabled !== netSettings.cable
-    onCableDiffersChanged: if (cableDiffers) Qt.callLater(() => { if (pop.cableDiffers) pop.cable.call("SetEnabled", [netSettings.cable]) })
+    onCableDiffersChanged: if (cableDiffers) Qt.callLater(() => { if (pop && pop.cableDiffers) pop.cable.call("SetEnabled", [netSettings.cable]) })
     property var errors: ({})   // ssid → почему не вышло (Failed)
     property string pending: "" // сеть, к которой только что начали подключаться отсюда (до ответа NetworkManager)
     property string sel: ""     // сеть, под строкой которой открыто поле пароля или кнопки
     property string mode: ""    // "" — ничего не открыто; password; actions
-    property var keysBack: null // у кого была клавиатура до поля пароля
+    property Item keysBack: null // у кого была клавиатура до поля пароля
 
     readonly property var nets: on ? wifi.networks : []
     // порядок — спокойный: служба сортирует по силе, а она пляшет от скана к скану, и строка уезжала из-под мыши.

@@ -148,7 +148,7 @@ Item {
                     Chart {
                         width: parent.width
                         height: 116
-                        readonly property real soft: page.cfg.soft
+                        readonly property real soft: Math.max(1, page.cfg.soft)
                         line: {
                             if (!page.cfg.smooth)
                                 return [[0, 0], [0, 1], [1, 1]]

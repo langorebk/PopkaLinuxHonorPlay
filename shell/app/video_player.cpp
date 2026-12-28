@@ -62,6 +62,8 @@ struct Reader {
             return false;
         pkt = av_packet_alloc();
         frame = av_frame_alloc();
+        if (!pkt || !frame)
+            return false;
         const int w = st->codecpar->width, h = st->codecpar->height;
         if (w <= 0 || h <= 0)
             return false;
@@ -69,9 +71,11 @@ struct Reader {
         out = QSize(std::max(2, int(w * k) & ~1), std::max(2, int(h * k) & ~1));
         if (const AVPacketSideData *sd = av_packet_side_data_get(st->codecpar->coded_side_data,
                                                                  st->codecpar->nb_coded_side_data,
-                                                                 AV_PKT_DATA_DISPLAYMATRIX)) {
+                                                                 AV_PKT_DATA_DISPLAYMATRIX);
+            sd && sd->data && sd->size >= 9 * sizeof(int32_t)) {
             const double a = av_display_rotation_get(reinterpret_cast<const int32_t *>(sd->data));
-            turn = ((int(std::lround(-a)) % 360) + 360) % 360 / 90 * 90;
+            if (std::isfinite(a))
+                turn = ((int(std::lround(-a)) % 360) + 360) % 360 / 90 * 90;
         }
         return true;
     }
@@ -136,6 +140,8 @@ struct Reader {
         if (!sws)
             return {};
         QImage img(out, QImage::Format_RGB32);
+        if (img.isNull())
+            return {};
         uint8_t *dst[4] = { img.bits(), nullptr, nullptr, nullptr };
         int lines[4] = { int(img.bytesPerLine()), 0, 0, 0 };
         sws_scale(sws, frame->data, frame->linesize, 0, frame->height, dst, lines);
@@ -366,7 +372,12 @@ QSGNode *VideoView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         m_shown = serial - 1;
     }
     if (serial != m_shown) {
-        node->setTexture(window()->createTextureFromImage(img, QQuickWindow::TextureIsOpaque));
+        QSGTexture *tex = window()->createTextureFromImage(img, QQuickWindow::TextureIsOpaque);
+        if (!tex) {
+            delete node;
+            return nullptr;
+        }
+        node->setTexture(tex);
         m_shown = serial;
     }
     // картинка целиком, с полями

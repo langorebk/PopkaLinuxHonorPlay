@@ -30,7 +30,7 @@ Item {
 
     Timer {
         interval: 2000
-        running: page.visible
+        running: page.visible && naomiStream.connected && !naomiStream.deskAway
         repeat: true
         triggeredOnStart: true
         onTriggered: naomiPhone.battery.call("Sample", [], s => { if (page && page.alive && s) page.sample = s })

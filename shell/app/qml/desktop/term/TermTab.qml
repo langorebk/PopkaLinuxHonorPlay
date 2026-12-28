@@ -41,7 +41,7 @@ Item {
     Text {
         visible: !tab.renaming && width > 8
         x: 34
-        width: (tab.hovered && tab.closable ? tab.closeX - 4 : tab.width - 12) - x
+        width: Math.max(0, (tab.hovered && tab.closable ? tab.closeX - 4 : tab.width - 12) - x)
         height: tab.height
         verticalAlignment: Text.AlignVCenter
         text: tab.info.label
@@ -60,7 +60,7 @@ Item {
     Rectangle {   // открытая — черта снизу
         visible: tab.isActive && !tab.renaming
         x: 12; y: tab.height - 5
-        width: tab.width - 24; height: 2
+        width: Math.max(0, tab.width - 24); height: 2
         color: DeskStyle.amber
     }
 
@@ -68,14 +68,14 @@ Item {
     Rectangle {
         visible: tab.renaming
         x: 30; y: 4
-        width: tab.width - 34; height: tab.height - 8
+        width: Math.max(0, tab.width - 34); height: tab.height - 8
         color: DeskStyle.amberA(0.09)
         border.width: 1
         border.color: DeskStyle.amberA(0.45)
         TextInput {
             id: field
             x: 6
-            width: parent.width - 12
+            width: Math.max(0, parent.width - 12)
             height: parent.height
             verticalAlignment: TextInput.AlignVCenter
             clip: true

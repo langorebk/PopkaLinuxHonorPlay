@@ -6,12 +6,12 @@ import ".."
 
 Item {
     id: d
-    property var info                     // {id, name, received, total, state, path}
+    property var info: ({ id: -1, name: "", received: 0, total: 0, state: "", path: "" })                     // {id, name, received, total, state, path}
     signal activated()
-    readonly property bool done: info.state === "completed"
-    readonly property bool failed: info.state === "interrupted"
-    readonly property string label: d.done || d.failed ? info.name
-        : (info.total > 0 ? Math.floor(100 * info.received / info.total) : 0) + "%  " + info.name
+    readonly property bool done: !!info && info.state === "completed"
+    readonly property bool failed: !!info && info.state === "interrupted"
+    readonly property string label: !info ? "" : d.done || d.failed ? (info.name || "")
+        : (info.total > 0 ? Math.floor(100 * (info.received || 0) / info.total) : 0) + "%  " + (info.name || "")
     FontMetrics { id: fm; font.family: DeskStyle.mono; font.pixelSize: 12 }
     width: Math.min(DeskStyle.webDownloadW, Math.ceil(13 + 12 + 8 + fm.advanceWidth(label) + 10))
     height: DeskStyle.appH
@@ -34,7 +34,7 @@ Item {
     }
     Text {
         x: 33
-        width: d.width - 10 - x
+        width: Math.max(0, d.width - 10 - x)
         height: d.height
         verticalAlignment: Text.AlignVCenter
         text: d.label

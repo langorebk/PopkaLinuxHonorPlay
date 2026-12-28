@@ -1052,7 +1052,7 @@ DeskWindow {
             width: parent.width - 32
             height: parent.height
             readonly property real starW: files.trash ? 0 : 52
-            readonly property real nameW: width - 170 - 170 - 110 - starW
+            readonly property real nameW: Math.max(80, width - 170 - 170 - 110 - starW)
             // Столбцы: ширина имени — от окна, остальные постоянные (ТИП 170, СОЗДАН 170, РАЗМЕР 110). Модель шапки —
             // постоянный список, место — от nameW: было — массив объектов от ширины, и при каждом шаге растягивания
             // окна Repeater шапки пересоздавал все 4 столбца (со значком-фигурой), а строки пересчитывали привязки к
@@ -1175,7 +1175,7 @@ DeskWindow {
                         id: rowName
                         visible: !row.editing
                         x: 12 + 33 + 10
-                        width: listBox.nameW - x - 12
+                        width: Math.max(0, listBox.nameW - x - 12)
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.name
                         elide: Text.ElideMiddle
@@ -1186,7 +1186,7 @@ DeskWindow {
                     Loader {
                         active: row.editing
                         x: rowName.x - 7
-                        width: listBox.nameW - x - 8
+                        width: Math.max(0, listBox.nameW - x - 8)
                         anchors.verticalCenter: parent.verticalCenter
                         sourceComponent: RenameField { name: row.name; isDir: row.isDir }
                     }

@@ -40,7 +40,7 @@ Item {
         visible: width > 10
         height: tab.height
         verticalAlignment: Text.AlignVCenter
-        text: tab.st.tabLabel(tab.info)
+        text: tab.st ? tab.st.tabLabel(tab.info) : ""
         elide: Text.ElideRight
         font.family: DeskStyle.mono
         font.pixelSize: 13
@@ -49,7 +49,7 @@ Item {
 
     // черта: открыта — сплошная; грузится — бегущий отрезок 40 %; догрузилась — растекается и гаснет
     Item {
-        readonly property var ln: tab.st.line(tab.info, tab.isActive)
+        readonly property var ln: tab.st ? tab.st.line(tab.info, tab.isActive) : null
         x: 12; y: tab.height - 5
         width: tab.width - 24; height: 2
         clip: true
@@ -97,7 +97,7 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
         onPressed: (m) => {
-            if (tab.info.id === -2)
+            if (!tab.st || tab.info.id === -2)
                 return   // ждём вкладку от браузера
             // крестик ловит щелчок всегда, даже невидимый (как у bcdesk)
             if (m.button === Qt.LeftButton && tab.closable && m.x >= tab.closeX && m.x < tab.closeX + 20)

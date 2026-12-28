@@ -81,6 +81,7 @@ Cut cut(const QString &file, double cx, double cy, double scale, int screenW, in
 
 WallpaperStore::WallpaperStore(QObject *parent) : QObject(parent)
 {
+    m_pool.setMaxThreadCount(1);
     QSettings conf(confPath(), QSettings::IniFormat);
     m_crop = conf.value("crop").toString();
     m_file = conf.value("file").toString();
@@ -91,6 +92,11 @@ WallpaperStore::WallpaperStore(QObject *parent) : QObject(parent)
     if (!m_crop.isEmpty() && !QFile::exists(cropDir() + "/" + m_crop))
         m_crop.clear();
     rescan();
+}
+
+WallpaperStore::~WallpaperStore()
+{
+    m_pool.waitForDone();
 }
 
 QString WallpaperStore::base() const { return QUrl::fromLocalFile(sourceDir() + "/").toString(); }
@@ -121,14 +127,10 @@ void WallpaperStore::apply(const QString &file, double cx, double cy, double sca
         return;
     m_busy = true;
     emit busyChanged();
-    QPointer<WallpaperStore> self(this);
-    QThreadPool::globalInstance()->start([self, file, cx, cy, scale, screenW, screenH] {
+    m_pool.start([this, file, cx, cy, scale, screenW, screenH] {
         const Cut c = cut(file, cx, cy, scale, screenW, screenH);
-        if (!self)
-            return;
-        QMetaObject::invokeMethod(self, [self, c, file, cx, cy, scale] {
-            if (self)
-                self->done(c.name, file, cx, cy, scale, c.info);
+        QMetaObject::invokeMethod(this, [this, c, file, cx, cy, scale] {
+            done(c.name, file, cx, cy, scale, c.info);
         }, Qt::QueuedConnection);
     });
 }

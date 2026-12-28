@@ -421,6 +421,8 @@ QSize DesktopScreen::frameSize(QSize logical, double scale)
 
 void DesktopScreen::setGeometry(QSize logical, double scale)
 {
+    if (logical.width() <= 0 || logical.height() <= 0 || scale <= 0.0 || !std::isfinite(scale))
+        return;
     if (logical == m_logical && scale == m_dpr)
         return;
     const bool rescaled = scale != m_dpr;
@@ -642,7 +644,8 @@ bool DesktopScreen::captureNext(const QRect &pixels, std::function<void(QImage)>
 // своим ходом, в миг его кадра (afterSynchronizing — в потоке отрисовки, шаг — следом, в потоке интерфейса, как у Qt).
 void DesktopScreen::setClock(bool own)
 {
-    QAnimationDriver *qt = QSGRenderLoop::instance()->animationDriver();
+    auto *loop = QSGRenderLoop::instance();
+    QAnimationDriver *qt = loop ? loop->animationDriver() : nullptr;
     if (own == m_ownClock || !qt)
         return;
     m_ownClock = own;

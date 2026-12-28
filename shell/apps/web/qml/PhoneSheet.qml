@@ -33,7 +33,7 @@ Item {
             Qt.inputMethod.hide()
         current = null
         q.done(ok, text)
-        if (queue.length > 0) {
+        if (current === null && queue.length > 0) {
             const next = queue[0]
             queue = queue.slice(1)
             show(next)

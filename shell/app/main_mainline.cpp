@@ -194,7 +194,8 @@ int main(int argc, char **argv)
         (new QWaylandViewporter(compositor))->initialize();
         // касания — программам в самом начале кадра (как в main.cpp)
         QObject::connect(window, &QQuickWindow::beforeSynchronizing, compositor, [compositor] {
-            wl_display_flush_clients(compositor->display());
+            if (auto *dpy = compositor->display())
+                wl_display_flush_clients(dpy);
         }, Qt::DirectConnection);
     }
 

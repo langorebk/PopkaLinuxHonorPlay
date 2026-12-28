@@ -9,6 +9,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVector>
 
@@ -33,6 +34,7 @@ public:
     };
 
     explicit GalleryStore(QObject *parent = nullptr);
+    ~GalleryStore() override;
     int count() const { return m_items.size(); }
     int photos() const { return m_items.size() - m_videos; }
     int videos() const { return m_videos; }
@@ -55,6 +57,7 @@ signals:
 
 private:
     QVector<Entry> m_items;
+    QThreadPool m_pool;
     int m_videos = 0;
     int m_revision = 0;
     bool m_busy = false;

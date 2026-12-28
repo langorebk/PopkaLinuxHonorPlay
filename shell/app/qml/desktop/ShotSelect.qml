@@ -64,7 +64,7 @@ MouseArea {
     onCanceled: pulling = false
 
     // Рамка — в пикселях кадра (то же округление, что у снимка: round(x·s)): каждая сторона — ровно один пиксель
-    readonly property real s: naomiDesk.pixelScale   // как сцена ложится в кадр (DesktopScreen::pixelScale)
+    readonly property real s: Math.max(0.01, naomiDesk.pixelScale)   // как сцена ложится в кадр (DesktopScreen::pixelScale)
     readonly property int px0: Math.round(box.x * s)
     readonly property int py0: Math.round(box.y * s)
     readonly property int px1: Math.round((box.x + box.width) * s)

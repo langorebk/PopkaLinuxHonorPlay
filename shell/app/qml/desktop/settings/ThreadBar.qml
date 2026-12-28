@@ -17,7 +17,7 @@ Item {
     readonly property real thumbY: room > 0 ? (height - thumbH) * flick.contentY / room : 0
     readonly property bool overThumb: area.containsMouse && area.mouseY >= thumbY && area.mouseY <= thumbY + thumbH
     readonly property bool held: area.pressed && area.grab >= 0
-    function scrollTo(y) { flick.contentY = Math.max(0, Math.min(room, y)) }
+    function scrollTo(y) { if (!flick) return; flick.contentY = Math.max(0, Math.min(room, y)) }
 
     Rectangle {
         readonly property bool wide: t.overThumb || t.held

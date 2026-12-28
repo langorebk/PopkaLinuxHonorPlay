@@ -27,7 +27,7 @@ Item {
     }
     Timer {
         interval: 60000
-        running: page.visible
+        running: page.visible && naomiStream.connected && !naomiStream.deskAway
         repeat: true
         triggeredOnStart: true
         onTriggered: page.load()

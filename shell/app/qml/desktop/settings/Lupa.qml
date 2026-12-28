@@ -10,8 +10,8 @@ Item {
     property real frameK: 1.5   // пикселей кадра в точке стола
     property real monK: 1.6     // пикселей монитора в точке стола
     readonly property int zoom: 3
-    readonly property int mw: Math.ceil(width / zoom)    // пикселей монитора в лупе
-    readonly property int mh: Math.ceil(height / zoom)
+    readonly property int mw: Math.max(1, Math.ceil(width / zoom))    // пикселей монитора в лупе
+    readonly property int mh: Math.max(1, Math.ceil(height / zoom))
     clip: true
 
     Item {   // в пикселях кадра: точка стола — frameK

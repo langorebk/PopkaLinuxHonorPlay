@@ -14,7 +14,7 @@ FocusScope {
     signal dismissed()
     signal opened(string url)
     width: DeskStyle.webMenuW
-    readonly property var items: st.bookmarks
+    readonly property var items: st ? st.bookmarks : []
     readonly property int shown: Math.min(items.length, DeskStyle.webBookmarksRows)
     readonly property real rowsBottom: items.length === 0 ? 40 + 36 - 6
                                      : 40 + shown * 40 - 6 + (items.length > shown ? 20 + 6 : 0)
@@ -62,7 +62,7 @@ FocusScope {
     function begin(id) {
         commit()
         editing = id
-        st.renaming = id
+        if (st) st.renaming = id
     }
     function commit() {
         if (editing < 0)
@@ -75,7 +75,7 @@ FocusScope {
     }
     function cancel() {
         editing = -1
-        st.renaming = -1
+        if (st) st.renaming = -1
         list.forceActiveFocus()
     }
     Keys.onEscapePressed: editing >= 0 ? cancel() : close()

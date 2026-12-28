@@ -73,6 +73,8 @@ QByteArray convert(QByteArray line)
     for (const QByteArray &raw : options) {
         const QByteArray o = raw.trimmed().toLower();
         if (o == "third-party" || o == "3p") {
+            if (allow)
+                return {};
             third = true;
         } else if (!typeName(o).isEmpty()) {
             types << typeName(o);

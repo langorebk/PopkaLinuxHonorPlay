@@ -165,7 +165,6 @@ void save(Session &s)
     s.saveAt = 0;
     if (!s.dirty)
         return;
-    s.dirty = false;
     mkdirs(g_dir);
     const std::string path = logPath(s.id), tmp = path + ".tmp";
     const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
@@ -186,8 +185,8 @@ void save(Session &s)
         off += size_t(w);
     }
     close(fd);
-    if (ok)
-        rename(tmp.c_str(), path.c_str());
+    if (ok && rename(tmp.c_str(), path.c_str()) == 0)
+        s.dirty = false;
     else
         unlink(tmp.c_str());
 }
@@ -271,8 +270,10 @@ bool spawn(Session &s, int cols, int rows)
         std::string dir = expand(s.cwd);
         if (chdir(dir.c_str()) != 0) {
             dir = g_home;
-            if (chdir(dir.c_str()) != 0)
+            if (chdir(dir.c_str()) != 0) {
                 dir = "/";
+                (void)chdir("/");
+            }
         }
         // окружение программ оболочки телефона (служба могла запуститься и от неё) — не им
         for (const char *v : {"QT_QPA_PLATFORM", "QT_QPA_EGLFS_INTEGRATION", "QT_QPA_EGLFS_HIDECURSOR", "QT_PLUGIN_PATH",
@@ -358,9 +359,16 @@ void finish(Session &s)
 {
     if (s.fd >= 0) {
         char buf[65536];
-        ssize_t n;
-        while ((n = read(s.fd, buf, sizeof buf)) > 0)
-            sendData(s.id, buf, size_t(n));
+        for (int i = 0; i < 4; ++i) {
+            const ssize_t n = read(s.fd, buf, sizeof buf);
+            if (n > 0) {
+                sendData(s.id, buf, size_t(n));
+                continue;
+            }
+            if (n < 0 && errno == EINTR)
+                continue;
+            break;
+        }
         close(s.fd);
         s.fd = -1;
     }

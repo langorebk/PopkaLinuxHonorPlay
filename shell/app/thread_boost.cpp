@@ -8,6 +8,7 @@
 #include <QDBusServiceWatcher>
 #include <QDir>
 #include <QFile>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QTimer>
 
@@ -108,11 +109,11 @@ void boostDisplayThreads(QQuickWindow *window)
             askAsync(window, tid, [window, tid](bool ok) {
                 if (ok)
                     return;
-                auto *back = new QDBusServiceWatcher(QStringLiteral("org.naomi.Phone"), QDBusConnection::systemBus(),
+                QPointer<QDBusServiceWatcher> back = new QDBusServiceWatcher(QStringLiteral("org.naomi.Phone"), QDBusConnection::systemBus(),
                                                      QDBusServiceWatcher::WatchForRegistration, window);
                 QObject::connect(back, &QDBusServiceWatcher::serviceRegistered, window, [window, back, tid] {
                     askAsync(window, tid, [back](bool ok2) {
-                        if (ok2)
+                        if (ok2 && back)
                             back->deleteLater();
                     });
                 });

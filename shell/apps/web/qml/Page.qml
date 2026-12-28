@@ -40,7 +40,10 @@ WebEngineView {
     readonly property bool frozen: browser.frozen
     readonly property bool shown: tabId === browser.activeId
     visible: shown && !frozen
-    onFrozenChanged: Qt.callLater(applyLifecycle)
+    onFrozenChanged: {
+        if (!frozen) applyLifecycle()
+        else Qt.callLater(applyLifecycle)
+    }
     // Фоновая вкладка засыпает (docs/WEB.md, «Фоновые вкладки»): скрыта 2 минуты, звука нет и движок не против
     // (recommendedState — не Active: нет загрузки, отладчика и т. п.) — Frozen: скрипты и таймеры сайта стоят (такая
     // ела ~1/6 ядра), место на странице и вход целы; открыли — сразу Active. Движок не согласен — спросить снова позже
@@ -155,9 +158,17 @@ WebEngineView {
         }
     }
     // процесс страницы упал — грузим заново (у Chrome — «Опаньки», здесь просто снова)
+    property int crashCount: 0
+    property double crashWindowAt: 0
     onRenderProcessTerminated: (status, code) => {
-        if (status !== WebEngineView.NormalTerminationStatus)
-            reloadLater.start()
+        if (status !== WebEngineView.NormalTerminationStatus) {
+            const now = Date.now()
+            if (now - crashWindowAt > 15000) { crashWindowAt = now; crashCount = 0 }
+            if (++crashCount <= 3) {
+                reloadLater.interval = 500 * crashCount
+                reloadLater.start()
+            }
+        }
     }
     Timer { id: reloadLater; interval: 500; onTriggered: view.reload() }
 }

@@ -170,9 +170,9 @@ Power::Power()
     m_powerKey = m_settings.value("display/powerKey", "lock").toString();
     m_aodDeep = m_settings.value("display/aodDeep", true).toBool();
     const QByteArray env = qgetenv("NAOMI_SCREEN_TIMEOUT");
-    m_timeoutSec = env.isEmpty() ? m_settings.value("display/timeout", 60).toInt() : env.toInt();
+    m_timeoutSec = qBound(0, env.isEmpty() ? m_settings.value("display/timeout", 60).toInt() : env.toInt(), 86400);
     if (const QByteArray deep = qgetenv("NAOMI_AOD_DEEP"); !deep.isEmpty())
-        m_deepSec = qMax(0, deep.toInt());
+        m_deepSec = qBound(0, deep.toInt(), 86400);
     m_deepTimer.setSingleShot(true);
     connect(&m_deepTimer, &QTimer::timeout, this, &Power::enterDeep);
 
@@ -228,6 +228,8 @@ void Power::readFingerIrq()
 
 void Power::attach(QWindow *window)
 {
+    if (!window)
+        return;
     window->installEventFilter(this);
     m_window = qobject_cast<QQuickWindow *>(window);
     m_offFallback.setSingleShot(true);
@@ -390,6 +392,11 @@ void Power::goDark(int fullMs)
         return;
     }
     m_toOff = true;
+    m_toAod = false;
+    m_aodRunning = false;
+    m_dawn = false;
+    m_debounce.stop();
+    m_ramp.stop();
     m_idle.stop();
     fadeTo(1, fullMs);
 }
@@ -523,7 +530,7 @@ void Power::setScreen(Screen screen)
     }
     if (screen == Screen::On) {
         userActivity();
-    } else if (screen == Screen::Off && m_aodAmount > 0) {   // из AOD — совсем: включат с прежней яркостью
+    } else if (screen == Screen::Off && (m_aodAmount > 0 || m_toAod || m_aodRunning)) {   // из AOD — совсем: включат с прежней яркостью
         m_aodRunning = false;
         m_toAod = false;
         m_dawn = false;
@@ -835,8 +842,10 @@ bool Power::eventFilter(QObject *, QEvent *event)
         userActivity();
         break;
     }
-    case QEvent::KeyRelease:
-        return volumeDirection(static_cast<QKeyEvent *>(event)) != 0;
+    case QEvent::KeyRelease: {
+        auto *key = static_cast<QKeyEvent *>(event);
+        return key->key() == Qt::Key_PowerOff || key->nativeScanCode() == kXkbPowerOff || volumeDirection(key) != 0;
+    }
     case QEvent::TouchBegin:
         // Экран погашен, а контроллер касаний не спит (у Pixel 5 он засыпал вместе с панелью): касания по тёмному
         // экрану интерфейсу не идут; будят кнопка питания и двойное касание

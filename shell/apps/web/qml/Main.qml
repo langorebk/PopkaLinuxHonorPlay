@@ -212,8 +212,12 @@ Window {
         if (i < 0)
             return
         if (tabs[i].view.draft) {
-            if (tabs.length > 1)
-                activate(tab(draftFrom) ? draftFrom : tabs[i > 0 ? i - 1 : 1].id)
+            if (tabs.length > 1) {
+                if (tabs[i].id === activeId)
+                    activate(tab(draftFrom) ? draftFrom : tabs[i > 0 ? i - 1 : 1].id)
+                else
+                    dropDraft(tabs[i])
+            }
             return
         }
         if (tabs.length === 1)
@@ -267,8 +271,10 @@ Window {
     function cycle(step) {
         if (tabs.length < 2)
             return
+        const n = tabs.length
         const i = indexOf(activeId)
-        activate(tabs[(i + step + tabs.length) % tabs.length].id)
+        const s = ((Number(step) || 0) % n + n) % n
+        activate(tabs[((i < 0 ? 0 : i) + s) % n].id)
     }
 
     function setFullscreen(id) {

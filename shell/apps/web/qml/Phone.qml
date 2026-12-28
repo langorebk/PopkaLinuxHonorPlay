@@ -158,9 +158,17 @@ Window {
             if (u.startsWith("http"))
                 conf.lastUrl = u
         }
+        property int crashCount: 0
+        property double crashWindowAt: 0
         onRenderProcessTerminated: (status, code) => {
-            if (status !== WebEngineView.NormalTerminationStatus)
-                reloadLater.start()
+            if (status !== WebEngineView.NormalTerminationStatus) {
+                const now = Date.now()
+                if (now - crashWindowAt > 15000) { crashWindowAt = now; crashCount = 0 }
+                if (++crashCount <= 3) {
+                    reloadLater.interval = 500 * crashCount
+                    reloadLater.start()
+                }
+            }
         }
     }
     Timer { id: reloadLater; interval: 500; onTriggered: view.reload() }
@@ -447,7 +455,8 @@ Window {
             anchors.topMargin: picker.browse ? 0 : 8
             height: 44
             readonly property url rootDir: picker.browse ? picker.downloads : picker.home
-            readonly property bool canUp: !picker.same(files.folder, rootDir) && String(files.folder).startsWith(String(rootDir))
+            readonly property string rootPrefix: String(rootDir).replace(/\/+$/, "") + "/"
+            readonly property bool canUp: !picker.same(files.folder, rootDir) && String(files.folder).startsWith(rootPrefix)
             Text {
                 id: upIcon
                 anchors.left: parent.left; anchors.leftMargin: 18
@@ -652,10 +661,11 @@ Window {
         const t = text.trim()
         if (t === "")
             return
-        if (/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^[^\/]+:\d/.test(t) || t.startsWith("about:"))
+        if (/^(https?|file|about|data|chrome|view-source):/i.test(t) || /^[a-z][a-z0-9+.-]*:\/\//i.test(t))
             view.url = t
-        else if (!/\s/.test(t) && /^[^\/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(t) || /^localhost(:\d+)?(\/.*)?$/.test(t)
-                 || /^[^\/\s]+:\d+(\/.*)?$/.test(t))
+        else if (!/\s/.test(t) && (/^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?([\/?#].*)?$/i.test(t)))
+            view.url = "http://" + t
+        else if (!/\s/.test(t) && /^[^\/?#]+\.[a-z\u0400-\u04ff]{2,}(:\d+)?([\/?#].*)?$/i.test(t))
             view.url = "https://" + t
         else
             view.url = searchUrl + encodeURIComponent(t)
