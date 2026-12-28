@@ -31,7 +31,7 @@ SetPage {
 
     property string armed: ""        // что ждёт второго касания: "install", "reboot", "rollback"
     function confirm(what, act) {
-        if (armed === what) { armed = ""; act() }
+        if (armed === what) { armed = ""; armTimer.stop(); act() }
         else { armed = what; armTimer.restart() }
     }
     Timer { id: armTimer; interval: 4000; onTriggered: page.armed = "" }

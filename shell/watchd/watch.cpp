@@ -229,7 +229,10 @@ void Watch::onProps(const QDBusMessage &msg)
         return;
     }
     if (iface == CHAR_IFACE) {
-        QVariantMap &c = m_chars[path];
+        auto it = m_chars.find(path);
+        if (it == m_chars.end())
+            return;
+        QVariantMap &c = it.value();
         for (auto it = changed.cbegin(); it != changed.cend(); ++it)
             c[it.key()] = it.value();
         // BlueZ помнит подписку и сам ставит её при новом подключении — отчёт может прийти раньше, чем начался обмен
@@ -247,7 +250,10 @@ void Watch::onProps(const QDBusMessage &msg)
     }
     if (iface != DEVICE_IFACE)
         return;
-    QVariantMap &d = m_devs[path];
+    auto dit = m_devs.find(path);
+    if (dit == m_devs.end())
+        return;
+    QVariantMap &d = dit.value();
     for (auto it = changed.cbegin(); it != changed.cend(); ++it)
         d[it.key()] = it.value();
     for (const QString &k : plain(msg.arguments().value(2)).toStringList())

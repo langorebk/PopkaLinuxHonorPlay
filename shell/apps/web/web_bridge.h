@@ -42,5 +42,6 @@ private:
     QLocalSocket *m_socket;
     QTimer m_retry;
     bool m_fullscreen = false;
+    bool m_discarding = false;
     int m_cursor = -1;   // последняя форма курсора, что ушла столу (Qt::CursorShape)
 };

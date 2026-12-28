@@ -49,9 +49,7 @@ Item {
         UniformAnimator { id: outMorph; target: fx; uniform: "morph"; to: 0; easing.type: Easing.InOutCubic }
     }
 
-    onVisibleChanged: if (!visible) { enter.stop(); leave.stop() } else if (busy) { enter.start() }
-    onOpacityChanged: if (opacity <= 0) { enter.stop(); leave.stop() } else if (busy && !enter.running && visible) { enter.start() }
-    onBusyChanged: {
+    function sync() {
         enter.stop()
         leave.stop()
         if (!visible || opacity <= 0) {
@@ -77,4 +75,8 @@ Item {
             leave.start()
         }
     }
+    Component.onCompleted: sync()
+    onVisibleChanged: sync()
+    onOpacityChanged: sync()
+    onBusyChanged: sync()
 }

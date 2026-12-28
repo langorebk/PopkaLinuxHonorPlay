@@ -36,7 +36,7 @@ Item {
         Rectangle {
             x: c.flip ? c.toX : Theme.pageMargin
             y: c.lineY
-            width: c.flip ? c.parent.width - Theme.pageMargin - c.toX : c.toX - Theme.pageMargin
+            width: Math.max(0, c.flip ? hero.width - Theme.pageMargin - c.toX : c.toX - Theme.pageMargin)
             height: 1
             color: Theme.dim
         }
@@ -115,15 +115,16 @@ Item {
         width: hero.width - 2 * Theme.pageMargin
         height: 70
         readonly property real t1: hero.nowS
+        readonly property var logList: hero.log || []
         readonly property real t0: {
             let first = t1
-            for (const pt of hero.log) first = Math.min(first, pt.t)
+            for (const pt of logList) first = Math.min(first, pt.t)
             return t1 - Math.min(4 * 86400, Math.max(86400, t1 - first))
         }
         Rectangle { y: chart.height; width: chart.width; height: 1; color: Theme.surfaceHigh }
         Rectangle { y: chart.height * 0.8; width: chart.width; height: 1; color: "#2a1b17" }   // 20 %
         Repeater {
-            model: hero.log
+            model: chart.logList
             delegate: Rectangle {
                 required property var modelData
                 visible: modelData.t >= chart.t0
@@ -136,7 +137,7 @@ Item {
             }
         }
         Caps {
-            visible: hero.log.length > 0
+            visible: chart.logList.length > 0
             y: chart.height + 6
             text: {
                 const h = Math.round((chart.t1 - chart.t0) / 3600)
@@ -145,7 +146,7 @@ Item {
             font.pixelSize: 10
         }
         Caps {
-            visible: hero.log.length > 0
+            visible: chart.logList.length > 0
             anchors.right: parent.right
             y: chart.height + 6
             text: Lang.t("сейчас", "now")
@@ -154,7 +155,7 @@ Item {
         Caps {
             anchors.horizontalCenter: parent.horizontalCenter
             y: chart.height + 6
-            visible: hero.log.length === 0
+            visible: chart.logList.length === 0
             text: Lang.t("заряд по визитам — появится после первого", "charge by visit — after the first one")
             font.pixelSize: 10
         }

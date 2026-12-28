@@ -29,10 +29,19 @@ QtObject {
     property double got: 0              // когда пришли данные, мс
     property double asked: 0            // когда спросили в последний раз, мс
     property bool busy: false
+    property var activeXhr: null
 
     function touch() {
         const now = Date.now()
-        if (!hasPlace || busy) return
+        if (!hasPlace) return
+        if (busy) {
+            if (now - asked > 30000) {
+                busy = false
+                if (activeXhr) { try { activeXhr.abort() } catch (e) {} activeXhr = null }
+            } else {
+                return
+            }
+        }
         if (data && now - got < 30 * 60 * 1000) return
         if (now - asked < 2 * 60 * 1000) return   // нет связи — не чаще раза в 2 минуты
         fetch()
@@ -40,12 +49,15 @@ QtObject {
     property int fetchN: 0
     function fetch() {
         if (!hasPlace) return
+        if (activeXhr) { try { activeXhr.abort() } catch (e) {} activeXhr = null }
         const n = ++fetchN
         busy = true
         asked = Date.now()
         const x = new XMLHttpRequest()
+        activeXhr = x
         x.onreadystatechange = () => {
             if (x.readyState !== XMLHttpRequest.DONE || n !== fetchN) return
+            activeXhr = null
             busy = false
             if (x.status !== 200) return
             try {
@@ -74,7 +86,7 @@ QtObject {
     // поиск места: done(list) — [{name, zip, lat, lon, where}]; where — область и страна для подписи
     property int searchN: 0
     function search(q, done) {
-        q = q.trim()
+        q = (q ?? "").trim()
         const n = ++searchN
         if (q.length < 2) { done([]); return }
         const out = [], zip = /^\d{5}$/.test(q) ? q : ""
@@ -145,6 +157,7 @@ QtObject {
     }
     // фаза луны: 0 — новолуние, 0,5 — полнолуние (от новолуния 6 января 2000, 18:14 UTC; синодический месяц)
     function moonPhase(d) {
+        if (!d || isNaN(d.getTime())) return 0.5
         const syn = 29.530588853
         let p = ((d.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % syn / syn
         return p < 0 ? p + 1 : p
@@ -157,7 +170,7 @@ QtObject {
         for (let y = 0; y < 12; y++) g.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
         const put = (pts, v) => pts.forEach(p => { g[p[1]][p[0]] = v })
         const disk = (cx, cy, R, moon) => {
-            let ph = phase
+            let ph = isFinite(phase) ? phase : 0.5
             const il = (1 - Math.cos(2 * Math.PI * ph)) / 2
             if (il < 0.28) ph = ph <= 0.5 ? 0.18 : 0.82   // тонкий серп точками не виден
             for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) {

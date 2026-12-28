@@ -16,7 +16,8 @@ SetPage {
     property real nowS: Date.now() / 1000
     property bool confirmForget: false
     readonly property int seenFreshS: 4200
-    onVisibleChanged: { nowS = Date.now() / 1000; confirmForget = false; if (!visible && w && w.state === "searching") w.call("StopSearch") }
+    onVisibleChanged: { nowS = Date.now() / 1000; confirmForget = false; if (!visible) { forgetTimer.stop(); if (w && w.state === "searching") w.call("StopSearch") } }
+    Component.onDestruction: forgetTimer.stop()
     Connections { target: (naomiPhone && naomiPhone.watch) ? naomiPhone.watch : null; function onLastSeenChanged() { page.nowS = Date.now() / 1000 } }
     Timer {   // «N мин назад» — раз в минуту, пока страница на экране
         interval: 60000

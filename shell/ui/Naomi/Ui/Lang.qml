@@ -31,8 +31,9 @@ QtObject {
 
     // слово после числа: «1 пакет, 2 пакета, 5 пакетов» / «1 package, 2 packages»
     function n(count, one, few, many, engOne, engMany) {
-        if (en) return count === 1 ? engOne : engMany
-        const d = count % 10, h = count % 100
+        const abs = Math.abs(count)
+        if (en) return abs === 1 ? engOne : engMany
+        const d = abs % 10, h = abs % 100
         return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many
     }
 
@@ -48,7 +49,7 @@ QtObject {
         return en ? monthsEn[d.getMonth()] + " " + d.getDate() : d.getDate() + " " + monthsRu[d.getMonth()]
     }
     // то же по времени в секундах (так его отдаёт служба naomid)
-    function day(sec) { return isFinite(sec) ? date(new Date(sec * 1000)) : "" }
+    function day(sec) { return sec != null && isFinite(sec) ? date(new Date(sec * 1000)) : "" }
     // «среда · 2 декабря» / «Wednesday · December 2»
     function longDate(d) {
         if (!d || isNaN(d.getTime())) return ""

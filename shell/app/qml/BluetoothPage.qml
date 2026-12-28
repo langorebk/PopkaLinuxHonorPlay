@@ -165,7 +165,7 @@ Item {
         Scroll {
             y: power.height
             width: parent.width
-            height: parent.height - power.height
+            height: Math.max(0, parent.height - power.height)
             clip: true
             contentHeight: lists.height
             Column {
@@ -279,7 +279,7 @@ Item {
                 SetButton {
                     visible: root.sheetMode === "actions" && root.sheetDev.paired === true
                     text: Lang.t("забыть", "forget")
-                    onClicked: { root.bt.call("Forget", [root.sheetAddress]); root.sheetMode = "" }
+                    onClicked: { if (root.bt) root.bt.call("Forget", [root.sheetAddress]); root.sheetMode = "" }
                 }
             }
         }

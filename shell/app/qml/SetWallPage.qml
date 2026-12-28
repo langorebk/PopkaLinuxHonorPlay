@@ -31,7 +31,7 @@ Item {
 
     // сколько точек исходника приходится на точку панели в выбранной части: меньше 0,6 — картинка мелкая для такого
     // увеличения и на экране будет мягкой (уменьшенная копия для подгонки не мельче двух экранов — её это не касается)
-    readonly property real sharp: ready ? pic.implicitHeight / (picH * naomiDensity) : 1
+    readonly property real sharp: ready && picH > 0 && naomiDensity > 0 ? pic.implicitHeight / (picH * naomiDensity) : 1
     function clamp(v, a, b) { return Math.max(a, Math.min(b, v)) }
     function fit() {
         if (picW <= 0 || picH <= 0) return

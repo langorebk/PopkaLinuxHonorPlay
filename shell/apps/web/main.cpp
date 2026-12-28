@@ -489,16 +489,15 @@ int main(int argc, char **argv)
     WebFilter filter(data + "/filters.txt", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                                                 + "/naomi/web-shield.ini");
     WebBridge bridge;                // связь со столом (до engine: QML Connections гасятся раньше)
-    WebStore store(data);            // «Избранное», история, значки, сеанс
     QQmlApplicationEngine engine;
-    store.setParent(&engine);
+    auto *store = new WebStore(data, &engine, &engine);   // «Избранное», история, значки, сеанс
     QQmlContext *ctx = engine.rootContext();
     ctx->setContextProperty("webDataDir", data);
     ctx->setContextProperty("webCacheDir", cache);
     ctx->setContextProperty("webDownloadDir", downloads);
     ctx->setContextProperty("webNewtab", QUrl::fromLocalFile(app.applicationDirPath() + "/newtab/newtab.html"));
     ctx->setContextProperty("webScripts", QUrl::fromLocalFile(app.applicationDirPath() + "/scripts").toString());
-    ctx->setContextProperty("webStore", &store);
+    ctx->setContextProperty("webStore", store);
     ctx->setContextProperty("webBridge", &bridge);
     ctx->setContextProperty("webFilter", &filter);
     QObject::connect(&engine, &QQmlEngine::quit, &app, &QGuiApplication::quit);

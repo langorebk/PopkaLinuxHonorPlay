@@ -27,7 +27,7 @@ Flickable {
     property bool homeEdge: false
     readonly property real homeZone: 30
     // помещается целиком — страница стоит: не тянется и не пружинит (просьба владельца, 1 декабря 2026)
-    interactive: contentHeight > height + 1 && !homeEdge
+    interactive: maxY > minY + 1 && !homeEdge
     flickableDirection: Flickable.VerticalFlick
     boundsBehavior: Flickable.DragOverBounds
     // свой бросок Flickable не нужен: гасим его сразу (и отменяем в onFlickStarted)
@@ -80,7 +80,7 @@ Flickable {
                 if (y < f.minY || y > f.maxY) {
                     edge = y < f.minY ? f.minY : f.maxY
                     spring = true
-                } else if (Math.abs(v) < f.stopSpeed) {
+                } else if (Math.abs(v) < Math.max(1, f.stopSpeed)) {
                     f.contentY = Math.round(y)
                     frames.stop()
                     return
@@ -95,7 +95,7 @@ Flickable {
             const e = Math.exp(-w * dt)
             const x = (x0 + c * dt) * e
             v = (c - w * (x0 + c * dt)) * e
-            if (Math.abs(x) < 0.5 && Math.abs(v) < f.stopSpeed) {
+            if (Math.abs(x) < 0.5 && Math.abs(v) < Math.max(1, f.stopSpeed)) {
                 f.contentY = edge
                 frames.stop()
                 return
@@ -131,6 +131,12 @@ Flickable {
         if (contentY < minY || contentY > maxY)
             f.returnToBounds()
     }
+    onHeightChanged: if (frames.running && d.spring) {
+        halt()
+        if (contentY < minY || contentY > maxY)
+            f.returnToBounds()
+    }
+    onVisibleChanged: if (!visible) halt()
 
     // касание останавливает движение сразу (и до того, как Flickable признает жест); слой — поверх содержимого,
     // событий не забирает (пассивный захват)

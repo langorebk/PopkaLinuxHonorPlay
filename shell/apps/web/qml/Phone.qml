@@ -345,7 +345,7 @@ Window {
         readonly property url pictures: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
         readonly property url downloads: StandardPaths.writableLocation(StandardPaths.DownloadLocation)
         function show(r) { if (request) request.dialogReject(); request = r; browse = false; files.folder = pictures; visible = true }
-        function showDownloads() { request = null; browse = true; files.folder = downloads; visible = true }
+        function showDownloads() { if (request) request.dialogReject(); request = null; browse = true; files.folder = downloads; visible = true }
         // что браузер покажет сам: картинки, PDF, видео, звук, текст
         function viewable(name) { return /\.(jpe?g|png|webp|gif|bmp|avif|pdf|txt|mp4|webm|mkv|mov|mp3|m4a|ogg|opus|flac|wav)$/i.test(name) }
         function openFile(name, fileUrl) {

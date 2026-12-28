@@ -17,8 +17,11 @@ Item {
     signal settled()
 
     function to(t) {
+        if (!isFinite(t))
+            return
         target = t
-        if (Math.abs(value - t) < epsilon && Math.abs(velocity) < epsilon * 10) {
+        const eps = Math.max(1e-6, epsilon)
+        if (Math.abs(value - t) < eps && Math.abs(velocity) < eps * 10) {
             frames.stop()
             value = t
             velocity = 0
@@ -34,7 +37,11 @@ Item {
     }
 
     function step(dt) {
-        const w = 2 * Math.PI / Math.max(1e-4, response), z = damping
+        if (!isFinite(dt) || dt <= 0)
+            return
+        const w = 2 * Math.PI / Math.max(1e-4, response)
+        const z = Math.max(1e-3, damping)
+        const eps = Math.max(1e-6, epsilon)
         const d = value - target, v = velocity
         let x, nv
         if (z < 1) {
@@ -47,7 +54,7 @@ Item {
             x = e * (d + (v + w * d) * dt)
             nv = e * (v - w * (v + w * d) * dt)
         }
-        if (Math.abs(x) < epsilon && Math.abs(nv) < epsilon * 10) {
+        if (!isFinite(x) || !isFinite(nv) || (Math.abs(x) < eps && Math.abs(nv) < eps * 10)) {
             frames.stop()
             value = target
             velocity = 0

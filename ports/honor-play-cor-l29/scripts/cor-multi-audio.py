@@ -24,7 +24,9 @@ def pactl(*args):
     env = os.environ.copy()
     env["LC_ALL"] = "C"
     env.setdefault("XDG_RUNTIME_DIR", "/run/xdg")
-    env.setdefault("PULSE_SERVER", f"unix:{env['XDG_RUNTIME_DIR']}/pulse/native")
+    if "PULSE_SERVER" not in env:
+        sock = "/run/pulse/native" if os.path.exists("/run/pulse/native") else f"{env['XDG_RUNTIME_DIR']}/pulse/native"
+        env["PULSE_SERVER"] = f"unix:{sock}"
     try:
         p = subprocess.run(["pactl", *args], env=env, capture_output=True, text=True, timeout=5, check=False)
         return p.returncode, p.stdout.strip(), p.stderr.strip()

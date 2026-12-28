@@ -25,7 +25,7 @@ Item {
     readonly property real keyEdge: kb.edge
     readonly property real keyRadius: kb.keyRadius
     property real shown: 0
-    readonly property real visibleHeight: height * Math.max(0, shown)
+    readonly property real visibleHeight: height * Math.max(0, Math.min(1, shown))
     readonly property bool open: naomiKeyboard !== null && naomiKeyboard.visible
     property bool dragging: false
     property real draggedAt: 0   // когда палец последний раз сдвинул клавиатуру (Date.now)
@@ -62,7 +62,9 @@ Item {
         dragging = false
         const close = vy > 250 || shown < 0.6
         if (panel.height > 0)
-            settle.go(close ? 0 : 1, -vy / panel.height, Math.min(0.05, (Date.now() - draggedAt) / 1000))
+            settle.go(close ? 0 : 1, -vy / panel.height, Math.max(0, Math.min(0.05, (Date.now() - draggedAt) / 1000)))
+        else
+            shown = close ? 0 : 1
         if (close) {
             Qt.inputMethod.hide()
             dismissed()
@@ -126,7 +128,7 @@ Item {
                 panel.shown = target
                 stop()
             } else {
-                panel.shown = target + x
+                panel.shown = Math.max(0, Math.min(1, target + x))
             }
         }
     }

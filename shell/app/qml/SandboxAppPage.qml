@@ -26,6 +26,7 @@ SetPage {
     noteColor: active ? Theme.good : Theme.amber
 
     onPkgChanged: {
+        restartTimer.stop()
         fwLive = ({})
         testResult = null
         noteText = (st.state === "running" && st.note) ? st.note : ""
@@ -37,6 +38,7 @@ SetPage {
             naomiSandbox.refresh()
             naomiSandbox.requestFirewallStatus(pkg)
         } else if (!visible) {
+            restartTimer.stop()
             if (typeof ruleField !== "undefined" && ruleField) ruleField.focus = false
             Qt.inputMethod.hide()
         }

@@ -91,12 +91,16 @@ QByteArray name24(const QString &name)
 // снег по часам; 24 часа (небо, температура, давление − 900); 7 дней (небо, макс, мин)
 void putCity(const Weather &x, bool f, Writer &w)
 {
-    auto t = [f](double c) { return std::isnan(c) ? None : int(std::round(f ? c * 9 / 5 + 32 : c)); };
+    auto t = [f](double c) {
+        if (!std::isfinite(c)) return None;
+        const double v = f ? c * 9.0 / 5.0 + 32.0 : c;
+        return int(std::round(qBound(-32000.0, v, 32000.0)));
+    };
     w.i16(t(x.now));
     w.i16(t(x.feels));
     w.i16(t(at(x.dayMax, 0, double(NAN))));
     w.i16(t(at(x.dayMin, 0, double(NAN))));
-    w.i16(std::isnan(x.pressure) ? None : int(std::round(x.pressure)));
+    w.i16(!std::isfinite(x.pressure) ? None : int(std::round(qBound(-32000.0, x.pressure, 32000.0))));
     int dsnow = 0;
     for (int j = 0; j < Days; ++j)
         if (snow(at(x.dayCodes, j, 3)))
@@ -114,7 +118,7 @@ void putCity(const Weather &x, bool f, Writer &w)
         w.u8(kind(at(x.hourCodes, j, 3)));
         w.i16(t(at(x.hourTemps, j, double(NAN))));
         const double p = at(x.hourPressure, j, double(NAN));
-        w.u8(std::isnan(p) ? 0 : qBound(1, int(std::round(p)) - 900, 255));
+        w.u8(!std::isfinite(p) ? 0 : qBound(1, int(std::round(qBound(0.0, p, 2000.0))) - 900, 255));
     }
     for (int j = 0; j < Days; ++j) {
         w.u8(kind(at(x.dayCodes, j, 3)));
@@ -283,7 +287,7 @@ QUrl forecastUrl(const QList<City> &cities)
 
 QList<Weather> parseForecast(const QByteArray &json, qint64 now, bool *ok)
 {
-    *ok = false;
+    if (ok) *ok = false;
     const QJsonDocument doc = QJsonDocument::fromJson(json);
     QJsonArray list;
     if (doc.isArray())
@@ -314,7 +318,7 @@ QList<Weather> parseForecast(const QByteArray &json, qint64 now, bool *ok)
         for (const QJsonValue &c : d["temperature_2m_min"].toArray()) x.dayMin << num(c);
         out << x;
     }
-    *ok = true;
+    if (ok) *ok = true;
     return out;
 }
 

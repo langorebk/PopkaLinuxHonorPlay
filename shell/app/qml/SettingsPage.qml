@@ -131,25 +131,25 @@ Item {
     readonly property int memPercent: sys.memTotal > 0 ? Math.round(100 * sys.memUsed / sys.memTotal) : 0
     function catValue(id) {
         switch (id) {
-        case "net": return naomiPhone.wifi.state === "connected" ? naomiPhone.wifi.ssid : Theme.wifiLabel(naomiPhone.wifi)
+        case "net": return (naomiPhone && naomiPhone.wifi && naomiPhone.wifi.state === "connected") ? naomiPhone.wifi.ssid : Theme.wifiLabel(naomiPhone ? naomiPhone.wifi : null)
         case "display": return Math.round(naomiDisplay.refreshHz) + Lang.t(" гц", " hz")
-        case "glyph": return naomiPhone.available && naomiPhone.glyph.available ? Lang.t("ручное управление", "manual control") : Lang.t("нужна правка ядра", "kernel patch needed")
-        case "sound": return naomiPhone.audio.muted ? Lang.t("без звука", "muted") : naomiPhone.audio.volume + "%"
+        case "glyph": return naomiPhone && naomiPhone.available && naomiPhone.glyph && naomiPhone.glyph.available ? Lang.t("ручное управление", "manual control") : Lang.t("нужна правка ядра", "kernel patch needed")
+        case "sound": return naomiPhone && naomiPhone.audio ? (naomiPhone.audio.muted ? Lang.t("без звука", "muted") : naomiPhone.audio.volume + "%") : "…"
         case "themes": return (rings ? Lang.t("кольца", "rings") : Lang.t("витрина", "showcase")) + (naomiWallpaper.current.toString() !== "" ? Lang.t(" · обои", " · wallpaper") : "")
-        case "battery": return sys.battery.present ? sys.battery.percent + "%" : "…"
-        case "watch": return naomiPhone.watch.address === "" ? Lang.t("не привязаны", "not paired")
+        case "battery": return sys && sys.battery && sys.battery.present ? sys.battery.percent + "%" : "…"
+        case "watch": return !naomiPhone || !naomiPhone.watch || naomiPhone.watch.address === "" ? Lang.t("не привязаны", "not paired")
                            : naomiPhone.watch.percent >= 0 ? naomiPhone.watch.percent + "%" : Lang.t("ждёт визита", "waiting")
-        case "system": return naomiPhone.update.state === "reboot" ? Lang.t("перезагрузка", "reboot")
-                            : naomiPhone.update.count > 0 ? Lang.t("обновлений: ", "updates: ") + naomiPhone.update.count
+        case "system": return naomiPhone && naomiPhone.update && naomiPhone.update.state === "reboot" ? Lang.t("перезагрузка", "reboot")
+                            : naomiPhone && naomiPhone.update && naomiPhone.update.count > 0 ? Lang.t("обновлений: ", "updates: ") + naomiPhone.update.count
                             : sys.memTotal > 0 ? Lang.t("память ", "memory ") + memPercent + "%" : "…"
         }
         return ""
     }
     function catLit(id) {
-        return id === "net" ? naomiPhone.wifi.state === "connected"
-             : id === "system" ? naomiPhone.update.state === "reboot" || naomiPhone.update.count > 0
-             : id === "battery" ? sys.battery.present && sys.battery.status === "charging"
-             : id === "watch" ? naomiPhone.watch.state === "exchanging" || naomiPhone.watch.charging
+        return id === "net" ? !!(naomiPhone && naomiPhone.wifi && naomiPhone.wifi.state === "connected")
+             : id === "system" ? !!(naomiPhone && naomiPhone.update && (naomiPhone.update.state === "reboot" || naomiPhone.update.count > 0))
+             : id === "battery" ? !!(sys && sys.battery && sys.battery.present && sys.battery.status === "charging")
+             : id === "watch" ? !!(naomiPhone && naomiPhone.watch && (naomiPhone.watch.state === "exchanging" || naomiPhone.watch.charging))
              : false
     }
 
@@ -190,7 +190,7 @@ Item {
             SetHeroPhone {
                 x: -Theme.pageMargin
                 width: root.width
-                wifiValue: naomiPhone.wifi.state === "connected" ? naomiPhone.wifi.ssid : Theme.wifiLabel(naomiPhone.wifi)
+                wifiValue: naomiPhone && naomiPhone.wifi && naomiPhone.wifi.state === "connected" ? naomiPhone.wifi.ssid : Theme.wifiLabel(naomiPhone ? naomiPhone.wifi : null)
                 wifiLabel: root.sys.wifi.ssid !== "" ? "wi-fi · " + 10 * Math.round(root.sys.wifi.signal / 10) + "%" : "wi-fi"
                 heatValue: root.sys.cpuC < 0 ? "…" : Math.round(root.sys.cpuC) + "°"
                 screenValue: Math.round(naomiDisplay.refreshHz) + Lang.t(" Гц", " Hz")

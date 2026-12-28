@@ -33,6 +33,7 @@ WebBridge::WebBridge(QObject *parent)
 
 void WebBridge::connectToShell()
 {
+    m_discarding = false;
     m_socket->abort();
     m_socket->connectToServer(qEnvironmentVariable("XDG_RUNTIME_DIR", QDir::tempPath()) + "/naomi-web.sock");
 }
@@ -45,17 +46,16 @@ void WebBridge::send(const QVariantMap &message)
 
 void WebBridge::read()
 {
-    static bool s_discarding = false;
     while (m_socket->canReadLine()) {
         const QByteArray line = m_socket->readLine(65536);
         const bool complete = line.endsWith('\n');
-        if (s_discarding) {
+        if (m_discarding) {
             if (complete)
-                s_discarding = false;
+                m_discarding = false;
             continue;
         }
         if (line.size() >= 65535 && !complete) {
-            s_discarding = true;
+            m_discarding = true;
             continue;
         }
         const QJsonDocument doc = QJsonDocument::fromJson(line);
@@ -64,7 +64,7 @@ void WebBridge::read()
     }
     if (m_socket->bytesAvailable() > 262144) {
         m_socket->readAll();
-        s_discarding = true;
+        m_discarding = true;
     }
 }
 

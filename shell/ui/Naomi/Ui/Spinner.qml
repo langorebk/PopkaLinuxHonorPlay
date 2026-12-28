@@ -21,9 +21,9 @@ Item {
         { r: [10, 10, 10, 10], turn: 360, scale: 1 }
     ]
     property real phase: 0
-    readonly property int part: Math.min(2, Math.floor(phase * 3))
+    readonly property int part: Math.max(0, Math.min(2, Math.floor(phase * 3)))
     readonly property real ease: (1 - Math.cos(Math.PI * (phase * 3 - part))) / 2
-    readonly property real k: size / 20
+    readonly property real k: Math.max(0, size) / 20
     function at(from, to) { return from + (to - from) * ease }
 
     NumberAnimation on phase {   // крутится, только пока её видно

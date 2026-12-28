@@ -30,11 +30,13 @@ Rectangle {
               + "° · " + (root.sample && root.sample.currentMa != null ? root.sample.currentMa : "—") + Lang.t("мА", "mA")
     }
 
+    property bool alive: true
+    Component.onDestruction: alive = false
     Timer {
         interval: 1000
         repeat: true
         triggeredOnStart: true
         running: root.visible && naomiPower.displayOn
-        onTriggered: naomiPhone.battery.call("Sample", [], s => root.sample = s)
+        onTriggered: if (naomiPhone && naomiPhone.battery) naomiPhone.battery.call("Sample", [], s => { if (root && root.alive && s) root.sample = s })
     }
 }

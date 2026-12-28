@@ -120,7 +120,7 @@ Item {
         Scroll {
             y: power.height
             width: parent.width
-            height: parent.height - power.height
+            height: Math.max(0, parent.height - power.height)
             clip: true
             contentHeight: (root.wifi && root.wifi.enabled) ? nets.height : 0
             Column {

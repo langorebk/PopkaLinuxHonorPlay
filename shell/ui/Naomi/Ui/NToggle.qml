@@ -20,9 +20,9 @@ Rectangle {
     border.color: warn ? Qt.rgba(Theme.bad.r, Theme.bad.g, Theme.bad.b, 0.6) : on ? Theme.amberEdge : Theme.surfaceHigh
     border.width: 1
 
-    Rectangle { width: 3; height: parent.height - 2; x: 1; y: 1; color: root.warn || root.on ? root.tint : Theme.dim }
+    Rectangle { width: 3; height: Math.max(0, parent.height - 2); x: 1; y: 1; color: root.warn || root.on ? root.tint : Theme.dim }
     Caps {
-        id: label
+        id: labelText
         anchors.left: parent.left; anchors.leftMargin: 16
         anchors.verticalCenter: parent.verticalCenter
         maximumLineCount: 1
@@ -32,7 +32,7 @@ Rectangle {
         font.pixelSize: 11
     }
     Caps {   // длинное (имя сети) — с многоточием, не наезжая на подпись
-        anchors.left: label.right; anchors.leftMargin: 12
+        anchors.left: labelText.right; anchors.leftMargin: 12
         anchors.right: parent.right; anchors.rightMargin: 14
         anchors.verticalCenter: parent.verticalCenter
         maximumLineCount: 1

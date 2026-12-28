@@ -292,6 +292,11 @@ void videoRefresh(const void *data, unsigned width, unsigned height, size_t pitc
             fclose(f);
         }
     }
+    if (width == 0 || height == 0 || width > 4096 || height > 4096)
+        return;
+    const size_t bpp = (pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888) ? 4 : 2;
+    if (pitch < size_t(width) * bpp)
+        return;
     const int k = upscale(int(width), int(height));
     Buffer *b = freeBuffer(int(width) * k, int(height) * k);
     if (!b)
@@ -555,7 +560,8 @@ int axisValue(const input_absinfo &a, int value)
 {
     if (a.maximum <= a.minimum)
         return 0;
-    const long v = (2L * value - a.minimum - a.maximum) * 32767 / (a.maximum - a.minimum);
+    const int64_t span = int64_t(a.maximum) - int64_t(a.minimum);
+    const int64_t v = (2LL * value - a.minimum - a.maximum) * 32767 / span;
     return v < -32767 ? -32767 : v > 32767 ? 32767 : int(v);
 }
 
@@ -849,21 +855,31 @@ bool environment(unsigned command, void *data)
 {
     switch (command) {
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+        if (!data)
+            return false;
         pixelFormat = *static_cast<const retro_pixel_format *>(data);
         return true;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        if (!data)
+            return false;
         *static_cast<const char **>(data) = saveDir.c_str();
         return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+        if (!data)
+            return false;
         static_cast<retro_log_callback *>(data)->log = coreLog;
         return true;
     case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+        if (!data)
+            return false;
         *static_cast<bool *>(data) = true;
         return true;
     case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
         return true;
     case RETRO_ENVIRONMENT_GET_VARIABLE: {   // настройки ядра — его собственные по умолчанию, кроме немногих наших
+        if (!data)
+            return false;
         // PS1 (PCSX-ReARMed): первая карта памяти — через нас (файл .srm игры), второй нет; кнопка ANALOG DualShock —
         // сочетание L1 + R1 + Select (его отдаёт Home геймпада; без настройки у ядра сочетания нет вовсе)
         static const char *const ours[][2] = {{"pcsx_rearmed_memcard1", "libretro"}, {"pcsx_rearmed_memcard2", "none"},
@@ -905,15 +921,21 @@ bool environment(unsigned command, void *data)
         return false;
     }
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+        if (!data)
+            return false;
         *static_cast<bool *>(data) = false;
         return true;
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
+        if (!data)
+            return false;
         const double fps = static_cast<const retro_system_av_info *>(data)->timing.fps;
         if (fps > 1)
             framePeriod = int64_t(1e9 / fps);
         return true;
     }
     case RETRO_ENVIRONMENT_SET_MESSAGE:   // сообщение игроку (PS1: «ANALOG ON») — показать негде, в журнал
+        if (!data || !static_cast<const retro_message *>(data)->msg)
+            return false;
         fprintf(stderr, "naomi-game: ядро: %s\n", static_cast<const retro_message *>(data)->msg);
         return true;
     case RETRO_ENVIRONMENT_SET_VARIABLES:

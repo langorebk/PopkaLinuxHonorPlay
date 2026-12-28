@@ -240,7 +240,7 @@ Window {
         const id = newTab(c.url)
         let pinnedCount = 0
         for (let k = 0; k < tabs.length; ++k)
-            if (tabs[k].pinned) ++pinnedCount
+            if (tabs[k].view && tabs[k].view.pinned) ++pinnedCount
         moveTo(id, Math.max(pinnedCount, Math.min(c.index, tabs.length - 1)))
     }
 

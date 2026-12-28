@@ -41,7 +41,7 @@ Item {
         Rectangle {
             x: c.flip ? c.toX : Theme.pageMargin
             y: c.lineY
-            width: c.flip ? c.parent.width - Theme.pageMargin - c.toX : c.toX - Theme.pageMargin
+            width: Math.max(0, c.flip ? hero.width - Theme.pageMargin - c.toX : c.toX - Theme.pageMargin)
             height: 1
             color: Theme.dim
         }

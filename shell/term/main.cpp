@@ -138,10 +138,23 @@ bool readFile(const std::string &path, std::string &out)
     const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0)
         return false;
+    const off_t total = lseek(fd, 0, SEEK_END);
+    const off_t tailMax = off_t(kRing + kRingSlack);
+    if (total > tailMax)
+        lseek(fd, total - tailMax, SEEK_SET);
+    else if (total >= 0)
+        lseek(fd, 0, SEEK_SET);
     char buf[65536];
-    ssize_t n;
-    while ((n = read(fd, buf, sizeof buf)) > 0)
-        out.append(buf, size_t(n));
+    for (;;) {
+        const ssize_t n = read(fd, buf, sizeof buf);
+        if (n > 0) {
+            out.append(buf, size_t(n));
+            continue;
+        }
+        if (n < 0 && errno == EINTR)
+            continue;
+        break;
+    }
     close(fd);
     trimRing(out, kRing);
     return true;
@@ -501,6 +514,9 @@ void handle(char type, uint32_t id, std::string &p, int64_t now, std::vector<uin
         auto it = g_sessions.find(id);
         if (it == g_sessions.end())
             break;
+        constexpr size_t kMaxPendingIn = 1024 * 1024;
+        if (it->second.pendingIn.size() + p.size() > kMaxPendingIn)
+            break;
         it->second.pendingIn += p;
         writeInput(it->second);
         touched(it->second, now);
@@ -545,6 +561,11 @@ void readClient(int64_t now, std::vector<uint32_t> &gone)
     for (;;) {
         const ssize_t n = recv(g_client, buf, sizeof buf, MSG_DONTWAIT);
         if (n > 0) {
+            if (g_in.size() + size_t(n) > 2 * (kHeader + kMaxPayload)) {
+                logf("стол прислал слишком большой буфер — связь закрыта");
+                dropClient();
+                return;
+            }
             g_in.append(buf, size_t(n));
             continue;
         }
@@ -602,6 +623,8 @@ int listenSocket(const std::string &path)
     const bool ok = fd >= 0 && bind(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr) == 0 && listen(fd, 4) == 0;
     umask(old);
     if (!ok) {
+        if (fd >= 0)
+            close(fd);
         logf("сокет %s: %s", path.c_str(), strerror(errno));
         return -1;
     }

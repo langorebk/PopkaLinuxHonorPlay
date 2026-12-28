@@ -304,6 +304,7 @@ void WebStore::saveIcon(const QString &pageUrl, const QUrl &icon)
     QQuickImageResponse *response = provider->requestImageResponse(id, QSize(32, 32));
     if (!response)
         return;
+    response->setParent(this);
     connect(response, &QQuickImageResponse::finished, this, [this, response, host] {
         response->deleteLater();
         if (!response->errorString().isEmpty())

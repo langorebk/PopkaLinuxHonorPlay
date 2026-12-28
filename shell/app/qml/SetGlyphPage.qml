@@ -4,9 +4,9 @@ import Naomi.Ui
 SetPage {
     id: page
     property bool testActive: false
-    readonly property var glyph: naomiPhone.glyph
-    readonly property bool ready: naomiPhone.available && glyph.available
-    readonly property bool recordingReady: ready && glyph.recordingAvailable
+    readonly property var glyph: naomiPhone ? naomiPhone.glyph : null
+    readonly property bool ready: !!(naomiPhone && naomiPhone.available && glyph && glyph.available)
+    readonly property bool recordingReady: ready && !!glyph.recordingAvailable
     property bool writeFailed: false
     property bool recordingFailed: false
     property int revision: 0

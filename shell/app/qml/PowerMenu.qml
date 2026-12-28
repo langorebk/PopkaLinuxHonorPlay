@@ -24,7 +24,7 @@ Item {
 
     Rectangle {
         anchors.centerIn: parent
-        width: Math.min(310, parent.width - 48)
+        width: Math.max(0, Math.min(310, parent.width - 48))
         height: col.implicitHeight + 32
         radius: 26
         color: "#0f0f0f"
@@ -83,8 +83,8 @@ Item {
                             menu.dismissed()
                             if (k === "shot") menu.takeShot()
                             else if (k === "stop") menu.stopAllSandboxes()
-                            else if (k === "reboot") naomiPhone.system.call("Reboot")
-                            else if (k === "fastboot") naomiPhone.system.call("RebootBootloader")
+                            else if (k === "reboot" && naomiPhone && naomiPhone.system) naomiPhone.system.call("Reboot")
+                            else if (k === "fastboot" && naomiPhone && naomiPhone.system) naomiPhone.system.call("RebootBootloader")
                         }
                     }
                 }

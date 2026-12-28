@@ -10,6 +10,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QSqlDatabase>
 #include <QUrl>
@@ -60,7 +61,7 @@ private:
     void writeBookmarks();
 
     QString m_dir;
-    QQmlEngine *m_engine;
+    QPointer<QQmlEngine> m_engine;
     QVariantList m_bookmarks;   // [{title, url}]
     QSqlDatabase m_db;
     QHash<QString, QUrl> m_iconAsked;   // сайт → значок, который уже взяли или берём
