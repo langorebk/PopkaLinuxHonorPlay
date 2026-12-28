@@ -61,7 +61,7 @@ Item {
     }
     readonly property var ticks: {
         const out = []
-        if (!n)
+        if (!n || !history.step || history.start === undefined)
             return out
         const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
         for (let i = 0; i < n; ++i) {

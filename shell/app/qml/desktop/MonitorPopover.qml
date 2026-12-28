@@ -253,7 +253,7 @@ Item {
     }
     Foot {
         x: 332 - implicitWidth
-        text: (pop.route === "wifi" ? "Wi-Fi" : pop.route === "cable" ? "кабель" : "") + " · " + (pop.mbps < 10 ? pop.n1(pop.mbps) : pop.n0(pop.mbps)) + " Мбит/с"
+        text: (pop.route === "wifi" ? "Wi-Fi · " : pop.route === "cable" ? "кабель · " : "") + (pop.mbps < 10 ? pop.n1(pop.mbps) : pop.n0(pop.mbps)) + " Мбит/с"
     }
 
     // ---------- экраны (docs/SCREENS.md): строка на экран — грань по состоянию (бирюза — показывает стол, серая —
@@ -288,7 +288,7 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
                     textFormat: Text.StyledText
-                    text: (row.scr.title || "") + (row.standby ? " <font color=\"" + DeskStyle.muted + "\">· спит</font>" : "")
+                    text: String(row.scr.title || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + (row.standby ? " <font color=\"" + DeskStyle.muted + "\">· спит</font>" : "")
                     color: row.offline ? DeskStyle.muted : DeskStyle.text
                     font.family: DeskStyle.sans
                     font.pixelSize: 15
@@ -329,6 +329,7 @@ Item {
                             MouseArea {
                                 id: hit
                                 anchors.fill: parent
+                                enabled: !row.offline && row.scr.id !== undefined
                                 hoverEnabled: true
                                 onClicked: naomiStream.setScreenPosition(row.scr.id, cell.index)
                             }
@@ -358,6 +359,7 @@ Item {
                         hoverEnabled: true
                         preventStealing: true
                         function apply(mx) {
+                            if (row.scr.id === undefined) return
                             const v = Math.max(1, Math.round(Math.max(0, Math.min(1, (mx + x - 14) / 208)) * 100))
                             if (v !== row.scr.lightLevel || row.scr.lightAuto)
                                 naomiStream.setScreenLight(row.scr.id, false, v)
@@ -365,6 +367,7 @@ Item {
                         onPressed: (e) => apply(e.x)
                         onPositionChanged: (e) => { if (pressed) apply(e.x) }
                         onWheel: (e) => {   // колесо над шкалой — ±5 за щелчок
+                            if (row.scr.id === undefined) return
                             const d = e.pixelDelta.y !== 0 ? e.pixelDelta.y : e.angleDelta.y
                             if (d === 0)
                                 return
@@ -380,7 +383,7 @@ Item {
                         centered: true
                         text: "Авто"
                         tone: row.scr.lightAuto ? "on" : "off"
-                        onClicked: naomiStream.setScreenLight(row.scr.id, !row.scr.lightAuto, row.scr.lightLevel || 60)
+                        onClicked: { if (row.scr.id !== undefined) naomiStream.setScreenLight(row.scr.id, !row.scr.lightAuto, row.scr.lightLevel || 60) }
                     }
                 }
                 Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: DeskStyle.amberA(DeskStyle.line) }

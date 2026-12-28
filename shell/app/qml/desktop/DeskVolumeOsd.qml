@@ -58,6 +58,7 @@ Item {
         onTriggered: {
             osd.shown = false
             osd.closeT = 0
+            openAnim.stop()
             closeAnim.restart()
         }
     }

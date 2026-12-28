@@ -13,6 +13,7 @@
 #include <QDBusContext>
 #include <QHash>
 #include <QObject>
+#include <QPointer>
 
 #include <functional>
 #include <QProcessEnvironment>
@@ -94,7 +95,7 @@ private:
     void releaseGroup(qint64 pid);
     static bool writeFile(const QByteArray &path, const char *value);
 
-    QWaylandCompositor *m_compositor = nullptr;
+    QPointer<QWaylandCompositor> m_compositor;
     QString m_appsDir;
     QProcessEnvironment m_env;
     std::function<double()> m_refresh;

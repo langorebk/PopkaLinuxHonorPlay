@@ -173,8 +173,8 @@ Item {
             font.pixelSize: 11
             font.letterSpacing: 0.2
             color: DeskStyle.dim
-            text: !pop.ready ? "" : "ток сейчас " + pop.sgn(pop.s.currentMa) + pop.grp(pop.s.currentMa) + " мА · за минуту "
-                                    + pop.sgn(pop.battery.currentMa) + pop.grp(pop.battery.currentMa) + " мА"
+            text: !pop.ready ? "" : "ток сейчас " + pop.sgn(pop.s.currentMa || 0) + pop.grp(pop.s.currentMa || 0) + " мА · за минуту "
+                                    + pop.sgn(pop.battery.currentMa || 0) + pop.grp(pop.battery.currentMa || 0) + " мА"
         }
 
         // ---------- показания ----------
@@ -217,7 +217,7 @@ Item {
             font.pixelSize: 11
             font.letterSpacing: 0.2
             color: DeskStyle.dim
-            text: pop.ready ? "ёмкость " + pop.grp(pop.s.fullMah) + " из " + pop.grp(pop.s.designMah) + " мА·ч по паспорту" : ""
+            text: pop.ready ? "ёмкость " + pop.grp(pop.s.fullMah || 0) + " из " + pop.grp(pop.s.designMah || 0) + " мА·ч по паспорту" : ""
         }
 
         // ---------- подвал: последняя полная зарядка и вход ----------
@@ -232,7 +232,7 @@ Item {
             Foot {
                 anchors.right: parent.right
                 text: pop.battery.plugged
-                      ? (pop.ready && pop.s.inputMa > 0 ? "USB · " + pop.fx(pop.s.inputMv / 1000, 1) + " В · " + pop.fx(pop.s.inputMa / 1000, 2) + " А" : "")
+                      ? (pop.ready && pop.s.inputMa > 0 ? "USB · " + pop.fx((pop.s.inputMv || 0) / 1000, 1) + " В · " + pop.fx(pop.s.inputMa / 1000, 2) + " А" : "")
                       : pop.battery.history && pop.battery.history.since ? "ОТ БАТАРЕИ С " + pop.clock(pop.battery.history.since) : ""
             }
         }

@@ -9,7 +9,7 @@ Item {
     id: m
     readonly property real e: DeskStyle.corner(width, height)
     readonly property real len: Math.max(DeskStyle.bracket, e + 2)
-    readonly property var path: DeskStyle.outline(0.5, 0.5, width - 1, height - 1, e)
+    readonly property var path: width > 1 && height > 1 ? DeskStyle.outline(0.5, 0.5, width - 1, height - 1, e) : []
 
     Shape {
         preferredRendererType: Shape.CurveRenderer
