@@ -286,6 +286,21 @@ SetPage {
         on: Boolean(page.iso.allow_clipboard)
         onToggled: naomiSandbox.setFlag(page.pkg, "allow_clipboard", !Boolean(page.iso.allow_clipboard))
     }
+    SetSwitchRow {   // S06: заглушить уведомления приложения
+        readonly property var mutedList: (Theme.look.mutedApps || "").split(",").filter(Boolean)
+        readonly property bool isMuted: page.pkg !== "" && mutedList.indexOf(page.pkg) >= 0
+        title: Lang.t("Без уведомлений", "Mute notifications")
+        sub: Lang.t("тихий режим для этого приложения", "silence alerts for this app")
+        on: isMuted
+        onToggled: {
+            if (page.pkg === "") return
+            const list = (Theme.look.mutedApps || "").split(",").filter(Boolean)
+            const idx = list.indexOf(page.pkg)
+            if (idx >= 0) list.splice(idx, 1)
+            else list.push(page.pkg)
+            Theme.look.mutedApps = list.join(",")
+        }
+    }
     Item { width: 1; height: 16 }
 
     // Live iptables dump

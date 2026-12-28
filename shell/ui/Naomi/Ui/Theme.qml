@@ -31,6 +31,10 @@ QtObject {
         property bool hideNavPill: false  // G09: скрывать нижнюю полосу в приложениях
         property bool threeFingerShot: false  // G02: скриншот тремя пальцами
         property bool hapticsEnabled: false   // V02: глобальный хаптик
+        property real fontScale: 1.0          // V09: масштаб текста/интерфейса
+        property string lastSplitTop: ""      // M06: последняя пара split-screen
+        property string lastSplitBottom: ""
+        property string mutedApps: ""         // S06: пакеты с заглушенными уведомлениями (CSV)
     }
     readonly property color amber: look.accent === "teal" ? "#63b6b0"
                                  : look.accent === "coral" ? "#e06c65"

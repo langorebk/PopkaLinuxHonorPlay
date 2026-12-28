@@ -33,6 +33,9 @@ Item {
     property real floatW: 320
     property real floatH: 480
     property real shotFlash: 0
+    property bool shotToast: false
+    property string lastShotPath: ""
+    Timer { id: shotToastTimer; interval: 3200; onTriggered: root.shotToast = false }
     function haptic(ms) {
         if (!Theme.look.hapticsEnabled) return
         if (typeof naomiHaptics !== "undefined" && naomiHaptics)
@@ -44,8 +47,11 @@ Item {
             shotFlashAnim.restart()
             if (!result) return
             const ts = Math.floor(Date.now() / 1000)
-            const dir = "/home/droidian/Pictures/Screenshots"
-            result.saveToFile(dir + "/shot_" + ts + ".png")
+            const path = "/home/droidian/Pictures/Screenshots/shot_" + ts + ".png"
+            result.saveToFile(path)
+            root.lastShotPath = path
+            root.shotToast = true
+            shotToastTimer.restart()
         })
     }
     property string settingsSection: ""     // раздел «Настроек» ("wifi", "bluetooth"), пока их страница ещё создаётся
@@ -1061,6 +1067,30 @@ Item {
                 ctx.restore()
             }
         }
+        // G10: Predictive back preview pill
+        Rectangle {
+            visible: backHud.committed
+            x: backHud.fromRight ? parent.width - width - 58 : 58
+            y: Math.max(Theme.statusBarHeight + 12, Math.min(parent.height - 60, backHud.anchorY - height / 2))
+            height: 22
+            width: predTxt.implicitWidth + 16
+            radius: 11
+            color: "#16120c"
+            border.width: 1
+            border.color: Theme.amber
+            Text {
+                id: predTxt
+                anchors.centerIn: parent
+                text: root.keyboardUp ? Lang.t("КЛАВ.", "KB")
+                    : (root.appPage && root.appPage.backKind && root.appPage.backKind() !== "" && root.appPage.backKind() !== "app")
+                      ? Lang.t("НАЗАД", "BACK")
+                      : Lang.t("ДОМОЙ", "HOME")
+                font.family: Theme.term
+                font.pixelSize: 9
+                font.letterSpacing: 1.0
+                color: Theme.amber
+            }
+        }
     }
 
     // Левый край -> свайп вправо
@@ -1590,6 +1620,9 @@ Item {
                                     root.haptic(30)
                                     root.splitBottomApp = modelData.id
                                     root.splitRatio = 0.5
+                                    // M06: persist last used split-screen app pair
+                                    Theme.look.lastSplitTop = root.splitTopApp
+                                    Theme.look.lastSplitBottom = modelData.id
                                 }
                             }
                         }
@@ -1842,6 +1875,68 @@ Item {
                     root.haptic(40)
                     root.takeScreenshot()
                 }
+            }
+        }
+    }
+
+    // G08: Bottom-corner swipe-up quick launch (left=Camera, right=Settings) on home screen
+    Item {
+        x: 0; y: parent.height - 40; width: 44; height: 40; z: 52
+        visible: root.app === "" && !root.recentsOpen && !quickShade.open && naomiPower.displayOn && root.aodAmount === 0
+        DragHandler {
+            target: null; xAxis.enabled: false
+            property real y0: 0; property bool fired: false
+            onActiveChanged: if (active) { y0 = centroid.scenePosition.y; fired = false }
+            onTranslationChanged: if (active && !fired && (y0 - centroid.scenePosition.y) > 36) {
+                fired = true; root.haptic(25); root.openApp("camera")
+            }
+        }
+    }
+    Item {
+        x: parent.width - 44; y: parent.height - 40; width: 44; height: 40; z: 52
+        visible: root.app === "" && !root.recentsOpen && !quickShade.open && naomiPower.displayOn && root.aodAmount === 0
+        DragHandler {
+            target: null; xAxis.enabled: false
+            property real y0: 0; property bool fired: false
+            onActiveChanged: if (active) { y0 = centroid.scenePosition.y; fired = false }
+            onTranslationChanged: if (active && !fired && (y0 - centroid.scenePosition.y) > 36) {
+                fired = true; root.haptic(25); root.openApp("settings")
+            }
+        }
+    }
+    // V10: Screenshot saved toast pill w/ tap-to-open Gallery
+    Rectangle {
+        z: 76
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Theme.statusBarHeight + 12
+        visible: root.shotToast
+        height: 34
+        width: shotToastRow.implicitWidth + 24
+        radius: 17
+        color: "#15120c"
+        border.width: 1
+        border.color: Theme.amber
+        Row {
+            id: shotToastRow
+            anchors.centerIn: parent
+            spacing: 10
+            Text {
+                text: Lang.t("СКРИНШОТ СОХРАНЁН", "SCREENSHOT SAVED")
+                font.family: Theme.term; font.pixelSize: 10; font.letterSpacing: 1
+                color: Theme.amber
+            }
+            Text {
+                text: Lang.t("ОТКРЫТЬ", "OPEN")
+                font.family: Theme.term; font.pixelSize: 10; font.letterSpacing: 1
+                color: Theme.text
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                root.shotToast = false
+                shotToastTimer.stop()
+                root.openApp("gallery")
             }
         }
     }

@@ -2,19 +2,22 @@
 
 Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verified incrementally on live Honor Play (`COR-L29`, Kirin 970, `4.9.148+ #14`, Qt 6.8.2, `eglfs_naomi` 60 Hz).
 
-## Completed Live (33 / 50)
+## Completed Live (39 / 50)
 
 - **G01** Edge back swipe (OnePlus-style both-edge bubble, `ShellView.qml`)
 - **G02** Optional 3-finger swipe-down screenshot (`Theme.look.threeFingerShot`, default OFF, live-synced)
 - **G03** Bottom-pill swipe-up home + haptic-first pull-and-hold Recents + repeat swipe-up home (`ShellView.qml`)
 - **G04** Two-finger swipe-down opens QuickShade anywhere (`ShellView.qml`, skips Gallery pinch)
 - **G06** Double-tap empty home space sleeps display / AOD (`power.h` `Q_INVOKABLE sleep()`, `HomeScreen.qml`)
+- **G08** Bottom-corner swipe-up quick launch (left=Camera, right=Settings, `ShellView.qml`)
 - **G09** Immersive gesture bar auto-dim toggle inside apps (`Theme.look.hideNavPill`, `SetDisplayPage.qml`, `ShellView.qml`)
+- **G10** Predictive back preview pill (`KB`/`BACK`/`HOME`, `ShellView.qml`)
 - **M01** Recents pull + hold + haptic (`RecentsOverlay.qml`, `ShellView.qml`)
 - **M02** Drag-to-split (collapsed top bar + amber divider + full app picker, `ShellView.qml`)
 - **M03** Floating window drag + edge/corner resize (`min 220x240`, `ShellView.qml`)
 - **M04** Split-screen draggable divider w/ `30/50/70` snap (`ShellView.qml`)
 - **M05** Floating window snap-to-edge on drag release (`ShellView.qml`)
+- **M06** Saved Split-Screen app-pair persistence (`Theme.look.lastSplitTop`/`lastSplitBottom`, `ShellView.qml`)
 - **M07** Recents close-all + per-app swipe-up dismiss (`RecentsOverlay.qml`)
 - **M09** Alt-Tab quick-switch preview pill when dragging horizontally across bottom gesture bar (`ShellView.qml`)
 - **S01** QuickShade pull-down panel w/ dot-matrix gear Settings button (`QuickShade.qml`)
@@ -22,6 +25,7 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 - **S03** Hardware Torch / Flashlight tile (`torch.h`, `/sys/class/leds/torch/brightness`, 50% safe continuous cap)
 - **S04** Brightness slider + Volume slider inside QuickShade (`QuickShade.qml`)
 - **S05** Grouped active-mode status/notification strip inside QuickShade (`QuickShade.qml`)
+- **S06** Per-app notification mute toggle (`Theme.look.mutedApps`, `SandboxAppPage.qml`)
 - **S07** Power & Actions menu (`PowerMenu.qml`: Screenshot / Stop APKs / Reboot / Fastboot / Cancel)
 - **S08** StatusBar tap-to-open QuickShade w/ haptic (`ShellView.qml`)
 - **S09** Do Not Disturb mode (`Theme.look.dnd`, `SetSoundPage.qml`, `StatusBar.qml` amber dot)
@@ -37,6 +41,8 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 - **V06** QuickShade audio volume control & output state
 - **V07** Expanded 5-color Accent Picker (Amber / Teal / Coral / Sage / White, `Theme.qml`, `SetThemesPage.qml`)
 - **V08** Wallpaper blur intensity selector (`off/soft/med/high` -> `Theme.look.homeBlur`, `SetDisplayPage.qml`)
+- **V09** UI / Font scale selector (`90%–120%` -> `Theme.look.fontScale`, `SetDisplayPage.qml`)
+- **V10** Screenshot saved toast pill w/ quick open-Gallery action (`ShellView.qml`)
 
 ## Hardware Status (Verified Live)
 

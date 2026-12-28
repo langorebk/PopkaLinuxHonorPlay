@@ -107,4 +107,10 @@ SetPage {
             }
         }
     }
+    SetChoice {   // V09: масштаб шрифта / UI
+        title: Lang.t("Масштаб шрифта", "Font scale")
+        options: ["90%", "100%", "110%", "120%"]
+        current: Theme.look.fontScale <= 0.94 ? 0 : Theme.look.fontScale <= 1.04 ? 1 : Theme.look.fontScale <= 1.14 ? 2 : 3
+        onPicked: (i) => { Theme.look.fontScale = [0.9, 1.0, 1.1, 1.2][i] ?? 1.0 }
+    }
 }
