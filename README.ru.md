@@ -13,7 +13,7 @@ UnboundOS запускает настоящее ядро Linux 6.12 LTS с со�
 
 ### Ключевые особенности
 
-- **Чистый Mainline 6.12 + Rust**: `cor_mainline_rs`, `cor_hi1102_rs`, `cor-hi1102-fw`, `cor-hi1102-wifi`, `cor-hi1102-wland`, `cor-hi1102-btd`, `naomi-hwkeys`.
+- **Чистый Mainline 6.12 + Rust**: 10 Rust-модулей ядра (`cor_mainline_rs`, `cor_hi1102_rs`, `cor_vibrator_rs`, `cor_nfc_rs`, `cor_dss_rs`, `cor_otg_rs`, `cor_fp_rs`, `cor_sensorhub_rs`, `cor_hi6403_rs`, `cor_vdec_rs`) и zero-dependency Rust-демоны (`cor-hi1102-fw`, `cor-hi1102-wifi`, `cor-hi1102-wland`, `cor-hi1102-btd`, `cor-mtpd`, `cor-nfcd`, `cor-sensorhubd`, `cor-fpd`, `cor-i2cprobe`, `naomi-hwkeys`).
 - **Единый AMOLED dot-matrix стиль**: `100%` токенов `Theme.*` + `DotIcon` во всех 57 корневых QML-файлах (`0` Material Symbols, `0` случайных hex-цветов), плюс единая тёмная GTK3/4 тема (`#000000` / `#0c0c0a` / `#161614` / `#ece9e3` / `#d8b25a`) для `Portfolio` (Файлы) и `Epiphany` (Unbound Web).
 - **Глобальный C++ `GestureRouter` уровня композитора**: фильтр событий на `QQuickWindow` перехватывает свайпы «назад» с краёв, верхнюю шторку, нижнюю полосу (Домой / Recents / переключение приложений) и мультитач (2/3 пальца) *до того*, как их заберут Wayland-окна (`Portfolio`, `Epiphany`) или QML `Flickable`.
 - **Настраиваемая оболочка (`Настройки → Экран`)**:
@@ -38,19 +38,26 @@ UnboundOS запускает настоящее ядро Linux 6.12 LTS с со�
 
 </details>
 
-## Что работает и что пока НЕ работает (`COR-L29`, Mainline 6.12)
+## Что работает и что пока НЕ работает (`COR-L29`, Mainline 6.12 `v45 #54`)
 
-| Работает вживую | Пока не работает / отключено |
+| Работает вживую | Частично / Пока не работает |
 |---|---|
-| Чистый Mainline Linux 6.12 LTS + Rust (`8/8` ядер, `3.4 ГБ` RAM, `512 МБ` `zstd` zram swap) | **Камеры**: нет mainline-драйвера Kirin 970 ISP |
-| CPUFreq (`cor_cpufreq` LITTLE/BIG) + Mali-G72 `panfrost` + лимит `gpufreq` `415 МГц` | **Сотовая связь / звонки / SMS / мобильный интернет**: нет mainline-драйвера модема Balong LTE |
-| `simpledrm` `1080×2340` @ `60 Гц`, подсветка PWM (`cor_blpwm`), тач FT8719 (SPI), кнопки питания и громкости | **Звук, микрофон и вибромотор**: намеренно отключены (`# CONFIG_SOUND is not set`, `NAOMI_NO_AUDIO=1`); Hi6403/SLIMbus ещё не портированы |
-| Hi1102 Wi-Fi STA (скан 2.4/5 ГГц, WPA2-PSK CCMP, `udhcpc` DHCP, DNS, HTTP) | **Сканер отпечатков**: нет mainline-драйвера |
-| Hi1102 Bluetooth 4.2 + BLE через `/dev/vhci` (`hci0`, BlueZ 5.82, работает одновременно с Wi-Fi) | **Настоящий KMS/DSI deep sleep и смена частоты**: `kirin-drm` не поддерживает Kirin 970 DSS v320 (`simpledrm` 60 Гц) |
-| Единый `naomi-shell` (Главный, Шторка, Настройки, Галерея со скриншотами, AppDrawer, Recents, Split/Float) | **Аппаратное декодирование видео (VPU)**: не портировано |
-| Глобальный C++ `GestureRouter` (проверен живым `evdev` поверх шторки и Wayland `Epiphany`) | **IIO-стриминг датчиков**: `cor_sensorhub` IPC отвечает `ST_MINSYSREADY=2` на холодном старте ядра `#50`, но `sensor_detect` и вывод акселерометра/освещённости в UI ещё не готовы |
-| GTK4 Wayland-приложения в тёмной AMOLED-теме: **Файлы** (`Portfolio`) и **Браузер** (`Epiphany` + `Unbound Web`) | **GPS / NFC / USB OTG-хост / MTP** |
-| USB RNDIS сеть, аппаратный RTC, PMIC батарея/зарядка, термозоны | **Банковские и закрытые Android-приложения** (Android-среды нет принципиально) |
+| Чистый Mainline Linux 6.12 LTS + Rust (`8/8` ядер, `3.4 ГБ` RAM, `512 МБ` `zstd` zram swap) | **Камеры**: закрытый аппаратный блокер — CSI2 заведён через защищённый `HISP160` (`use_secisp=1`, подписанный `isp_fw.elf`) |
+| CPUFreq (`cor_cpufreq` LITTLE/BIG) + Mali-G72 `panfrost` + лимит `gpufreq` `415 МГц` | **Сотовая связь / звонки / SMS / мобильный интернет**: закрытый аппаратный блокер — модем Balong LTE требует Huawei TEE (`tzdriver`/`teecd`) |
+| `simpledrm` `1080×2340` @ `60 Гц`, подсветка PWM (`cor_blpwm`), тач FT8719 (SPI), кнопки питания и громкости | **Внутренний звук и микрофон (ЧАСТИЧНО)**: ядро ALSA (`k6.12.0`), USB Audio и `UHID` включены; Hi6403 SSI / `TAS2560` SmartPA и SLIMbus/ASP DMA в работе |
+| **Сон/пробуждение DSS v410 и VSYNC IRQ** (`cor_dss_rs`): DCS/ULPS sleep/wake и VSYNC IRQ 277 (`seq=14`) проверены *(доработка маски IRQ в планах)* | **GNSS / GPS (ЧАСТИЧНО — транспорт)**: Hi1102 BFGX возвращает `SYS_INF_GNSS_INIT` в `/run/cor-gnss.sock`; закрытый бинарный протокол GNSS-ME (PVT/NMEA) ещё не декодирован |
+| **Вибромотор / хаптик** (`cor_vibrator_rs`, Hi6421V600 LDO17, `/sys/class/leds/vibrator/*`, авто-стоп 35 мс) | **Распознавание отпечатков**: питание, IRQ и ID чипа работают; регистрация/сравнение в `libfprint` — следующий шаг |
+| **NFC (NXP PN551)** (`cor_nfc_rs` + `cor-nfcd` на `/dev/i2c-1` `0x28`: `CORE_RESET` NCI v1.1, `CORE_INIT`, `RF_DISCOVER`) | **Аппаратное декодирование кадров VPU**: питание и сброс работают; отправка дескрипторов H.264/HEVC в `VDH500` — следующий шаг |
+| **Физические датчики через SensorHub** (`cor_sensorhub_rs` + `cor-sensorhubd` `TAG_I2C`): `LSM6DS3` (аксел/гиро), `RPR531` (ALS/приближение), `AKM09918` (магнетометр) | **Банковские и закрытые Android-приложения** (Android-среды нет принципиально) |
+| **USB MTP + RNDIS composite** (`cor-mtpd` FunctionFS v2, одновременно `UnboundOS Internal` WPD и `192.168.2.15:23`) | |
+| **USB OTG-хост + Type-C PD** (`cor_otg_rs` + `hi6523` 5В boost + `RT1711H @0x4e`, USB 2.0 и USB 3.1 `xhci-hcd` с автовозвратом) | |
+| **Сканер отпечатков (`FPC1023`)** (`cor_fp_rs` LDO34 2.8В + IRQ 61 + ID `[0x06, 0x12]` через `TAG_SPI`) | |
+| **Питание и сброс VPU (`vdec_hivna`)** (`cor_vdec_rs`: BL31 SMC + `HiVDHV500R002`/`HiSCDV300`, `rst_ok=0xff`) | |
+| Hi1102 Wi-Fi STA (скан 2.4/5 ГГц, WPA2-PSK CCMP, `udhcpc` DHCP, DNS, HTTP) | |
+| Hi1102 Bluetooth 4.2 + BLE через `/dev/vhci` (`hci0`, BlueZ 5.82, работает одновременно с Wi-Fi) | |
+| Единый `naomi-shell` (Главный, Шторка, Настройки, Галерея, AppDrawer, Recents, Split/Float) + глобальный C++ `GestureRouter` | |
+| GTK4 Wayland-приложения в тёмной AMOLED-теме: **Файлы** (`Portfolio`) и **Браузер** (`Epiphany` + `Unbound Web`) | |
+| Аппаратный RTC, PMIC батарея/зарядка, термозоны | |
 
 ## Архитектура
 
@@ -61,11 +68,13 @@ UnboundOS запускает настоящее ядро Linux 6.12 LTS с со�
 │  Wayland-программы: Файлы (Portfolio) · Web (Epiphany)   │
 ├──────────────────────────────────────────────────────────┤
 │  Службы: `naomid` · BlueZ 5.82 · `naomi-hwkeys`          │
-│  Rust-стек Hi1102: fw / wifi / wland / btd               │
+│  Rust-демоны: hi1102-{fw,wifi,wland,btd} · mtpd · nfcd   │
+│               sensorhubd · fpd · i2cprobe                │
 ├──────────────────────────────────────────────────────────┤
-│  Mainline Linux 6.12 LTS + Rust (`cor_mainline_rs`,      │
-│  `cor_hi1102_rs`, `cor_cpufreq`, `cor_ft8719`,           │
-│  `cor_pmic_hub`, `cor_sensorhub`, `panfrost`, `simpledrm`)│
+│  Mainline Linux 6.12 LTS + 10 Rust-модулей ядра          │
+│  (`cor_mainline_rs`, `cor_hi1102_rs`, `cor_vibrator_rs`, │
+│   `cor_nfc_rs`, `cor_dss_rs`, `cor_otg_rs`, `cor_fp_rs`, │
+│   `cor_sensorhub_rs`, `cor_hi6403_rs`, `cor_vdec_rs`)    │
 └──────────────────────────────────────────────────────────┘
 ```
 

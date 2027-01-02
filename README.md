@@ -13,7 +13,7 @@ UnboundOS runs a real upstream Linux 6.12 LTS kernel with custom Rust drivers an
 
 ### Highlights
 
-- **Pure Mainline 6.12 + Rust stack**: custom Rust kernel/userspace modules (`cor_mainline_rs`, `cor_hi1102_rs`, `cor-hi1102-fw`, `cor-hi1102-wifi`, `cor-hi1102-wland`, `cor-hi1102-btd`, `naomi-hwkeys`).
+- **Pure Mainline 6.12 + Rust stack**: 10 custom Rust kernel units (`cor_mainline_rs`, `cor_hi1102_rs`, `cor_vibrator_rs`, `cor_nfc_rs`, `cor_dss_rs`, `cor_otg_rs`, `cor_fp_rs`, `cor_sensorhub_rs`, `cor_hi6403_rs`, `cor_vdec_rs`) and zero-dependency Rust daemons (`cor-hi1102-fw`, `cor-hi1102-wifi`, `cor-hi1102-wland`, `cor-hi1102-btd`, `cor-mtpd`, `cor-nfcd`, `cor-sensorhubd`, `cor-fpd`, `cor-i2cprobe`, `naomi-hwkeys`).
 - **Unified AMOLED Dot-Matrix UI**: 100% `Theme.*` + `DotIcon` across all 57 top-level QML files (`0` Material Symbols, `0` stray hex colors), plus matching dark GTK3/4 CSS (`#000000` / `#0c0c0a` / `#161614` / `#ece9e3` / `#d8b25a`) for `Portfolio` (Files) and `Epiphany` (Unbound Web).
 - **Compositor-level global gestures (`GestureRouter`)**: C++ `QQuickWindow` event filter intercepts left/right back edges, top quick-shade pull, bottom Home/Recents/Alt-Tab pill, and 2-/3-finger gestures *before* Wayland clients (`Portfolio`, `Epiphany`) or QML `Flickable`s steal them.
 - **User-configurable shell behavior (`Settings → Display`)**:
@@ -38,19 +38,26 @@ UnboundOS runs a real upstream Linux 6.12 LTS kernel with custom Rust drivers an
 
 </details>
 
-## What Works vs. What Doesn't Work Yet (`COR-L29`, Mainline 6.12)
+## What Works vs. What Doesn't Work Yet (`COR-L29`, Mainline 6.12 `v45 #54`)
 
-| Works Live | Not Working Yet / Disabled |
+| Works Live | Partial / Not Working Yet |
 |---|---|
-| Pure Mainline Linux 6.12 LTS + Rust (`8/8` cores, `3.4 GB` RAM, `512 MB` `zstd` zram swap) | **Cameras**: no Mainline 6.12 Kirin 970 ISP driver yet |
-| CPUFreq (`cor_cpufreq` LITTLE/BIG) + Mali-G72 `panfrost` + `gpufreq` capped at `415 MHz` | **Cellular / Calls / SMS / Mobile Data**: no Mainline driver for Balong LTE modem |
-| `simpledrm` `1080×2340` @ `60 Hz`, backlight PWM (`cor_blpwm`), FT8719 SPI touch, power & volume keys | **Audio, Microphone & Vibration**: intentionally disabled (`# CONFIG_SOUND is not set`, `NAOMI_NO_AUDIO=1`); Hi6403/SLIMbus not ported |
-| Hi1102 Wi-Fi STA (dual-band 2.4/5 GHz scan, WPA2-PSK CCMP, `udhcpc` DHCP, DNS, HTTP) | **Fingerprint reader**: no Mainline driver |
-| Hi1102 Bluetooth 4.2 + BLE via `/dev/vhci` (`hci0`, BlueZ 5.82, concurrent with Wi-Fi) | **True KMS/DSI deep sleep & refresh switching**: `kirin-drm` lacks Kirin 970 DSS v320 (`simpledrm` stays at 60 Hz) |
-| Unified `naomi-shell` (Home, QuickShade, Settings, Gallery with real screenshots, AppDrawer, Recents, Split/Float) | **Hardware video decode (VPU)**: not ported to Mainline 6.12 |
-| Global C++ `GestureRouter` (verified via live `evdev` over QuickShade and Wayland Epiphany) | **SensorHub IIO streaming**: `cor_sensorhub` IPC reached `ST_MINSYSREADY=2` on kernel `#50` cold boot, but `sensor_detect`/UI accelerometer & ALS streaming are not wired yet |
-| Wayland GTK4 apps in unified AMOLED dark theme: **Files** (`Portfolio`) and **Web** (`Epiphany` + `Unbound Web`) | **GPS / NFC / USB OTG host / MTP file transfer** |
-| USB RNDIS networking, hardware RTC, PMIC battery gauge & charger keepalive, thermal zones | **Banking / proprietary Android service apps** (no Android runtime by design) |
+| Pure Mainline Linux 6.12 LTS + Rust (`8/8` cores, `3.4 GB` RAM, `512 MB` `zstd` zram swap) | **Cameras**: closed hardware blocker — Kirin 970 routes CSI2 through fused `HISP160` (`use_secisp=1`, signed `isp_fw.elf`) |
+| CPUFreq (`cor_cpufreq` LITTLE/BIG) + Mali-G72 `panfrost` + `gpufreq` capped at `415 MHz` | **Cellular / Calls / SMS / Mobile Data**: closed hardware blocker — Balong LTE modem requires Huawei TEE (`tzdriver`/`teecd`) |
+| `simpledrm` `1080×2340` @ `60 Hz`, backlight PWM (`cor_blpwm`), FT8719 SPI touch, power & volume keys | **Internal Audio & Microphone (PARTIAL)**: ALSA core (`k6.12.0`), USB Audio, and `UHID` are enabled; Hi6403 SSI / `TAS2560` SmartPA & SLIMbus/ASP DMA are still pending |
+| **Display DSS v410 Sleep/Wake & VSYNC IRQ** (`cor_dss_rs`): DCS/ULPS sleep/wake restore + VSYNC IRQ 277 (`seq=14`) verified *(IRQ auto-mask cleanup pending)* | **GNSS / GPS (PARTIAL — Transport)**: Hi1102 BFGX returns `SYS_INF_GNSS_INIT` on `/run/cor-gnss.sock`; proprietary binary GNSS-ME PVT/NMEA protocol not yet decoded |
+| **Vibration Motor / Haptics** (`cor_vibrator_rs`, Hi6421V600 LDO17, `/sys/class/leds/vibrator/*`, 35 ms auto-stop) | **Fingerprint matching**: hardware ID & IRQ work; `libfprint` ridge enrollment/matching is next userspace step |
+| **NFC (NXP PN551)** (`cor_nfc_rs` + `cor-nfcd` on `/dev/i2c-1` `0x28`: `CORE_RESET` NCI v1.1, `CORE_INIT`, `RF_DISCOVER` polling) | **VPU frame decode**: hardware power & soft-reset work; H.264/HEVC `VDH500` descriptor submission is next userspace step |
+| **Physical Sensors via SensorHub** (`cor_sensorhub_rs` + `cor-sensorhubd` `TAG_I2C`): `LSM6DS3` (accel/gyro), `RPR531` (ALS/proximity), `AKM09918` (mag) | **Banking / proprietary Android service apps** (no Android runtime by design) |
+| **USB MTP + RNDIS composite** (`cor-mtpd` FunctionFS v2, simultaneous `UnboundOS Internal` WPD + `192.168.2.15:23`) | |
+| **USB OTG Host + Type-C PD** (`cor_otg_rs` + `hi6523` 5V boost + `RT1711H @0x4e`, USB 2.0 & USB 3.1 `xhci-hcd` root hubs with auto-revert) | |
+| **Fingerprint Reader (`FPC1023`)** (`cor_fp_rs` LDO34 2.8V + IRQ 61 + `TAG_SPI` chip ID `[0x06, 0x12]` verified) | |
+| **VPU Hardware Video Decode (`vdec_hivna`)** (`cor_vdec_rs`: BL31 SMC power-on + `HiVDHV500R002`/`HiSCDV300` soft-reset `rst_ok=0xff`) | |
+| Hi1102 Wi-Fi STA (dual-band 2.4/5 GHz scan, WPA2-PSK CCMP, `udhcpc` DHCP, DNS, HTTP) | |
+| Hi1102 Bluetooth 4.2 + BLE via `/dev/vhci` (`hci0`, BlueZ 5.82, concurrent with Wi-Fi) | |
+| Unified `naomi-shell` (Home, QuickShade, Settings, Gallery, AppDrawer, Recents, Split/Float) + global C++ `GestureRouter` | |
+| Wayland GTK4 apps in unified AMOLED dark theme: **Files** (`Portfolio`) and **Web** (`Epiphany` + `Unbound Web`) | |
+| Hardware RTC, PMIC battery gauge & charger keepalive, thermal zones | |
 
 ## Architecture
 
@@ -61,11 +68,13 @@ UnboundOS runs a real upstream Linux 6.12 LTS kernel with custom Rust drivers an
 │  Wayland clients: Files (Portfolio) · Web (Epiphany)     │
 ├──────────────────────────────────────────────────────────┤
 │  System Daemons: `naomid` · BlueZ 5.82 · `naomi-hwkeys`  │
-│  Rust Combo Stack: hi1102-fw / wifi / wland / btd        │
+│  Rust Daemons: hi1102-{fw,wifi,wland,btd} · mtpd · nfcd  │
+│                sensorhubd · fpd · i2cprobe               │
 ├──────────────────────────────────────────────────────────┤
-│  Mainline Linux 6.12 LTS + Rust (`cor_mainline_rs`,      │
-│  `cor_hi1102_rs`, `cor_cpufreq`, `cor_ft8719`,           │
-│  `cor_pmic_hub`, `cor_sensorhub`, `panfrost`, `simpledrm`)│
+│  Mainline Linux 6.12 LTS + 10 Rust kernel units          │
+│  (`cor_mainline_rs`, `cor_hi1102_rs`, `cor_vibrator_rs`, │
+│   `cor_nfc_rs`, `cor_dss_rs`, `cor_otg_rs`, `cor_fp_rs`, │
+│   `cor_sensorhub_rs`, `cor_hi6403_rs`, `cor_vdec_rs`)    │
 └──────────────────────────────────────────────────────────┘
 ```
 
