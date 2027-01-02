@@ -274,8 +274,9 @@ void Bluetooth::onProps(const QDBusMessage &msg)
     const QStringList gone = plain(msg.arguments().value(2)).toStringList();
     for (const QString &key : gone)
         d.remove(key);
-    // подключились наушники (колонка) — запомнить: их служба подключает сама
-    if (changed.value("Connected").toBool() && d.value("UUIDs").toStringList().contains(A2DP_SINK_UUID)) {
+    // подключились наушники (колонка) — запомнить: их служба подключает сама (в тихом режиме звук отключён)
+    if (qEnvironmentVariableIntValue("NAOMI_NO_AUDIO") != 1
+        && changed.value("Connected").toBool() && d.value("UUIDs").toStringList().contains(A2DP_SINK_UUID)) {
         remember(d.value("Address").toString());
         ensureMusic(msg.path());
     }
@@ -325,11 +326,13 @@ void Bluetooth::publishDevices()
     for (auto it = m_devs.cbegin(); it != m_devs.cend(); ++it) {
         const QVariantMap &d = it.value();
         const bool paired = d.value("Paired").toBool();
-        if (!paired && !d.contains("Name"))
-            continue;
         const QString address = d.value("Address").toString();
+        const QString alias = d.value("Alias", d.value("Name")).toString();
+        const QString macAlias = QString(address).replace(':', '-');
+        if (!paired && !d.contains("Name") && (alias.isEmpty() || alias.compare(macAlias, Qt::CaseInsensitive) == 0))
+            continue;
         list << QVariantMap{{"address", address},
-                            {"name", d.value("Alias", d.value("Name")).toString()},
+                            {"name", alias},
                             {"icon", d.value("Icon").toString()},
                             {"paired", paired},
                             {"connected", d.value("Connected").toBool()},
@@ -714,6 +717,8 @@ void Bluetooth::whenGone(const QString &address, int tries, std::function<void()
 // направление «телефон → наушники», как при подключении с телефона
 void Bluetooth::checkTransport(const QString &path, const QVariantMap &props)
 {
+    if (qEnvironmentVariableIntValue("NAOMI_NO_AUDIO") == 1)
+        return;
     if (props.value("UUID").toString() != QLatin1String(A2DP_SINK_UUID))
         return;
     const QString device = props.value("Device").toString();
@@ -761,6 +766,8 @@ void Bluetooth::connectSink(const QString &devicePath, int tries)
 // 2026). Через 4 с после подключения (устройство достраивает своё) транспорта звука у него нет — подключить A2DP самим
 void Bluetooth::ensureMusic(const QString &devicePath)
 {
+    if (qEnvironmentVariableIntValue("NAOMI_NO_AUDIO") == 1)
+        return;
     QTimer::singleShot(4000, this, [this, devicePath] {
         const QVariantMap d = m_devs.value(devicePath);
         if (!d.value("Connected").toBool() || !d.value("UUIDs").toStringList().contains(A2DP_SINK_UUID)
@@ -804,7 +811,8 @@ void Bluetooth::autoConnect()
     const QString path = pathOf(m_audio);
     const QVariantMap d = m_devs.value(path);
     bool calling = false;
-    if (powered() && !path.isEmpty() && d.value("Paired").toBool() && !d.value("Connected").toBool()
+    if (qEnvironmentVariableIntValue("NAOMI_NO_AUDIO") != 1
+        && powered() && !path.isEmpty() && d.value("Paired").toBool() && !d.value("Connected").toBool()
         && !m_busy.contains(m_audio)) {
         qCInfo(lcBt, "подключаю наушники сам: %s (попытка %d)", qPrintable(m_audio), m_autoStep + 1);
         startConnect(m_audio, true);

@@ -57,18 +57,15 @@ Item {
                     asynchronous: true
                     smooth: true
                 }
-                Text {
+                DotIcon {
                     // видео: значок «пуск» в левом нижнем углу плитки, поверх первого кадра
                     visible: tile.video
                     anchors.left: parent.left; anchors.bottom: parent.bottom
-                    anchors.leftMargin: 5; anchors.bottomMargin: 3
-                    text: "play_arrow"
-                    font.family: "Material Symbols Rounded"
-                    font.pixelSize: Math.max(1, Math.round(sheet.cell * 0.24))
-                    font.variableAxes: ({ "FILL": 1, "wght": 400, "opsz": 24 })
-                    renderType: Text.NativeRendering
+                    anchors.leftMargin: 6; anchors.bottomMargin: 6
+                    name: "play_arrow"
+                    p: Math.max(1.2, Math.round(sheet.cell * 0.018 * 10) / 10)
                     color: Theme.text
-                    style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.45)
+                    accent: Theme.amber
                 }
             }
         }

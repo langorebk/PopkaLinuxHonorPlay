@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include "perf.h"
 
+#include "device_profile.h"
 #include "gpu.h"
 
 #include <QDBusConnectionInterface>
@@ -21,24 +22,27 @@ Q_LOGGING_CATEGORY(lcPerf, "naomid.perf")
 
 namespace {
 
-#ifdef NAOMI_DEVICE_COR_L29
-// Kirin 970 (Honor Play COR-L29): A53 little (policy0), A73 big (policy4)
-const struct { const char *policy; const char *floor; } kFloors[] = {
-    {"policy0", "1248000"}, {"policy4", "1536000"}};
-const char kCpufreq[] = "/sys/devices/system/cpu/cpufreq/";
-const struct { const char *policy; const char *floor; } kSmoothFloors[] = {
-    {"policy0", "1036800"}, {"policy4", "1228800"}};
-#else
-// Пол частоты по группам ядер SM7250 (кГц): малые A55 (policy0), большое A76 (policy6), главное A76 (policy7) —
-// ступени из scaling_available_frequencies, около 3/4 наибольшей. Замер 17 ноября 2026 (docs/DESKTOP.md)
+// Default fallback tables used only when device.json omits cpuFloors.
 const struct { const char *policy; const char *floor; } kFloors[] = {
     {"policy0", "1363200"}, {"policy6", "1478400"}, {"policy7", "1766400"}};
 const char kCpufreq[] = "/sys/devices/system/cpu/cpufreq/";
-// «Экран плавно» — пол частоты по группам ядер SM7325 (Nothing Phone 1), кГц: малые A55 (policy0, до 1804800),
-// большие A78 (policy4, до 2400000), главное A78 (policy7, до 2515200); ступени из scaling_available_frequencies
 const struct { const char *policy; const char *floor; } kSmoothFloors[] = {
     {"policy0", "1324800"}, {"policy4", "1228800"}, {"policy7", "1324800"}};
-#endif
+
+qint64 totalRamMb()
+{
+    QFile f(QStringLiteral("/proc/meminfo"));
+    if (!f.open(QIODevice::ReadOnly))
+        return 0;
+    for (const QByteArray &line : f.readAll().split('\n')) {
+        if (line.startsWith("MemTotal:")) {
+            const QList<QByteArray> parts = line.simplified().split(' ');
+            if (parts.size() >= 2)
+                return parts[1].toLongLong() / 1024;
+        }
+    }
+    return 0;
+}
 // группа планировщика оболочки: schedtune подключает shell-prepare (/dev/stune)
 const char kStune[] = "/dev/stune";
 const char kShellGroup[] = "/dev/stune/shell";
@@ -84,10 +88,21 @@ QByteArray read(const QString &path)
 
 } // namespace
 
-Perf::Perf(Gpu *gpu, QObject *parent)
+Perf::Perf(Gpu *gpu, const DeviceProfile *profile, QObject *parent)
     : BusObject("/org/naomi/Phone/Perf", "org.naomi.Phone.Perf", parent)
     , m_gpu(gpu)
+    , m_profile(profile)
 {
+    const QByteArray envSmooth = qgetenv("NAOMI_SMOOTH_FLOORS");
+    if (envSmooth == "1")
+        m_smoothFloorsEnabled = true;
+    else if (envSmooth == "0")
+        m_smoothFloorsEnabled = false;
+    else if (m_profile)
+        m_smoothFloorsEnabled = m_profile->smoothFloors();
+    else
+        m_smoothFloorsEnabled = false;
+
     set("Desk", false);
     set("Smooth", false);
     set("Awake", false);
@@ -117,7 +132,8 @@ Perf::Perf(Gpu *gpu, QObject *parent)
     // «within_size» — крупный блок только там, где он целиком помещается в буфер. Выключить: пустой файл
     // /etc/naomi/no-big-pages (тогда значение не трогаем), вернуть сразу — записать «never» в тот же файл ядра
     const QString bigPages = QStringLiteral("/sys/kernel/mm/transparent_hugepage/shmem_enabled");
-    if (QFile::exists(bigPages) && !QFile::exists(QStringLiteral("/etc/naomi/no-big-pages"))) {
+    const bool allowThp = !(m_profile && m_profile->flashWearGuard()) && totalRamMb() >= 5120;
+    if (allowThp && QFile::exists(bigPages) && !QFile::exists(QStringLiteral("/etc/naomi/no-big-pages"))) {
         if (write(bigPages, "within_size"))
             qCInfo(lcPerf, "память видеочипа: крупными блоками (shmem_enabled=within_size)");
     }
@@ -241,10 +257,14 @@ void Perf::applySmooth()
     if (on == smooth())
         return;
     set("Smooth", on);
+    if (!m_smoothFloorsEnabled) {
+        qCInfo(lcPerf, "экран плавно: %s (статические полы частот отключены профилем)", on ? "да" : "нет");
+        return;
+    }
     applyFloors();
     if (m_gpu)
         m_gpu->holdSmooth(on);
-    qCInfo(lcPerf, "экран плавно: %s", on ? "да — пол частот ядер, видеочип не ниже 450 МГц" : "нет — частоты свои");
+    qCInfo(lcPerf, "экран плавно: %s", on ? "да — пол частот ядер и видеочипа" : "нет — частоты свои");
 }
 
 void Perf::apply()
@@ -268,15 +288,25 @@ void Perf::apply()
 void Perf::applyFloors()
 {
     QHash<QByteArray, qint64> desired;
-    const auto consider = [&](const auto &table, bool active) {
-        for (const auto &f : table) {
-            const qint64 v = active ? QByteArray(f.floor).toLongLong() : 0;
-            const QByteArray key(f.policy);
-            desired[key] = std::max(desired.value(key, 0), v);
+    const bool smoothActive = smooth() && m_smoothFloorsEnabled;
+    if (m_profile && !m_profile->cpuFloors().isEmpty()) {
+        const auto &floors = m_profile->cpuFloors();
+        for (auto it = floors.constBegin(); it != floors.constEnd(); ++it) {
+            const qint64 dv = desk() ? it.value().deskKhz : 0;
+            const qint64 sv = smoothActive ? it.value().smoothKhz : 0;
+            desired[it.key().toLatin1()] = std::max(dv, sv);
         }
-    };
-    consider(kFloors, desk());
-    consider(kSmoothFloors, smooth());
+    } else {
+        const auto consider = [&](const auto &table, bool active) {
+            for (const auto &f : table) {
+                const qint64 v = active ? QByteArray(f.floor).toLongLong() : 0;
+                const QByteArray key(f.policy);
+                desired[key] = std::max(desired.value(key, 0), v);
+            }
+        };
+        consider(kFloors, desk());
+        consider(kSmoothFloors, smoothActive);
+    }
     for (auto it = desired.constBegin(); it != desired.constEnd(); ++it) {
         const QString dir = QLatin1String(kCpufreq) + QString::fromLatin1(it.key());
         if (!QDir(dir).exists())

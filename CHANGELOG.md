@@ -45,7 +45,7 @@ Qt" section of `docs/UPDATE.md` with the attached engine in `images/webengine/` 
 **The phone now runs a system of its own size, and the install guide is rewritten for it.** Nura installs about
 1240 packages with the Phosh shell and the GNOME apps. This shell needs about 600 of them. Everything else is
 gone from my phone, the compilers too, and one command does the same on a freshly flashed phone. Also new since
-v0.5.0: a dot-matrix clock with the weather on the home screen, and my PopkaWatch watches talk to the phone.
+v0.5.0: a dot-matrix clock with the weather on the home screen, and my UnboundWatch watches talk to the phone.
 
 To get it on a phone that already runs an earlier release: update the repository, then `tools/phone slim check`
 to see what would go and `tools/phone slim` to do it (it asks for the sudo password and a confirmation), reboot,
@@ -80,7 +80,7 @@ The system:
 
 The shell:
 
-- Settings → Watch: the phone talks to PopkaWatch watches over Bluetooth LE, like the iPhone app — it waits for
+- Settings → Watch: the phone talks to UnboundWatch watches over Bluetooth LE, like the iPhone app — it waits for
   the watch's visits, sends the time and the weather, shows the watch's battery, pairs and unpairs
   (`docs/WATCH.md`). One phone per watch at a time.
 - Settings home is shorter: Desktop and Browser moved into System, and About phone is now part of System. System

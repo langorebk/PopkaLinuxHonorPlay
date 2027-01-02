@@ -55,9 +55,9 @@ QImage::Format imageFormat(const PixelFormat &f)
 QByteArray exifSegment(const QDateTime &when)
 {
 #ifdef NAOMI_DEVICE_COR_L29
-    const QByteArray make = "Honor", model = "Play (COR-L29)", soft = "PopkaLinuxNothingPhone";
+    const QByteArray make = "Honor", model = "Play (COR-L29)", soft = "UnboundOS";
 #else
-    const QByteArray make = "Nothing", model = "Phone (1)", soft = "PopkaLinuxNothingPhone";
+    const QByteArray make = "Nothing", model = "Phone (1)", soft = "UnboundOS";
 #endif
     const QByteArray date = when.toString(QStringLiteral("yyyy:MM:dd HH:mm:ss")).toLatin1();
     struct Tag { quint16 id; quint16 type; QByteArray text; quint32 value; };   // type 2 — текст, 3 — short, 4 — long

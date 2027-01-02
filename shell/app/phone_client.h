@@ -69,7 +69,7 @@ class PhoneClient : public QObject
     Q_PROPERTY(QObject *system READ system CONSTANT)   // телефон целиком: call("Reboot"), call("PowerOff")
     // обновление системы без ядра (docs/UPDATE.md): count, state, packages, call("Check"), call("Install")
     Q_PROPERTY(QObject *update READ update CONSTANT)
-    // часы PopkaWatch (служба naomi-watchd, docs/WATCH.md): state, name, percent, log…, call("Search"), call("Pair", [адрес])
+    // часы UnboundWatch (служба naomi-watchd, docs/WATCH.md): state, name, percent, log…, call("Search"), call("Pair", [адрес])
     Q_PROPERTY(QObject *watch READ watch CONSTANT)
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)   // naomid работает
 

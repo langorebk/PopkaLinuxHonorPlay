@@ -16,6 +16,13 @@ Item {
     signal openScreen(string id)        // ссылка слоя проекта на его экран
     signal openSandboxConfig(string pkg) // долгое нажатие на иконку Android-песочницы
     signal sleepRequested()              // двойной тап по пустому месту главного экрана (G06)
+    signal drawerDragBegin()
+    signal drawerDragMove(real dy)
+    signal drawerDragEnd(real dy, real vy)
+    signal drawerOpenRequested()
+    signal shadeDragBegin(real startX)
+    signal shadeDragMove(real dy)
+    signal shadeDragEnd(real dy, real vy)
     property var screen: null            // главный экран проекта студии (null — свой список)
     property var projectApps: []         // программы проекта: [{id, title, sub, icon, to}]
     property date now: new Date()
@@ -37,9 +44,9 @@ Item {
     readonly property real rowGap: 22
 
     readonly property var baseApps: [
-        { app: "camera",   title: Lang.t("Камера", "Camera"),      sub: "",            icon: "photo_camera" },
-        { app: "gallery",  title: Lang.t("Галерея", "Gallery"),    sub: "",            icon: "photo_library" },
         { app: "web",      title: Lang.t("Браузер", "Browser"),    sub: "",            icon: "language" },
+        { app: "files",    title: Lang.t("Файлы", "Files"),        sub: "",            icon: "files" },
+        { app: "gallery",  title: Lang.t("Галерея", "Gallery"),    sub: "",            icon: "photo_library" },
         { app: "settings", title: Lang.t("Настройки", "Settings"), sub: "",            icon: "settings" }
     ]
     readonly property var sandboxApps: {
@@ -87,9 +94,10 @@ Item {
         TapFlash { id: flash }
         Rectangle {
             width: btn.diameter; height: btn.diameter; radius: btn.diameter / 2
-            color: Qt.rgba(0.055, 0.055, 0.055, 0.62 + 0.25 * flash.level)
+            color: Theme.surface
+            opacity: 0.78 + 0.22 * flash.level
             border.width: btn.itemData.isSandbox ? 1.5 : 1
-            border.color: btn.itemData.isSandbox ? (btn.itemData.active ? "#63b682" : Theme.amber) : "#2e2e2e"
+            border.color: btn.itemData.isSandbox ? (btn.itemData.active ? Theme.good : Theme.amber) : Theme.line
             DotIcon {
                 anchors.centerIn: parent
                 name: btn.itemData.isSandbox ? (btn.itemData.icon || "shield") : btn.itemData.app
@@ -102,8 +110,8 @@ Item {
                 width: 10; height: 10; radius: 5
                 anchors.right: parent.right; anchors.top: parent.top
                 anchors.margins: 3
-                color: btn.itemData.active ? "#63b682" : Theme.amber
-                border.width: 1.5; border.color: "#000000"
+                color: btn.itemData.active ? Theme.good : Theme.amber
+                border.width: 1.5; border.color: Theme.canvas
             }
         }
         Text {
@@ -261,17 +269,79 @@ Item {
         }
     }
 
-    // Индикатор страниц над доком (показывается, когда страниц больше одной)
+    // Вертикальный жест на главном экране: вверх -> App Drawer, вниз -> QuickShade (не мешает горизонтальному pager)
+    DragHandler {
+        id: homeVertDrag
+        enabled: !root.menuOpen && root.screen === null
+        target: null
+        xAxis.enabled: false
+        dragThreshold: 14
+        property real tx0: 0
+        property real ty0: 0
+        property real dy: 0
+        property real vy: 0
+        property string mode: ""   // "" | "drawer" | "shade"
+        onActiveChanged: {
+            if (active) {
+                tx0 = centroid.scenePressPosition.x
+                ty0 = centroid.scenePressPosition.y
+                dy = 0; vy = 0; mode = ""
+                return
+            }
+            if (mode === "drawer")
+                root.drawerDragEnd(-dy, vy)
+            else if (mode === "shade")
+                root.shadeDragEnd(dy, vy)
+            mode = ""
+        }
+        onTranslationChanged: {
+            if (!active) return
+            dy = centroid.scenePosition.y - ty0
+            vy = centroid.velocity.y
+            if (mode === "") {
+                if (dy < -12 && Theme.look.appDrawerEnabled) {
+                    mode = "drawer"
+                    root.drawerDragBegin()
+                } else if (dy > 12) {
+                    mode = "shade"
+                    root.shadeDragBegin(tx0)
+                }
+            }
+            if (mode === "drawer")
+                root.drawerDragMove(Math.max(0, -dy))
+            else if (mode === "shade")
+                root.shadeDragMove(Math.max(0, dy))
+        }
+    }
+
+    // Индикатор страниц + тонкая стрелка-подсказка открытия App Drawer над доком
     Item {
         id: pageDots
         visible: root.screen === null
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: dock.top
-        height: root.pageCount > 1 ? 26 : 12
+        height: root.pageCount > 1 ? 38 : 26
         transform: Translate { x: root.shiftX; y: root.shiftY }
+        DotIcon {
+            visible: Theme.look.appDrawerEnabled
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 2
+            name: "arrow_upward"
+            p: 1.0
+            color: Theme.dim
+            accent: Theme.dim
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -8
+                onClicked: root.drawerOpenRequested()
+            }
+        }
         Row {
-            anchors.centerIn: parent
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 6
             visible: root.pageCount > 1
             spacing: 7
             Repeater {
@@ -304,7 +374,7 @@ Item {
         visible: root.screen === null
         readonly property real gap: (width - 2 * Theme.margin - root.cols * root.btnD) / (root.cols - 1)
         anchors.left: parent.left; anchors.right: parent.right
-        anchors.bottom: parent.bottom; anchors.bottomMargin: 32
+        anchors.bottom: parent.bottom; anchors.bottomMargin: 36
         height: root.rowH
         transform: Translate { x: root.shiftX; y: root.shiftY }
         Repeater {
@@ -343,10 +413,10 @@ Item {
             y: root.menuY
             width: 196
             height: ctxCol.implicitHeight + 16
-            radius: 16
-            color: Theme.surface
+            radius: Theme.radiusMd
+            color: Theme.panel
             border.width: 1
-            border.color: Theme.surfaceHigh
+            border.color: Theme.line
             scale: root.menuOpen ? 1.0 : 0.90
             opacity: root.menuOpen ? 1.0 : 0.0
             transformOrigin: Item.Bottom
@@ -381,10 +451,10 @@ Item {
                 Rectangle {
                     width: parent.width
                     height: 39
-                    radius: 10
-                    color: settingsMa.pressed ? "#222222" : "#151515"
+                    radius: Theme.radiusSm
+                    color: settingsMa.pressed ? Theme.surfacePressed : Theme.surface
                     border.width: 1
-                    border.color: settingsMa.pressed ? Theme.amber : "#262626"
+                    border.color: settingsMa.pressed ? Theme.amberEdge : Theme.line
                     Row {
                         anchors.fill: parent
                         anchors.leftMargin: 12
@@ -413,22 +483,22 @@ Item {
                 Rectangle {
                     width: parent.width
                     height: 39
-                    radius: 10
-                    color: deleteMa.pressed ? "#2b1616" : "#171111"
+                    radius: Theme.radiusSm
+                    color: deleteMa.pressed ? Theme.badBg : Theme.surface
                     border.width: 1
-                    border.color: deleteMa.pressed ? "#d96b6b" : "#3a2222"
+                    border.color: deleteMa.pressed ? Theme.bad : Theme.badEdge
                     Row {
                         anchors.fill: parent
                         anchors.leftMargin: 12
                         spacing: 10
-                        DotIcon { anchors.verticalCenter: parent.verticalCenter; name: "delete"; p: 1.5; color: "#d96b6b"; accent: "#d96b6b" }
+                        DotIcon { anchors.verticalCenter: parent.verticalCenter; name: "delete"; p: 1.5; color: Theme.bad; accent: Theme.bad }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Lang.t("УДАЛИТЬ", "REMOVE")
                             font.family: Theme.term
                             font.pixelSize: 11
                             font.letterSpacing: 1
-                            color: "#d96b6b"
+                            color: Theme.bad
                         }
                     }
                     MouseArea {

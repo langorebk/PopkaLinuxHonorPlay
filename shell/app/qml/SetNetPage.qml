@@ -30,10 +30,10 @@ SetPage {
         onToggled: if (page.bt) page.bt.call("SetPowered", [!Boolean(page.bt.powered)])
         onOpened: page.bluetoothRequested()
     }
-    SetSwitchRow {   // выключен — не ищет сеть и не мешает Wi-Fi
-        title: Lang.t("Модем", "Modem")
-        sub: !(page.cell && page.cell.enabled) ? Lang.t("выключен", "off") : page.inNet ? (page.cell.operator || Lang.t("в сети", "online")) : Theme.cellLabel(page.cell ? page.cell.state : "")
-        on: Boolean(page.cell && page.cell.enabled)
-        onToggled: if (page.cell) page.cell.call("SetEnabled", [!Boolean(page.cell.enabled)])
+    SetInfo {
+        key: Lang.t("Модем", "Modem")
+        value: !(page.cell && page.cell.enabled)
+               ? Lang.t("недоступен · Mainline 6.12", "unavailable · Mainline 6.12")
+               : page.inNet ? (page.cell.operator || Lang.t("в сети", "online")) : Theme.cellLabel(page.cell ? page.cell.state : "")
     }
 }

@@ -219,7 +219,7 @@ ssh -t $NAOMI_PHONE 'sudo apk add $(grep -v "^#" ~/naomi/device/base/build-world
 
 Оболочка работает и без этого шага, но на ядре системы нет управления зарядом, камер, записи видео, звука из
 динамиков, вибромотора, глифов и сети по кабелю. Готовые пакеты приложены к
-[последнему выпуску](https://github.com/PopaSpinka/PopkaLinuxNothingPhone/releases/latest). Ставить в этом порядке.
+[последнему выпуску](https://github.com/PopaSpinka/UnboundOS/releases/latest). Ставить в этом порядке.
 
 **Ядро.** Положить `linux-postmarketos-qcom-sc7280-7.2.9-r110.apk` в `images/` и
 

@@ -21,8 +21,8 @@ Item {
     height: 330
     clip: true
 
-    readonly property color body: "#0c0c0b"
-    readonly property color edge: "#34322d"
+    readonly property color body: Theme.panel
+    readonly property color edge: Theme.lineStrong
     readonly property real cx: Math.round(width / 2)      // ось полосы
     readonly property real y0: 96                         // верх шкалы
     readonly property real span: 176                      // её высота

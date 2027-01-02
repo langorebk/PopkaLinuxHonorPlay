@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] media: venus: venc: tell the firmware the work route (number of VPP pipes)
 
 On Iris2 hardware the decoder sends HFI_PROPERTY_PARAM_WORK_ROUTE with the

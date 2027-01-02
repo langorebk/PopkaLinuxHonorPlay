@@ -68,7 +68,7 @@ Item {
         return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r
     }
 
-    Rectangle { anchors.fill: parent; color: "#000000" }
+    Rectangle { anchors.fill: parent; color: Theme.canvas }
 
     // ── видоискатель ──
     Item {
@@ -142,7 +142,7 @@ Item {
         Rectangle {
             id: blink
             anchors.fill: parent
-            color: "#000000"
+            color: Theme.canvas
             opacity: 0
             SequentialAnimation {
                 id: blinkAnim
@@ -170,7 +170,7 @@ Item {
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 10; height: 10; radius: 5
-                    color: "#e5484d"
+                    color: Theme.bad
                 }
                 Text {
                     text: page.clock(page.recSec)
@@ -186,17 +186,18 @@ Item {
             width: parent.width - 2 * Theme.margin
             spacing: 8
             visible: naomiCamera.error !== ""
-            Text {
+            DotIcon {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "no_photography"
-                font.family: "Material Symbols Rounded"; font.pixelSize: 44
+                name: "no_photography"
+                p: 3.6
                 color: Theme.dim
+                accent: Theme.dim
             }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: naomiCamera.error === "none" ? Lang.t("Камера не включена в сборке", "Camera disabled in this build")
+                text: naomiCamera.error === "none" ? Lang.t("Камера недоступна в Mainline", "Camera unavailable on Mainline")
                                                    : Lang.t("Камера не включилась", "The camera did not start")
                 font.family: Theme.sans; font.pixelSize: 19; font.weight: Font.Medium
                 color: Theme.text
@@ -207,7 +208,7 @@ Item {
                 wrapMode: Text.WordWrap
                 visible: text !== ""
                 text: naomiCamera.error === "none"
-                      ? Lang.t("Собрано с -DNAOMI_CAMERA=OFF (нет драйвера Halium camera HAL).", "Built with -DNAOMI_CAMERA=OFF (Halium camera HAL bridge pending).")
+                      ? Lang.t("Камера Kirin ISP пока без драйвера Mainline 6.12.", "Kirin ISP camera has no Mainline 6.12 driver yet.")
                       : page.shotNote
                 font.family: Theme.sans; font.pixelSize: 15
                 color: Theme.muted
@@ -252,7 +253,7 @@ Item {
                 required property int index
                 readonly property bool on: (index === 1) === page.videoMode
                 width: modeText.width + 28; height: 32; radius: 16
-                color: on ? "#1b1b18" : "transparent"
+                color: on ? Theme.surfaceHigh : "transparent"
                 Text {
                     id: modeText
                     anchors.centerIn: parent
@@ -285,7 +286,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             x: 34
             width: 52; height: 52; radius: 14
-            color: "#1b1b18"
+            color: Theme.surfaceHigh
             clip: true
             opacity: 1 - 0.4 * lastFlash.level
             TapFlash { id: lastFlash }
@@ -298,18 +299,19 @@ Item {
                 asynchronous: true
                 cache: false
             }
-            Text {
+            DotIcon {
                 anchors.centerIn: parent
                 visible: naomiCamera.lastShot.toString() === ""
-                text: "photo_library"
-                font.family: "Material Symbols Rounded"; font.pixelSize: 24
+                name: "photo_library"
+                p: 1.9
                 color: Theme.muted
+                accent: Theme.amber
             }
             // скруглённые углы поверх картинки: clip у Rectangle режет прямоугольником
             Rectangle {
                 anchors.fill: parent; anchors.margins: -4
                 radius: 18; color: "transparent"
-                border.width: 4; border.color: "#000000"
+                border.width: 4; border.color: Theme.canvas
             }
             TapHandler { margin: 10; onTapped: { lastFlash.go(); page.openGallery() } }
         }
@@ -332,7 +334,7 @@ Item {
                 width: naomiCamera.recording ? 30 : 62
                 height: width
                 radius: naomiCamera.recording ? 7 : 31
-                color: page.videoMode ? "#e5484d" : Theme.text
+                color: page.videoMode ? Theme.bad : Theme.text
                 scale: shutterTap.pressed || naomiCamera.shooting ? 0.86 : 1
                 Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                 Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
@@ -354,12 +356,13 @@ Item {
             enabled: !naomiCamera.recording
             opacity: (naomiCamera.recording ? 0.35 : 1) * (1 - 0.4 * flipFlash.level)
             TapFlash { id: flipFlash }
-            Rectangle { anchors.fill: parent; radius: 26; color: "#1b1b18" }
-            Text {
+            Rectangle { anchors.fill: parent; radius: 26; color: Theme.surfaceHigh }
+            DotIcon {
                 anchors.centerIn: parent
-                text: "cameraswitch"
-                font.family: "Material Symbols Rounded"; font.pixelSize: 26
+                name: "cameraswitch"
+                p: 2.0
                 color: Theme.text
+                accent: Theme.amber
             }
             TapHandler { margin: 10; onTapped: { flipFlash.go(); naomiCamera.flip() } }
         }

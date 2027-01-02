@@ -1,7 +1,7 @@
 # Звуковой сервер PulseAudio в сеансе пользователя. В Nura его запускал сеанс GNOME (автозапуск XDG);
 # без Phosh запускать некому — эта служба. Ставится tools/phone install в ~/.config/systemd/user/.
 [Unit]
-Description=PopkaLinuxNothingPhone — PulseAudio
+Description=UnboundOS — PulseAudio
 
 [Service]
 ExecStart=/usr/bin/pulseaudio --daemonize=no --exit-idle-time=-1 --log-target=stderr

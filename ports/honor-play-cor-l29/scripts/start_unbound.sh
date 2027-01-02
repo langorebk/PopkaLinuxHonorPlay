@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runtime launcher for PopkaLinuxNothingPhone (naomi-shell + naomid) on Honor Play COR-L29
+# Runtime launcher for UnboundOS (naomi-shell + naomid) on Honor Play COR-L29
 # Designed to run inside the Droidian 101 chroot (/mnt/r) while keeping 192.168.2.15:23 alive.
 set -u
 
@@ -48,7 +48,7 @@ if [ ! -S /run/dbus/system_bus_socket ]; then
 fi
 
 # 2b. Ensure vendor & kernel firmware symlinks (hi1102 Wi-Fi / BT / shared cfg).
-# Note: start_popka.sh runs inside the Droidian chroot (/mnt/r), where vendor firmware
+# Note: start_unbound.sh runs inside the Droidian chroot (/mnt/r), where vendor firmware
 # lives at /android/vendor/firmware. The kernel firmware loader runs in the HOST root
 # namespace and reads HOST /vendor/firmware, so host /init (outside chroot) should also
 # keep /vendor/firmware -> /mnt/r/android/vendor/firmware.
@@ -243,7 +243,7 @@ if [ -n "$VOLKEYS" ] && command -v python3 >/dev/null 2>&1; then
     fi
 fi
 
-# 8. Launch PopkaLinux naomi-shell via libhybris HWC2 (eglfs_naomi)
+# 8. Launch UnboundOS naomi-shell via libhybris HWC2 (eglfs_naomi)
 # Note: eglfs_naomi sets logicalDpi() = 160 * NAOMI_DENSITY natively, so do NOT set QT_SCALE_FACTOR=2.75.
 export QT_QPA_PLATFORM=eglfs
 export QT_QPA_EGLFS_INTEGRATION=eglfs_naomi

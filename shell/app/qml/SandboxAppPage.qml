@@ -139,7 +139,7 @@ SetPage {
         radius: 14
         color: Theme.surface
         border.width: 1
-        border.color: page.testResult && page.testResult.passed ? "#63b682" : Theme.bad
+        border.color: page.testResult && page.testResult.passed ? Theme.good : Theme.bad
         Column {
             id: testCol
             x: 14; y: 10
@@ -152,7 +152,7 @@ SetPage {
                 font.family: Theme.soft
                 font.pixelSize: 15
                 font.weight: Font.Medium
-                color: page.testResult && page.testResult.passed ? "#63b682" : Theme.bad
+                color: page.testResult && page.testResult.passed ? Theme.good : Theme.bad
             }
             Text {
                 width: parent.width
@@ -248,7 +248,7 @@ SetPage {
             width: parent.width - 88
             height: 46
             radius: 12
-            color: "#26251f"
+            color: Theme.surfaceHigh
             TextInput {
                 id: ruleField
                 anchors.fill: parent

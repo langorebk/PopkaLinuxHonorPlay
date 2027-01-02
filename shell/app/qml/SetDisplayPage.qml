@@ -125,7 +125,26 @@ SetPage {
         on: Theme.look.lockScreen
         onToggled: Theme.look.lockScreen = !Theme.look.lockScreen
     }
+    SetSwitchRow {
+        title: Lang.t("Раздельная шторка", "Split quick shade")
+        sub: Lang.t("слева уведомления и статус, справа быстрые настройки", "left notifications & status, right quick settings")
+        on: Theme.look.splitShade
+        onToggled: Theme.look.splitShade = !Theme.look.splitShade
+    }
+    SetSwitchRow {
+        title: Lang.t("Менеджер открытых приложений", "Recent apps switcher")
+        sub: Lang.t("удержание нижней полоски и быстрое переключение", "bottom pill hold & horizontal app switching")
+        on: Theme.look.recentsEnabled
+        onToggled: Theme.look.recentsEnabled = !Theme.look.recentsEnabled
+    }
+    SetSwitchRow {
+        title: Lang.t("Меню всех приложений", "App Drawer")
+        sub: Lang.t("список всех программ по свайпу вверх на главном", "swipe up on home screen for all apps")
+        on: Theme.look.appDrawerEnabled
+        onToggled: Theme.look.appDrawerEnabled = !Theme.look.appDrawerEnabled
+    }
     SetSwitchRow {   // P08: автоостановка песочниц при выключении экрана
+        visible: typeof naomiSandbox !== "undefined" && naomiSandbox && naomiSandbox.apps && naomiSandbox.apps.length > 0
         title: Lang.t("Останавливать APK во сне", "Stop APKs on sleep")
         sub: Lang.t("выгружает фоновые песочницы при гашении", "stops running sandboxes when screen turns off")
         on: Theme.look.autoStopIdleSbx

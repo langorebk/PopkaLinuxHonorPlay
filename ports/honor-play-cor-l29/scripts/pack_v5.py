@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Pack out/kernel-cor-popka-v5.img preserving stock/v4 2048-byte bootimg header verbatim."""
+"""Pack out/kernel-cor-unbound-v5.img preserving stock/v4 2048-byte bootimg header verbatim."""
 import hashlib, struct, subprocess
 
-V4 = "/mnt/d/BRED/honor-play-port/out/kernel-cor-popka-v4.img"
-V5 = "/mnt/d/BRED/honor-play-port/out/kernel-cor-popka-v5.img"
+V4 = "/mnt/d/BRED/honor-play-port/out/kernel-cor-unbound-v4.img"
+V5 = "/mnt/d/BRED/honor-play-port/out/kernel-cor-unbound-v5.img"
 IMG_GZ = "/root/cor-port/kernel/out/arch/arm64/boot/Image.gz"
 
 v4_hdr = open(V4, "rb").read(2048)

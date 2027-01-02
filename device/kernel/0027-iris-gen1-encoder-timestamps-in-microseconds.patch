@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] media: iris: gen1 encoder: give the firmware frame times in microseconds
 
 The gen1 path passes vb2 timestamps (nanoseconds) to the firmware as they

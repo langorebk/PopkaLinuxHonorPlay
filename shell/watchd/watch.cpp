@@ -46,13 +46,13 @@ QDBusConnection session() { return QDBusConnection::sessionBus(); }
 qint64 nowS() { return QDateTime::currentSecsSinceEpoch(); }
 QString key(const Proto::City &c) { return QString::asprintf("%.3f,%.3f", c.lat, c.lon); }
 
-// «PopkaWatch» и модель из блока 'B' (как shownName у приложения для iPhone)
+// «UnboundWatch» и модель из блока 'B' (как shownName у приложения для iPhone)
 QString shownName(const QString &advertised, const QString &board)
 {
     static const QHash<QString, QString> models{{"amoled206", "2.06"}, {"amoled175", "1.75"}, {"amoled175g", "1.75 G"}};
-    if (advertised.startsWith("PopkaWatch") && models.contains(board))
-        return "PopkaWatch " + models.value(board);
-    return advertised.isEmpty() ? QStringLiteral("PopkaWatch") : advertised;
+    if (advertised.startsWith("UnboundWatch") && models.contains(board))
+        return "UnboundWatch " + models.value(board);
+    return advertised.isEmpty() ? QStringLiteral("UnboundWatch") : advertised;
 }
 
 QString stateFile()
@@ -429,7 +429,7 @@ void Watch::subscribe(int tries)
             QTimer::singleShot(100, this, [this, tries] { subscribe(tries + 1); });
             return;
         }
-        qWarning("naomi-watchd: у часов нет сервиса PopkaWatch — кладу трубку");
+        qWarning("naomi-watchd: у часов нет сервиса UnboundWatch — кладу трубку");
         hangUp();
         return;
     }
@@ -690,10 +690,10 @@ void Watch::publishNearby()
     for (auto it = m_devs.cbegin(); it != m_devs.cend(); ++it) {
         const QVariantMap &d = it.value();
         const bool watch = d.value("UUIDs").toStringList().contains(Proto::Service, Qt::CaseInsensitive)
-                        || d.value("Name").toString().startsWith("PopkaWatch");
+                        || d.value("Name").toString().startsWith("UnboundWatch");
         if (!watch || !d.contains("RSSI"))
             continue;
-        list << QVariantMap{{"address", d.value("Address")}, {"name", d.value("Name", "PopkaWatch")},
+        list << QVariantMap{{"address", d.value("Address")}, {"name", d.value("Name", "UnboundWatch")},
                             {"rssi", d.value("RSSI").toInt()}};
     }
     set("Nearby", list);

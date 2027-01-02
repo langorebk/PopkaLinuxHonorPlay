@@ -9,6 +9,7 @@
 #include <QtEglFSDeviceIntegration/private/qeglfswindow_p.h>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QWindow>
+#include <QtQuick/QQuickWindow>
 
 #include <cmath>
 #include <cstring>
@@ -19,7 +20,7 @@
 #include <utility>
 
 #include <hardware/gralloc.h>
-#ifndef NAOMI_DEVICE_COR_L29
+#ifdef NAOMI_HAS_GRALLOC
 #include <hybris/gralloc/gralloc.h>
 #endif
 #include <hybris/hwc2/hwc2_compatibility_layer.h>
@@ -164,11 +165,6 @@ void NaomiHwcIntegration::platformInit()
 
     hwc2_compat_display_set_power_mode(m_display, HWC2_POWER_MODE_ON);
 
-    void *lib = android_dlopen("libhwc2_compat_layer.so", RTLD_NOW);
-    m_setConfigSym = lib ? android_dlsym(lib, kSetConfigSymbol) : nullptr;
-    if (!m_setConfigSym)
-        qCWarning(lcNaomiHwc, "нет setActiveConfigWithConstraints — частота останется как есть");
-
     readActiveConfig();
     m_panel = m_size;
     // Частоту включает поток отрисовки, когда кадры уже идут (driveRefresh): режим, заданный до
@@ -176,13 +172,20 @@ void NaomiHwcIntegration::platformInit()
     const QByteArray hz = qgetenv("NAOMI_REFRESH");
     bool hzOk = false;
     const int parsedHz = hz.toInt(&hzOk);
-#ifdef NAOMI_DEVICE_COR_L29
-    const int initialHz = (hzOk && parsedHz > 0) ? parsedHz : 60;
-#else
-    const int initialHz = (hzOk && parsedHz > 0) ? parsedHz : 90;
-#endif
+    const int activeHz = qRound(m_refreshHz.load());
+    const int initialHz = (hzOk && parsedHz > 0) ? parsedHz : (activeHz > 0 ? activeHz : 60);
+    // Probe Pixel/V2_4 setActiveConfigWithConstraints only when dynamic >60 Hz switching is wanted.
+    if (initialHz > 60) {
+        void *lib = android_dlopen("libhwc2_compat_layer.so", RTLD_NOW);
+        m_setConfigSym = lib ? android_dlsym(lib, kSetConfigSymbol) : nullptr;
+        if (!m_setConfigSym)
+            qCWarning(lcNaomiHwc, "нет setActiveConfigWithConstraints — частота останется %d Гц",
+                      activeHz > 0 ? activeHz : initialHz);
+    }
     if (requestRefresh(initialHz))
         m_refreshHz = initialHz;
+    else
+        m_timer.setPeriodNs(int64_t(1e9 / qMax(1.0, m_refreshHz.load())));
 
     // Кадр меньше панели (NAOMI_RENDER — ширина, например 720): Qt рисует 720 × 1560, а на панель его растягивает
     // дисплей (MDP) — слой DEVICE с обрезкой по кадру и местом во всю панель. Видеочипу работы меньше, растяжение
@@ -223,21 +226,28 @@ void NaomiHwcIntegration::readActiveConfig()
         qFatal("naomi.hwc: invalid active display config size");
     }
     m_size = QSize(c->width, c->height);
-    // dpi из composer; если пустой — паспорт Pixel 5: 432 точки на дюйм
-    const qreal dpiX = c->dpiX > 1 ? c->dpiX : 432, dpiY = c->dpiY > 1 ? c->dpiY : 432;
+    if (c->vsyncPeriod > 0) {
+        const double hz = 1e9 / double(c->vsyncPeriod);
+        if (hz >= 24.0 && hz <= 240.0) {
+            m_refreshHz = hz;
+            m_timer.setPeriodNs(c->vsyncPeriod);
+        }
+    }
+    bool dpiOk = false;
+    const double envDpi = qgetenv("NAOMI_DPI").toDouble(&dpiOk);
+    const qreal fallbackDpi = (dpiOk && envDpi > 50.0) ? envDpi : 409.0;
+    const qreal dpiX = c->dpiX > 1 ? c->dpiX : fallbackDpi;
+    const qreal dpiY = c->dpiY > 1 ? c->dpiY : fallbackDpi;
     m_physicalMm = QSizeF(c->width / dpiX * 25.4, c->height / dpiY * 25.4);
     free(c);
 }
 
 bool NaomiHwcIntegration::requestRefresh(int hz)
 {
-#ifdef NAOMI_DEVICE_COR_L29
-    if (!m_setConfigSym || hz != 60)
+    if (!m_setConfigSym)
         return false;
-#else
-    if (!m_setConfigSym || (hz != 60 && hz != 90))
+    if (hz != 60 && hz != 90 && hz != 120)
         return false;
-#endif
     m_requestHz = hz;
     return true;
 }
@@ -260,6 +270,8 @@ bool NaomiHwcIntegration::applyConfig(int hz)
 // задали до первого кадра). Тогда «толчок»: на несколько кадров другой режим и снова нужный.
 void NaomiHwcIntegration::driveRefresh()
 {
+    if (!m_setConfigSym)
+        return;
     timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     const int64_t nowNs = int64_t(ts.tv_sec) * 1000000000 + ts.tv_nsec;
@@ -380,16 +392,16 @@ ANativeWindowBuffer *NaomiHwcIntegration::blankFrame()
     if (fence >= 0)
         close(fence);   // новый буфер: его никто не рисует
     void *pixels = nullptr;
-#ifdef NAOMI_DEVICE_COR_L29
-    const bool filled = false;
-    Q_UNUSED(pixels);
-#else
+#ifdef NAOMI_HAS_GRALLOC
     const bool filled = hybris_gralloc_lock(b->handle, GRALLOC_USAGE_SW_WRITE_RARELY, 0, 0, b->width, b->height,
                                             &pixels) == 0 && pixels;
     if (filled) {
         memset(pixels, 0, size_t(b->stride) * size_t(b->height) * 4);
         hybris_gralloc_unlock(b->handle);
     }
+#else
+    const bool filled = false;
+    Q_UNUSED(pixels);
 #endif
     qCInfo(lcNaomiHwc, "чёрный кадр %dx%d на случай отказа composer%s", b->width, b->height,
            filled ? "" : " (не залит: gralloc не дал записать)");
@@ -416,7 +428,8 @@ void NaomiHwcIntegration::presentCallback(void *self, ANativeWindow *, ANativeWi
 // libhybris ещё ждёт, пока панель отпустит буфер (до vsync), и поток отрисовки до того занят.
 void NaomiHwcIntegration::presentBuffer(QPlatformSurface *)
 {
-    QMetaObject::invokeMethod(&m_gui, [this] { frameSwapped(); }, Qt::QueuedConnection);
+    const uint64_t gen = m_activeGen.load(std::memory_order_acquire);
+    QMetaObject::invokeMethod(&m_gui, [this, gen] { frameSwapped(gen); }, Qt::QueuedConnection);
 }
 
 QEglFSWindow *NaomiHwcIntegration::createWindow(QWindow *window) const
@@ -424,15 +437,19 @@ QEglFSWindow *NaomiHwcIntegration::createWindow(QWindow *window) const
     return new NaomiHwcWindow(window);
 }
 
-// Когда начинать кадр (docs/SHELL.md, «Касания» и «Окна программ»). Поток отрисовки Qt Quick занят кадром до
-// конца eglSwapBuffers, а тот ждёт vsync (≈ 10 мс из 11). Попросит поток интерфейса новый кадр раньше — он
-// встаёт в синхронизацию и стоит до vsync. Стоя, он не читает Wayland: кадр программы и её «рисуй дальше»
-// (frame callback) проходили только через кадр — пока палец на экране, программы рисовали 45 кадров в
-// секунду. Поэтому кадров в пути не больше одного: новый Qt Quick получает, когда обмен буферов прошлого
-// кончился (как vsync у Android и Wayland), а если в пути ничего — сразу. Каждый отданный кадр Qt 6 доводит
-// до обмена буферов (кадров «без изменений» не бывает); сторож — на случай, если окно не готово рисовать.
 void NaomiHwcIntegration::scheduleUpdate(QWindow *window)
 {
+    if (window && !m_syncHooked.contains(window)) {
+        if (auto *qw = qobject_cast<QQuickWindow *>(window)) {
+            m_syncHooked.insert(window);
+            QObject::connect(qw, &QQuickWindow::afterSynchronizing, &m_gui,
+                             [this] { m_syncSeen.store(true, std::memory_order_release); },
+                             Qt::DirectConnection);
+            QObject::connect(window, &QObject::destroyed, &m_gui, [this, window] {
+                m_syncHooked.remove(window);
+            });
+        }
+    }
     if (!m_waiting.contains(window))
         m_waiting.append(window);
     if (m_inFlight || m_flushPosted)
@@ -444,8 +461,10 @@ void NaomiHwcIntegration::scheduleUpdate(QWindow *window)
     }, Qt::QueuedConnection);
 }
 
-void NaomiHwcIntegration::frameSwapped()
+void NaomiHwcIntegration::frameSwapped(uint64_t gen)
 {
+    if (gen != m_flightGen)
+        return;   // stale swap from a timed-out frame; do not disturb current in-flight count
     if (m_inFlight > 0)
         --m_inFlight;
     if (m_inFlight > 0)
@@ -463,7 +482,7 @@ void NaomiHwcIntegration::flushUpdates()
         m_watchdog = new QTimer(&m_gui);
         m_watchdog->setSingleShot(true);
         QObject::connect(m_watchdog, &QTimer::timeout, &m_gui, [this] {
-            qCWarning(lcNaomiHwc, "кадр не дошёл до вывода за 100 мс — следующий без ожидания");
+            qCWarning(lcNaomiHwc, "кадр не дошёл до вывода за 250 мс — следующий без ожидания");
             m_inFlight = 0;
             flushUpdates();
         });
@@ -472,9 +491,20 @@ void NaomiHwcIntegration::flushUpdates()
     for (const QPointer<QWindow> &w : waiting) {
         if (!w || !w->handle() || !w->handle()->hasPendingUpdateRequest())
             continue;
+        m_syncSeen.store(false, std::memory_order_release);
         ++m_inFlight;               // до deliver: внутри него Qt Quick уже просит следующий кадр
-        m_watchdog->start(100);
+        ++m_flightGen;
+        m_activeGen.store(m_flightGen, std::memory_order_release);
+        m_watchdog->start(250);
         w->handle()->deliverUpdateRequest();
+        // Qt 6.8 QSGThreadedRenderLoop can skip polishAndSync/swap on empty dirty regions;
+        // release slot immediately instead of stalling 250 ms on the watchdog.
+        if (m_syncHooked.contains(w) && !m_syncSeen.load(std::memory_order_acquire)) {
+            if (m_inFlight > 0)
+                --m_inFlight;
+            if (m_inFlight == 0 && m_watchdog)
+                m_watchdog->stop();
+        }
     }
 }
 
@@ -608,7 +638,7 @@ void NaomiHwcIntegration::present(ANativeWindowBuffer *buffer)
     m_shown = buffer;
     if (presentFence >= 0)
         m_timer.add(presentFence);
-    if (++m_presented >= 2 && m_mode == NaomiDisplayOn)   // в малом питании частота — панели
+    if (++m_presented >= 2 && m_mode == NaomiDisplayOn && m_setConfigSym)   // в малом питании частота — панели
         driveRefresh();
 }
 

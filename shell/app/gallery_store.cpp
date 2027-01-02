@@ -284,3 +284,13 @@ bool GalleryStore::remove(int i)
     emit changed();
     return true;
 }
+
+QString GalleryStore::newScreenshotPath() const
+{
+    QString base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (base.isEmpty() || base == QDir::homePath())
+        base = QDir::homePath() + QStringLiteral("/Pictures");
+    const QString dir = base + QStringLiteral("/Screenshots");
+    QDir().mkpath(dir);
+    return dir + QStringLiteral("/shot_") + QString::number(QDateTime::currentSecsSinceEpoch()) + QStringLiteral(".png");
+}

@@ -2,7 +2,7 @@
 # ставились обновления (есть файл pending): ждёт Wi-Fi 5 минут; нет — возвращает прежние пакеты и перезагружает.
 # Отдельно от naomid нарочно: должна сработать, даже если обновление сломало саму службу железа.
 [Unit]
-Description=PopkaLinuxNothingPhone — проверка после обновления системы
+Description=UnboundOS — проверка после обновления системы
 After=NetworkManager.service
 ConditionPathExists=/var/lib/naomi/update/pending
 

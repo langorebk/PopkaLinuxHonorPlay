@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] media: iris: zero the gen1 empty-buffer packets before sending them
 
 iris_hfi_gen1_queue_input_buffer() builds the HFI_CMD_SESSION_EMPTY_BUFFER

@@ -3,6 +3,7 @@
 // Экран — штатный eglfs_kms из Qt (KMS + Mesa), не свой eglfs_naomi. Что и когда возвращается — docs/PORT.md.
 // main.cpp оставлен как образец полной сборки: под mainline он не собирается.
 #include "app_launcher.h"
+#include "gesture_router.h"
 #include "beat_gate.h"
 #include "camera_device.h"
 #include "code_pin.h"
@@ -140,6 +141,7 @@ int main(int argc, char **argv)
     QObject::connect(&power, &Power::dozingChanged, &app, onScreen);
 
     Spell spell;
+    GestureRouter gestures;
 #ifdef NAOMI_WEB_INSIDE
     const QString webData = QDir::homePath() + "/.local/share/naomi/web";
     WebFilter webFilter(webData + "/filters.txt", QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
@@ -151,6 +153,7 @@ int main(int argc, char **argv)
     QQmlContext *ctx = engine.rootContext();
     ctx->setContextProperty("naomiDisplay", &stats);
     ctx->setContextProperty("naomiPower", &power);
+    ctx->setContextProperty("naomiGestures", &gestures);
     ctx->setContextProperty("naomiHaptics", &haptics);
     ctx->setContextProperty("naomiTorch", &torch);
     ctx->setContextProperty("naomiPhone", &phone);
@@ -200,6 +203,7 @@ int main(int argc, char **argv)
     }
 
     power.attach(window);
+    gestures.attach(window);
     stats.watch(compositor);
     MotionHold motion;
     if (!qEnvironmentVariableIsSet("NAOMI_NO_MOTION_HOLD"))

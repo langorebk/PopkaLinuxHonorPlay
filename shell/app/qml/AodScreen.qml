@@ -103,7 +103,7 @@ Item {
                 font.variableAxes: face.thin
                 font.pixelSize: 210
                 font.letterSpacing: -2
-                color: "#c9c5bc"
+                color: Theme.text
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -114,7 +114,7 @@ Item {
                 font.variableAxes: face.thin
                 font.pixelSize: 210
                 font.letterSpacing: -2
-                color: "#8d887e"
+                color: Theme.muted
             }
             Item { width: 1; height: 30 }
             Caps {
@@ -137,7 +137,7 @@ Item {
                 Rectangle {
                     visible: Theme.look.batterySaver
                     width: 6; height: 6; radius: 3
-                    color: "#e0a94d"
+                    color: Theme.amber
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {

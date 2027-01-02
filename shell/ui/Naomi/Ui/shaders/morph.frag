@@ -38,7 +38,7 @@ float plusShape(vec2 p, float arm) {
 // кольцо радиуса r: при r = 0 — та же точка
 float ringShape(vec2 p, float r) { return abs(length(p) - r) - HALF; }
 
-// «Морфинг» (Naomi.Ui/Spinner, ПопкаТВ CardLoading): квадрат 20 со скруглениями углов, поворотом и масштабом по
+// «Морфинг» (Naomi.Ui/Spinner, UnboundTV CardLoading): квадрат 20 со скруглениями углов, поворотом и масштабом по
 // ключевым кадрам (полуволна косинуса между ними); контур 2 внутри квадрата
 float spinner(vec2 p, float ph) {
     // ключи: скругления (верх-лево, верх-право, низ-право, низ-лево), поворот, масштаб

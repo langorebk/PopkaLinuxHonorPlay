@@ -83,7 +83,7 @@ Item {
     }
 
     // черта между часами и погодой
-    Rectangle { x: root.sx(root.colX - 15.3); y: root.sy(59); width: 1; height: root.sk(46); color: "#333333" }
+    Rectangle { x: root.sx(root.colX - 15.3); y: root.sy(59); width: 1; height: root.sk(46); color: Theme.line }
 
     // правая колонка: температура, что на улице, ощущается · день
     Text {

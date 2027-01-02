@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] iommu/arm-smmu-qcom: page tables of a secure context bank are shared with the hypervisor
 
 The video block of the Nothing Phone (1) (sc7280, Iris2) has a second

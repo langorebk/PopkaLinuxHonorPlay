@@ -23,7 +23,7 @@ Item {
         Rectangle { x: 4; y: 4; width: 100; height: 100; radius: 50; color: "transparent"; border.width: 8; border.color: Theme.surfaceHigh }
         Shape {
             width: 108; height: 108
-            preferredRendererType: Shape.CurveRenderer
+            preferredRendererType: Shape.GeometryRenderer
             ShapePath {
                 strokeColor: Theme.amber
                 strokeWidth: 8

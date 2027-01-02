@@ -1,0 +1,93 @@
+#!/bin/sh
+# Safe non-systemd shutdown/reboot helper for Halium/Droidian chroot environments.
+# Stops sandboxes, shell, Android LXC container, and daemons, then flushes and
+# remounts all filesystems read-only via Magic SysRq before kernel reboot/poweroff.
+set -u
+
+ACTION="${1:-poweroff}"
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+stop_pattern() {
+    pat="$1"
+    pids=$(pgrep -f "$pat" 2>/dev/null || true)
+    [ -n "$pids" ] && kill -TERM $pids 2>/dev/null || true
+}
+
+# 1. Stop active app sandboxes cleanly
+if [ -x /usr/local/bin/naomi-sandbox ]; then
+    for pkg in $(ls /run/naomi/sandbox/*.json 2>/dev/null | xargs -r -n1 basename 2>/dev/null | sed 's/\.json$//'); do
+        [ "$pkg" = "self-test" ] && continue
+        /usr/local/bin/naomi-sandbox stop "$pkg" >/dev/null 2>&1 || true
+    done
+fi
+
+# 2. Stop naomi-shell gracefully so AppLauncher::closeAll and QSettings flush
+for pid in $(pidof naomi-shell 2>/dev/null || true); do
+    kill -TERM "$pid" 2>/dev/null || true
+done
+for _ in $(seq 1 25); do
+    pidof naomi-shell >/dev/null 2>&1 || break
+    sleep 0.1
+done
+for pid in $(pidof naomi-shell 2>/dev/null || true); do
+    kill -KILL "$pid" 2>/dev/null || true
+done
+
+# 3. Stop Android LXC container cleanly if running
+if command -v lxc-stop >/dev/null 2>&1; then
+    if command -v lxc-info >/dev/null 2>&1 && lxc-info -n android 2>/dev/null | grep -q RUNNING; then
+        lxc-stop -n android -t 4 >/dev/null 2>&1 || lxc-stop -n android -k >/dev/null 2>&1 || true
+    fi
+fi
+
+# 4. Stop background daemons cleanly
+for name in droiduin-system upowerd ofonod sensorfwd hadess-sensorfw-proxy droidian-fpd pulseaudio bluebinder bluetoothd wpa_supplicant; do
+    for pid in $(pidof "$name" 2>/dev/null || true); do
+        [ "$pid" = "1" ] && continue
+        [ "$pid" = "$$" ] && continue
+        kill -TERM "$pid" 2>/dev/null || true
+    done
+done
+stop_pattern '[c]or-volkeys\.py'
+sleep 0.5
+for name in droiduin-system upowerd ofonod sensorfwd hadess-sensorfw-proxy droidian-fpd pulseaudio bluebinder bluetoothd wpa_supplicant; do
+    for pid in $(pidof "$name" 2>/dev/null || true); do
+        [ "$pid" = "1" ] && continue
+        [ "$pid" = "$$" ] && continue
+        kill -KILL "$pid" 2>/dev/null || true
+    done
+done
+
+# 5. Global sync + read-only remount across ALL mount namespaces via Magic SysRq
+sync
+if [ -w /proc/sys/kernel/sysrq ] && [ -w /proc/sysrq-trigger ]; then
+    echo 1 > /proc/sys/kernel/sysrq 2>/dev/null || true
+    echo s > /proc/sysrq-trigger 2>/dev/null || true
+    sleep 0.3
+    echo u > /proc/sysrq-trigger 2>/dev/null || true
+    sleep 0.5
+fi
+sync
+
+# 6. Execute final kernel transition
+case "$ACTION" in
+    bootloader)
+        if command -v python3 >/dev/null 2>&1; then
+            exec python3 -c 'import ctypes, sys; libc=ctypes.CDLL(None); r=libc.syscall(142, 0xfee1dead, 0x28121969, 0xa1b2c3d4, b"bootloader"); sys.exit(0 if r == 0 else 1)'
+        fi
+        # Refuse silent normal reboot fallback for bootloader request
+        exit 1
+        ;;
+    reboot)
+        if command -v busybox >/dev/null 2>&1; then
+            exec busybox reboot -f
+        fi
+        exec reboot -f
+        ;;
+    poweroff|*)
+        if command -v busybox >/dev/null 2>&1; then
+            exec busybox poweroff -f
+        fi
+        exec poweroff -f
+        ;;
+esac

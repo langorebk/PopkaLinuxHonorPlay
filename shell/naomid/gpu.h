@@ -11,6 +11,8 @@
 #include <QDBusServiceWatcher>
 #include <QSet>
 
+class DeviceProfile;
+
 class Gpu : public BusObject, protected QDBusContext
 {
     Q_OBJECT
@@ -18,7 +20,7 @@ class Gpu : public BusObject, protected QDBusContext
     Q_PROPERTY(bool Fast READ fast)   // нижняя граница поднята (её держат)
 
 public:
-    explicit Gpu(QObject *parent = nullptr);
+    explicit Gpu(const DeviceProfile *profile = nullptr, QObject *parent = nullptr);
     ~Gpu() override;
     bool fast() const { return prop("Fast").toBool(); }
 
@@ -37,4 +39,6 @@ private:
     bool m_top = false, m_topSet = false;
     QDBusServiceWatcher m_watch;
     qint64 m_lowest = -1, m_highest = -1;   // ступени частоты, Гц: своя без просьб — самая низкая
+    QString m_dir;
+    qint64 m_fastHz = 450000000;
 };

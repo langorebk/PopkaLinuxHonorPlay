@@ -80,7 +80,7 @@ SetPage {
         width: parent.width
         height: 54
         radius: 16
-        color: "#26251f"
+        color: Theme.surfaceHigh
         border.width: 1
         border.color: field.activeFocus ? Theme.amberEdge : "transparent"
         TextInput {

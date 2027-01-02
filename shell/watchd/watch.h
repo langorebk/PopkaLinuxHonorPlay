@@ -1,4 +1,4 @@
-// naomi-watchd — связь с часами PopkaWatch (docs/WATCH.md): то же, что приложение PopkaWatch для iPhone, только служба.
+// naomi-watchd — связь с часами UnboundWatch (docs/WATCH.md): то же, что приложение UnboundWatch для iPhone, только служба.
 // Служба пользователя (naomi-watch.service), не naomid: ей не нужен root, и служба заряда батареи от неё не зависит.
 //
 // Часы держат Bluetooth выключенным и включают его на «визит»: 5 с объявляют свой сервис (при пробуждении, раз в 15 мин
@@ -34,7 +34,7 @@ class Watch : public QObject
     // waiting — ждём визита своих часов; exchanging — обмен идёт
     Q_PROPERTY(QString State READ state)
     Q_PROPERTY(QString Address READ address)        // свои часы ("" — нет)
-    Q_PROPERTY(QString Name READ name)              // «PopkaWatch 1.75 G»
+    Q_PROPERTY(QString Name READ name)              // «UnboundWatch 1.75 G»
     Q_PROPERTY(QString Board READ board)            // id платы из отчёта (amoled175g)
     Q_PROPERTY(bool Round READ round)               // круглые
     Q_PROPERTY(QString Firmware READ firmware)

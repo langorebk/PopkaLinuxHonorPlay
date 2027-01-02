@@ -1,4 +1,4 @@
-// «Настройки» → Часы: часы PopkaWatch (docs/WATCH.md) — то же, что приложение для iPhone. Сверху — заряд часов
+// «Настройки» → Часы: часы UnboundWatch (docs/WATCH.md) — то же, что приложение для iPhone. Сверху — заряд часов
 // (SetHeroWatch), снизу — связь и кнопки: «Найти часы» и привязка, «Отвязать». Данные и действия — служба
 // naomi-watchd (naomiPhone.watch): она ждёт визитов часов и сама отвечает им временем и погодой, страница только
 // показывает. Часы — у одного телефона за раз: перейти с iPhone — на часах Phone → Unpair, потом Pair.
@@ -64,7 +64,7 @@ SetPage {
         return ""
     }
 
-    title: paired ? w.name || "PopkaWatch" : Lang.t("Часы", "Watch")
+    title: paired ? w.name || "UnboundWatch" : Lang.t("Часы", "Watch")
     note: stateLine
     noteColor: w.state === "exchanging" || (w.state === "waiting" && w.lastSeen > 0 && nowS - w.lastSeen < seenFreshS) ? Theme.amber : Theme.muted
 

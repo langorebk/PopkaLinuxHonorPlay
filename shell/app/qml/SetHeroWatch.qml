@@ -1,4 +1,4 @@
-// Верх раздела «Часы» (docs/WATCH.md): часы PopkaWatch крупно — круглые 1.75 или прямоугольные 2.06, на «экране»
+// Верх раздела «Часы» (docs/WATCH.md): часы UnboundWatch крупно — круглые 1.75 или прямоугольные 2.06, на «экране»
 // заряд цифрами шрифтом часов; две сноски, как у «Батареи»: сколько на батарее и сколько осталось (на кабеле — прошлый
 // забег и на сколько хватает полного заряда). Ниже — заряд за последние сутки (до 4 дней) столбиками: точка на визит,
 // янтарная — часы на кабеле. Только для вида — не нажимается. Всё из прямоугольников; рисунок часов — готовой
@@ -19,8 +19,8 @@ Item {
     property real nowS: 0
     height: 360
 
-    readonly property color body: "#0c0c0b"
-    readonly property color edge: "#34322d"
+    readonly property color body: Theme.panel
+    readonly property color edge: Theme.lineStrong
     readonly property real cx: Math.round(width / 2)
     readonly property real cy: 112
     readonly property real face: round ? 168 : 150           // ширина корпуса
@@ -67,8 +67,8 @@ Item {
         layer.enabled: true
         layer.smooth: true
         // ремешок
-        Rectangle { x: hero.cx - 46; y: hero.cy - hero.faceH / 2 - 40; width: 92; height: 60; radius: 10; color: "#121210"; border.width: 1; border.color: hero.edge }
-        Rectangle { x: hero.cx - 46; y: hero.cy + hero.faceH / 2 - 20; width: 92; height: 60; radius: 10; color: "#121210"; border.width: 1; border.color: hero.edge }
+        Rectangle { x: hero.cx - 46; y: hero.cy - hero.faceH / 2 - 40; width: 92; height: 60; radius: 10; color: Theme.surface; border.width: 1; border.color: hero.edge }
+        Rectangle { x: hero.cx - 46; y: hero.cy + hero.faceH / 2 - 20; width: 92; height: 60; radius: 10; color: Theme.surface; border.width: 1; border.color: hero.edge }
         // корпус и стекло
         Rectangle {
             x: hero.cx - hero.face / 2 - 8; y: hero.cy - hero.faceH / 2 - 8
@@ -80,7 +80,7 @@ Item {
             x: hero.cx - hero.face / 2; y: hero.cy - hero.faceH / 2
             width: hero.face; height: hero.faceH
             radius: hero.round ? width / 2 : 38
-            color: "#000000"
+            color: Theme.canvas
         }
         // кнопка сбоку
         Rectangle { x: hero.cx + hero.face / 2 + 8; y: hero.cy - 18; width: 6; height: 36; radius: 3; color: hero.edge }
@@ -122,7 +122,7 @@ Item {
             return t1 - Math.min(4 * 86400, Math.max(86400, t1 - first))
         }
         Rectangle { y: chart.height; width: chart.width; height: 1; color: Theme.surfaceHigh }
-        Rectangle { y: chart.height * 0.8; width: chart.width; height: 1; color: "#2a1b17" }   // 20 %
+        Rectangle { y: chart.height * 0.8; width: chart.width; height: 1; color: Theme.badBg }   // 20 %
         Repeater {
             model: chart.logList
             delegate: Rectangle {

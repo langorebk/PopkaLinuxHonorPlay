@@ -300,18 +300,21 @@ void Charge::tick()
             m_lastCal = now;
         setCal(Cal::None);        // не дошла — в другой раз
         m_plugSince = 0;
-        save();
+        if (available())
+            save();
     }
     if (justPlugged || (plugged && !m_plugSince)) {
         m_plugSince = now;
-        save();
+        if (available())
+            save();
     }
     m_plugged = plugged;
     if (plugged && fullOnce())
         m_fullSawPlug = true;
     if (level >= 100 && (m_level < 100 || m_lastFull == 0)) {
         m_lastFull = now;
-        save();
+        if (available())
+            save();
     }
 
     // «один раз»: на 100 % на кабеле — не дольше 3 ч
@@ -443,6 +446,11 @@ void Charge::tick()
                 m_level = level;
                 return;
             }
+        }
+        if (QFile::exists(QStringLiteral("/usr/local/bin/naomi-poweroff"))) {
+            QProcess::startDetached(QStringLiteral("/usr/local/bin/naomi-poweroff"), {QStringLiteral("poweroff")}, QStringLiteral("/"));
+            m_level = level;
+            return;
         }
         ::sync();
         const QString bb = QStandardPaths::findExecutable(QStringLiteral("busybox"));

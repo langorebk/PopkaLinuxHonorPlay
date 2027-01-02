@@ -148,11 +148,16 @@ WebSettings::WebSettings(QObject *parent)
 {
     m_shield = QSettings(m_flagPath, QSettings::IniFormat).value("shield/on", false).toBool();
     readList();
-    // списки стареют: раз в неделю обновить самим — через пару минут после старта, когда сеть уже поднялась
-    QTimer::singleShot(120000, this, [this] {
-        if (m_shield && (m_rules == 0 || m_updated.daysTo(QDateTime::currentDateTime()) >= 7))
-            refresh();
-    });
+    // Skip EasyList background download & flash write when no QtWebEngine browser is installed.
+    const bool hasWebEngine = QFile::exists(QCoreApplication::applicationDirPath() + "/../apps/web/naomi-web")
+                              || qEnvironmentVariableIsSet("NAOMI_WEB_INSIDE");
+    if (hasWebEngine) {
+        // списки стареют: раз в неделю обновить самим — через пару минут после старта, когда сеть уже поднялась
+        QTimer::singleShot(120000, this, [this] {
+            if (m_shield && (m_rules == 0 || m_updated.daysTo(QDateTime::currentDateTime()) >= 7))
+                refresh();
+        });
+    }
 }
 
 WebSettings::~WebSettings()

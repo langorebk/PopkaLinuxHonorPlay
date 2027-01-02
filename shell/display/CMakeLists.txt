@@ -6,9 +6,13 @@ add_library(eglfs_naomi MODULE
     present_timer.cpp present_timer.h
     naomi_display.h
     eglfs_naomi.json)
+find_library(HYBRIS_GRALLOC gralloc)
 target_link_libraries(eglfs_naomi PRIVATE
-    Qt6::EglFSDeviceIntegrationPrivate Qt6::GuiPrivate PkgConfig::HYBRIS
-    gralloc)   # hybris_gralloc_lock — залить чёрный кадр (naomi_hwc.cpp, blankFrame)
+    Qt6::EglFSDeviceIntegrationPrivate Qt6::GuiPrivate PkgConfig::HYBRIS)
+if(HYBRIS_GRALLOC)
+    target_link_libraries(eglfs_naomi PRIVATE ${HYBRIS_GRALLOC})
+    target_compile_definitions(eglfs_naomi PRIVATE NAOMI_HAS_GRALLOC)
+endif()
 # eglfs в Qt собран с QT_EGL_NO_X11: без него qt_egl_p.h включает USE_X11, EGLNativeDisplayType
 # становится _XDisplay*, и подписи виртуальных функций QEglFSDeviceIntegration не совпадут с
 # библиотекой (плагин не загрузится: undefined symbol …createDisplayEP9_XDisplay).

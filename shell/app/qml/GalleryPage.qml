@@ -312,13 +312,12 @@ Item {
                     color: Qt.rgba(0, 0, 0, 0.45)
                     opacity: film.playing ? 0 : 1
                     Behavior on opacity { NumberAnimation { duration: 160 } }
-                    Text {
+                    DotIcon {
                         anchors.centerIn: parent
-                        text: "play_arrow"
-                        font.family: "Material Symbols Rounded"; font.pixelSize: 46
-                        font.variableAxes: ({ "FILL": 1, "wght": 400, "opsz": 48 })
-                        renderType: Text.NativeRendering
+                        name: "play_arrow"
+                        p: 3.2
                         color: Theme.text
+                        accent: Theme.amber
                     }
                 }
                 // низ: пуск/пауза, прошло, полоса времени, всего
@@ -342,13 +341,12 @@ Item {
                     Item {
                         id: playKey
                         width: 52; height: 52
-                        Text {
+                        DotIcon {
                             anchors.centerIn: parent
-                            text: film.playing ? "pause" : "play_arrow"
-                            font.family: "Material Symbols Rounded"; font.pixelSize: 28
-                            font.variableAxes: ({ "FILL": 1, "wght": 400, "opsz": 24 })
-                            renderType: Text.NativeRendering
+                            name: film.playing ? "pause" : "play_arrow"
+                            p: 2.0
                             color: Theme.text
+                            accent: Theme.amber
                         }
                         TapHandler { margin: 6; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: film.playing = !film.playing }
                     }
@@ -385,11 +383,12 @@ Item {
                     anchors.centerIn: parent
                     width: parent.width - 2 * Theme.margin
                     spacing: 10
-                    Text {
+                    DotIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: slide.video ? "videocam_off" : "broken_image"
-                        font.family: "Material Symbols Rounded"; font.pixelSize: 64
+                        name: slide.video ? "videocam_off" : "broken_image"
+                        p: 4.5
                         color: Theme.dim
+                        accent: Theme.dim
                     }
                     Text {
                         width: parent.width
@@ -429,11 +428,12 @@ Item {
                 color: Qt.rgba(0, 0, 0, 0.45)
                 scale: delTap.pressed ? 0.88 : 1
                 Behavior on scale { NumberAnimation { duration: 90 } }
-                Text {
+                DotIcon {
                     anchors.centerIn: parent
-                    text: "delete"
-                    font.family: "Material Symbols Rounded"; font.pixelSize: 26
+                    name: "delete"
+                    p: 1.9
                     color: Theme.text
+                    accent: Theme.bad
                 }
             }
             TapHandler { id: delTap; margin: 8; enabled: page.count > 0 && viewAx.atRest; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: page.removeCurrent() }

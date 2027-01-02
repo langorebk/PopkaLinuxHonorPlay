@@ -74,7 +74,7 @@ Item {
                     font.variableAxes: Theme.softAxes
                     font.pixelSize: 16
                     font.weight: cell.sel ? Font.Medium : Font.Normal
-                    color: cell.sel ? "#000000" : Theme.text
+                    color: cell.sel ? Theme.canvas : Theme.text
                 }
                 TapHandler { onTapped: root.picked(cell.index) }
             }

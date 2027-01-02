@@ -1,7 +1,7 @@
 # Служба железа naomid (системная, root). Ставится tools/phone install в /etc/systemd/system/.
 # Программа — копия из сборки в /usr/local/lib/naomi (служба root не запускается из домашней папки).
 [Unit]
-Description=PopkaLinuxNothingPhone — служба железа naomid
+Description=UnboundOS — служба железа naomid
 After=dbus.service NetworkManager.service ModemManager.service upower.service bluetooth.service
 
 [Service]

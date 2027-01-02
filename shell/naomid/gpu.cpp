@@ -1,5 +1,7 @@
 #include "gpu.h"
+#include "device_profile.h"
 
+#include <QDir>
 #include <QFile>
 #include <QLoggingCategory>
 
@@ -7,20 +9,23 @@ Q_LOGGING_CATEGORY(lcGpu, "naomid.gpu")
 
 namespace {
 
-// Nothing Phone 1: Adreno 642L, открытый драйвер msm — частотой ведает devfreq (у Pixel 5 был kgsl с уровнями).
-// Ступени (available_frequencies): 315, 450, 550, 608 МГц; в покое регулятор simple_ondemand стоит на 315.
-#ifdef NAOMI_DEVICE_COR_L29
-const char kDir[] = "/sys/class/devfreq/gpufreq/";
-const qint64 kFastHz = 415000000;
-#else
-const char kDir[] = "/sys/class/devfreq/3d00000.gpu/";
-const qint64 kFastHz = 450000000;   // «не ниже» по просьбе: замер плавности 2 декабря 2026 (docs/SMOOTH.md)
-#endif
+QString detectGpuDir(const DeviceProfile *profile)
+{
+    if (profile && !profile->gpuDevfreqPath().isEmpty() && QDir(profile->gpuDevfreqPath()).exists())
+        return profile->gpuDevfreqPath().endsWith('/') ? profile->gpuDevfreqPath() : profile->gpuDevfreqPath() + '/';
+    for (const char *cand : {"/sys/class/devfreq/3d00000.gpu/", "/sys/class/devfreq/gpufreq/"}) {
+        if (QDir(QLatin1String(cand)).exists())
+            return QLatin1String(cand);
+    }
+    return {};
+}
 
 // самая низкая и самая высокая ступени
-QPair<qint64, qint64> range()
+QPair<qint64, qint64> range(const QString &dir)
 {
-    QFile f(QString::fromLatin1(kDir) + QLatin1String("available_frequencies"));
+    if (dir.isEmpty())
+        return {-1, -1};
+    QFile f(dir + QLatin1String("available_frequencies"));
     qint64 lo = -1, hi = -1;
     if (f.open(QIODevice::ReadOnly))
         for (const QByteArray &v : f.readAll().simplified().split(' ')) {
@@ -35,13 +40,17 @@ QPair<qint64, qint64> range()
 
 } // namespace
 
-Gpu::Gpu(QObject *parent)
+Gpu::Gpu(const DeviceProfile *profile, QObject *parent)
     : BusObject("/org/naomi/Phone/Gpu", "org.naomi.Phone.Gpu", parent)
 {
+    m_dir = detectGpuDir(profile);
+    if (profile && profile->gpuFastHz() > 0)
+        m_fastHz = profile->gpuFastHz();
     set("Fast", false);
     // «свой» уровень — не то, что стоит сейчас (служба могла упасть, держа границу), а самый низкий
-    m_lowest = range().first;
-    m_highest = range().second;
+    const auto r = range(m_dir);
+    m_lowest = r.first;
+    m_highest = r.second;
     m_watch.setConnection(bus());
     m_watch.setWatchMode(QDBusServiceWatcher::WatchForUnregistration);
     connect(&m_watch, &QDBusServiceWatcher::serviceUnregistered, this, [this](const QString &who) {
@@ -87,10 +96,10 @@ void Gpu::holdTop(bool on)
 void Gpu::apply()
 {
     const bool fast = m_top || !m_holders.isEmpty();
-    if (m_lowest < 0)
+    if (m_lowest < 0 || m_dir.isEmpty())
         return;
-    const qint64 hz = m_top ? m_highest : fast ? qMin(kFastHz, m_highest) : m_lowest;
-    QFile f(QString::fromLatin1(kDir) + QLatin1String("min_freq"));
+    const qint64 hz = m_top ? m_highest : fast ? qMin(m_fastHz, m_highest) : m_lowest;
+    QFile f(m_dir + QLatin1String("min_freq"));
     const QByteArray data = QByteArray::number(hz);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Unbuffered) || f.write(data) != data.size()) {
         qCWarning(lcGpu, "видеочип: min_freq %lld не записан: %s", hz, qPrintable(f.errorString()));

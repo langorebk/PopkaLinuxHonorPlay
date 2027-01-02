@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Configure & build PopkaLinux shell (NAOMI_MAINLINE=ON + NAOMI_HYBRIS=ON) for Honor Play COR-L29
+# Configure & build UnboundOS shell (NAOMI_MAINLINE=ON + NAOMI_HYBRIS=ON) for Honor Play COR-L29
 # Intended to run inside arm64 Droidian chroot/device once Halium-9 boots (matching exact Qt6 patch version).
 set -euo pipefail
 
-SRC="${SRC:-$HOME/PopkaLinuxNothingPhone/shell}"
+SRC="${SRC:-$HOME/UnboundOS/shell}"
 BLD="${BLD:-$HOME/naomi-cor-build}"
 
 cmake -S "$SRC" -B "$BLD" -G Ninja \

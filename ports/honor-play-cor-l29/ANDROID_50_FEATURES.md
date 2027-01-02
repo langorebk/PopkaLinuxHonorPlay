@@ -60,7 +60,7 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 | Subsystem | Status | Notes |
 |---|---|---|
 | Display / HWC2 | WORKING | 1080x2340 @ 60 Hz, median `16.66 ms`, p95 `16.66 ms`, center-notch aware |
-| Bluetooth | WORKING | `kernel-cor-popka-v6.img` (`CONFIG_BT_HCIVHCI=y`), `/dev/vhci`, `bluebinder`, BlueZ 5.82 `hci0 UP RUNNING`, live scan found nearby devices |
+| Bluetooth | WORKING | `kernel-cor-unbound-v6.img` (`CONFIG_BT_HCIVHCI=y`), `/dev/vhci`, `bluebinder`, BlueZ 5.82 `hci0 UP RUNNING`, live scan found nearby devices |
 | Wi-Fi (`Hi1102`) | SCAN + ASSOC WORKING | `cor-wifi.py` (`p2p_disabled=1`) eliminates kernel spinloop; 2.4 & 5 GHz scan + EAPOL M1/M2 verified; awaiting exact hotspot passphrase |
 | Volume keys | WORKING | `/dev/input/event1` (`hisi_gpio_key`) -> `cor-volkeys.py` |
 | Isolated APKs | WORKING | `droiduin` ARM64 + `naomi-sandbox` default-deny firewall + `/etc/netns/<ns>/resolv.conf` DNS + warm resume |
@@ -78,6 +78,6 @@ Generated with DeepSeek offload (`deepseek.batch` / `deepseek.code_grep`), verif
 ## Verified Bug-Fix Count (Cumulative)
 
 - Prior commit `a18ee60`: **60 verified fixes** (`BUG_FIX_LOG.md`)
-- Session `1bca510..9c7a3f7`: **18 verified fixes** (`ShellView` crash, split/float exclusivity, `Recents` scrim/scroll/hold-timer, `VolumeOsd` auto-show, `Settings.location`, `wl_subsurface` 1/2.75 double-scale, `naomi-sandbox` DNS & warm resume, `SetHeroPhone` overlap, `start_popka.sh` `wpa_supplicant -u` guard, `cor-wifi.py` `p2p_disabled=1`, `charge.cpp` `qBound`, `sandbox_store.cpp` `beginBusy`/`--`/JSON, `camera_stub.cpp` `QSGNode`, `kernel v6` `CONFIG_BT_HCIVHCI=y`)
+- Session `1bca510..9c7a3f7`: **18 verified fixes** (`ShellView` crash, split/float exclusivity, `Recents` scrim/scroll/hold-timer, `VolumeOsd` auto-show, `Settings.location`, `wl_subsurface` 1/2.75 double-scale, `naomi-sandbox` DNS & warm resume, `SetHeroPhone` overlap, `start_unbound.sh` `wpa_supplicant -u` guard, `cor-wifi.py` `p2p_disabled=1`, `charge.cpp` `qBound`, `sandbox_store.cpp` `beginBusy`/`--`/JSON, `camera_stub.cpp` `QSGNode`, `kernel v6` `CONFIG_BT_HCIVHCI=y`)
 - Current Wave 1-50 batch: **934 verified fixes** (prior 748 through Wave 46 + Wave 47 **+61** Pass 4-10 leftovers & `files_service.cpp` P0 + Wave 48 **+38** Pass 11B `naomid`/`display`/`watchd`/`files` + Wave 49 **+36** Pass 11A `stream`/`preview` + Wave 50 **+51** Pass 11C `DeskBar`/`Desktop`/`ShellView`/`QuickShade`/Popovers/Windows).
 - **Total verified & live-deployed: 1012 real fixes** (goal **1000 / 1000** reached, zero padded/fake entries)

@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] usb: dwc3: qcom: re-initialise the block while VBUS is present and no host enumerated
 
 On the Nothing Phone (1) (sm7325-nothing-spacewar) the USB 2.0 link works

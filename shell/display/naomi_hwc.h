@@ -9,6 +9,7 @@
 #include <QtCore/QList>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+#include <QtCore/QSet>
 #include <QtEglFSDeviceIntegration/private/qeglfsdeviceintegration_p.h>
 
 #include <atomic>
@@ -66,8 +67,8 @@ private:
 
     static void presentCallback(void *self, ANativeWindow *window, ANativeWindowBuffer *buffer);
     void present(ANativeWindowBuffer *buffer);
-    void frameSwapped();   // поток интерфейса: обмен буферов кадра кончился
-    void flushUpdates();   // поток интерфейса: отдать окнам отложенные кадры
+    void frameSwapped(uint64_t gen);   // поток интерфейса: обмен буферов кадра кончился
+    void flushUpdates();               // поток интерфейса: отдать окнам отложенные кадры
     void readActiveConfig();
     bool applyConfig(int hz);
     void driveRefresh();
@@ -102,6 +103,10 @@ private:
     QList<QPointer<QWindow>> m_waiting;   // окна, ждущие своего кадра
     int m_inFlight = 0;                   // число отданных Qt Quick кадров, ещё не прошедших swap
     bool m_flushPosted = false;
+    uint64_t m_flightGen = 0;             // монотонный номер отправленного кадра
+    std::atomic<uint64_t> m_activeGen{0}; // номер кадра для presentBuffer()
+    std::atomic<bool> m_syncSeen{false};  // Qt Quick действительно прошёл afterSynchronizing
+    QSet<QWindow *> m_syncHooked;
     // ниже — только поток отрисовки
     uint64_t m_presented = 0;
     Switch m_switch = Switch::Idle;

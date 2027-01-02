@@ -1,0 +1,39 @@
+{
+  "codename": "cor-l29",
+  "name": "Honor Play",
+  "panel": "ips",
+  "maxHz": 60,
+  "dpi": 409,
+  "density": 2.75,
+  "cutout": {
+    "type": "notch",
+    "leftSafeDp": 94,
+    "rightSafeDp": 96,
+    "heightDp": 36
+  },
+  "features": {
+    "aod": false,
+    "smoothFloors": false,
+    "resolutionSwitch": false,
+    "pinCode": false,
+    "flashWearGuard": true,
+    "alertSlider": false
+  },
+  "cpuFloors": {
+    "policy0": { "desk": 1248000, "smooth": 1036800 },
+    "policy4": { "desk": 1536000, "smooth": 1228800 }
+  },
+  "gpu": {
+    "devfreqPath": "/sys/class/devfreq/gpufreq/",
+    "fastHz": 415000000
+  },
+  "backlight": {
+    "brightness": "/sys/class/leds/lcd_backlight0/brightness",
+    "maxBrightness": "/sys/class/leds/lcd_backlight0/max_brightness"
+  },
+  "wifi": {
+    "backend": "auto",
+    "iface": "wlan0",
+    "wpaCtrlDir": "/run/wpa_supplicant"
+  }
+}

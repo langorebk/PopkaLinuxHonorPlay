@@ -1,0 +1,32 @@
+{
+  "codename": "oneplus-template",
+  "name": "OnePlus Device",
+  "panel": "oled",
+  "maxHz": 120,
+  "dpi": 525,
+  "density": 3.0,
+  "cutout": {
+    "type": "punchhole",
+    "leftSafeDp": 120,
+    "rightSafeDp": 120,
+    "heightDp": 36
+  },
+  "features": {
+    "aod": true,
+    "smoothFloors": true,
+    "resolutionSwitch": true,
+    "pinCode": false,
+    "flashWearGuard": true,
+    "alertSlider": true
+  },
+  "alertSlider": {
+    "keyUp": 0,
+    "keyMid": 0,
+    "keyDown": 0
+  },
+  "wifi": {
+    "backend": "auto",
+    "iface": "wlan0",
+    "wpaCtrlDir": "/run/wpa_supplicant"
+  }
+}

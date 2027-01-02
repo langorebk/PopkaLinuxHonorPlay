@@ -52,6 +52,14 @@ Cable::Cable(QObject *parent)
     m_settle.setInterval(100);
     connect(&m_settle, &QTimer::timeout, this, &Cable::update);
 
+    const bool hasCableHw = QFile::exists(QStringLiteral("/sys/class/net/%1").arg(IFACE))
+                            || QFile::exists(QStringLiteral("/etc/naomi/dock"))
+                            || QFile::exists(QLatin1String(TOOL));
+    if (!hasCableHw) {
+        qCInfo(lcCable, "usb0 dock not present — skipping netlink watcher");
+        return;
+    }
+
     m_netlink = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_ROUTE);
     sockaddr_nl addr = {};
     addr.nl_family = AF_NETLINK;

@@ -20,6 +20,7 @@ add_executable(naomi-shell main_mainline.cpp mainline_stubs.h
     unix_signals.cpp unix_signals.h
     code_pin.cpp code_pin.h
     app_launcher.cpp app_launcher.h
+    gesture_router.cpp gesture_router.h
     sandbox_store.cpp sandbox_store.h
     web_settings.cpp web_settings.h
     shell_compositor.cpp shell_compositor.h
@@ -74,6 +75,7 @@ add_executable(naomi-shell main.cpp
     system_monitor.cpp system_monitor.h
     force_quit.cpp force_quit.h
     app_launcher.cpp app_launcher.h
+    gesture_router.cpp gesture_router.h
     android_apps.cpp android_apps.h
     game_library.cpp game_library.h
     pad_keys.cpp pad_keys.h

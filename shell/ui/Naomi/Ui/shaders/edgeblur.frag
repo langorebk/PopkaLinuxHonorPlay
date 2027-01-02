@@ -31,7 +31,7 @@ void main() {
     for (int i = -12; i <= 12; i++) {
         float t = float(i) / 12.0;              // −1…1 по радиусу
         float w = exp(-4.5 * t * t);            // радиус — три «сигмы»
-        sum += texture(source, qt_TexCoord0 + step * (t * r)) * w;
+        sum += texture(source, clamp(qt_TexCoord0 + step * (t * r), 0.0, 1.0)) * w;
         total += w;
     }
     vec4 c = sum / total;

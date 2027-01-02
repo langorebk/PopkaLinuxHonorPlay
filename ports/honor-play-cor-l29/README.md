@@ -1,6 +1,6 @@
 # Honor Play (COR-L29, Kirin 970) Port & Isolated Android APK Runtime
 
-This fork extends **PopkaLinuxNothingPhone** with:
+This fork extends **UnboundOS** with:
 1. **Honor Play (`COR-L29` / `hi3670`, Mali-G72 MP12)** Halium-9 (`Linux 4.9.148+`, Droidian Debian `aarch64`, Qt 6.8.2, `libhybris`) support:
    - `eglfs_naomi` HWC2 display plugin + `naomid` bridges for EMUI 9.1 vendor HALs (`upowerd`, `sensorfwd`, `droidian-fpd`, `HI6403` + PulseAudio).
    - Memory & flash wear protections (`zram0` 512 MB, read-only vendor/odm/android-rootfs, volatile journald).
@@ -49,5 +49,5 @@ This fork extends **PopkaLinuxNothingPhone** with:
 
 ## Credits
 
-- Upstream shell: [PopaSpinka/PopkaLinuxNothingPhone](https://github.com/PopaSpinka/PopkaLinuxNothingPhone)
+- Upstream shell: [PopaSpinka/UnboundOS](https://github.com/PopaSpinka/UnboundOS)
 - Lightweight Android runtime: [allenguarnes/droiduin](https://github.com/allenguarnes/droiduin) (Apache-2.0)

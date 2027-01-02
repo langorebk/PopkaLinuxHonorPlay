@@ -6,7 +6,7 @@
  const char* GetAllowedAudioDecoders() {
 -#if BUILDFLAG(USE_PROPRIETARY_CODECS)
 +#if BUILDFLAG(USE_PROPRIETARY_CODECS) && BUILDFLAG(ENABLE_PLATFORM_AC3_EAC3_AUDIO)
-+// PopkaLinuxNothingPhone: AC-3 / E-AC-3 are decoded by FFmpeg (the build flag alone only reports them supported)
++// UnboundOS: AC-3 / E-AC-3 are decoded by FFmpeg (the build flag alone only reports them supported)
 +#define EXTRA_CODECS ",aac,ac3,eac3"
 +#elif BUILDFLAG(USE_PROPRIETARY_CODECS)
  #define EXTRA_CODECS ",aac"
@@ -53,7 +53,7 @@
                  ARGS use_vaapi
                  CONDITION QT_FEATURE_webengine_vaapi
              )
-+            # PopkaLinuxNothingPhone (device/webengine/0006-v4l2-video.patch): the phone's hardware video block
++            # UnboundOS (device/webengine/0006-v4l2-video.patch): the phone's hardware video block
 +            # (Qualcomm iris, stateful V4L2: H.264, HEVC, VP9 decode; H.264, HEVC encode). Chromium only uses it
 +            # with --enable-features=AcceleratedVideoDecoder (and AcceleratedVideoEncoder); without them the
 +            # engine decodes in software as before. AC-3 / E-AC-3 audio is decoded by the system FFmpeg.

@@ -11,4 +11,4 @@
 // Службе нужен LimitMEMLOCK=infinity (device/install-shell.sh). NAOMI_PIN_CODE=0 — не закреплять.
 #pragma once
 
-void pinCodeStart();
+void pinCodeStart(bool enabledByProfile = false);

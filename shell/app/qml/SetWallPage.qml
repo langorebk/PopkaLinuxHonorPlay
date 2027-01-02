@@ -172,7 +172,7 @@ Item {
                 font.variableAxes: Theme.softAxes
                 font.pixelSize: 16
                 font.weight: Font.Medium
-                color: pill.accent ? "#000000" : Theme.text
+                color: pill.accent ? Theme.canvas : Theme.text
             }
             // касание забирает себе: иначе оно доходит и до картинки под кнопкой и прячет кнопки
             TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: { pillFlash.go(); pill.clicked() } }

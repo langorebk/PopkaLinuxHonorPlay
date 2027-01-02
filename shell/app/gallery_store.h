@@ -48,6 +48,7 @@ public:
     Q_INVOKABLE double time(int i) const;     // мс с 1970 года — для new Date()
     Q_INVOKABLE QString name(int i) const;    // имя файла
     Q_INVOKABLE bool remove(int i);           // стереть файл навсегда (не в корзину) вместе с его плиткой
+    Q_INVOKABLE QString newScreenshotPath() const; // создать Pictures/Screenshots и вернуть путь для нового снимка
 
     static QQmlImageProviderBase *thumbProvider();   // engine.addImageProvider("gallery", …); хозяин — движок
 

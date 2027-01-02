@@ -34,7 +34,7 @@ SetPage {
         radius: 14
         color: Theme.surface
         border.width: 1
-        border.color: Theme.look.strictSandbox ? Theme.amber : "#262626"
+        border.color: Theme.look.strictSandbox ? Theme.amber : Theme.line
         Column {
             id: privCol
             x: 14; y: 10

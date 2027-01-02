@@ -43,10 +43,15 @@ SetPage {
         }
     }
     SetSwitchRow {
+        visible: !!(page.audio && page.audio.output && page.audio.output !== "other")
         title: Lang.t("Мульти-аудио", "Multi-Audio")
         sub: Lang.t("вывод на несколько наушников сразу", "simultaneous output to multiple headsets")
         on: corAudio.multiAudio
         onToggled: corAudio.multiAudio = !corAudio.multiAudio
+    }
+    SetInfo {
+        key: Lang.t("Режим", "Mode")
+        value: Lang.t("тихий · Mainline (без звука)", "silent · Mainline (no audio)")
     }
     SetInfo {
         key: Lang.t("Выход", "Output")

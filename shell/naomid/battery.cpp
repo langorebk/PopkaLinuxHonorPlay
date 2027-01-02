@@ -26,6 +26,30 @@ QByteArray readSys(const QString &path)
     return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
 }
 
+// Universal power_supply auto-discovery by sysfs "type" (Battery / USB).
+QString discoverSupply(const QByteArray &wantType, const char *fallback)
+{
+    const QDir dir(QStringLiteral("/sys/class/power_supply"));
+    for (const QString &entry : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QString cand = dir.filePath(entry);
+        if (readSys(cand + QStringLiteral("/type")).compare(wantType, Qt::CaseInsensitive) == 0)
+            return cand + QLatin1Char('/');
+    }
+    return QString::fromLatin1(fallback);
+}
+
+const QString &batterySupply()
+{
+    static const QString path = discoverSupply("Battery", BATTERY);
+    return path;
+}
+
+const QString &usbSupply()
+{
+    static const QString path = discoverSupply("USB", USB);
+    return path;
+}
+
 qint64 sysNum(const QString &path)
 {
     return readSys(path).toLongLong();
@@ -44,17 +68,13 @@ Battery::Battery(QObject *parent)
     const QDir dir("/sys/class/thermal");
     for (const QString &z : dir.entryList({"thermal_zone*"}, QDir::Dirs)) {
         const QByteArray type = readSys(dir.filePath(z + "/type"));
-#ifdef NAOMI_DEVICE_COR_L29
-        if (type == "soc_thermal")
-            m_cpuZone = dir.filePath(z + "/temp");
-        else if (type == "shell_frame")
-            m_skinZone = dir.filePath(z + "/temp");
-#else
-        if (type == "cpuss0-thermal")        // общий датчик процессора (у Pixel 5 был cpu-1-max-step)
-            m_cpuZone = dir.filePath(z + "/temp");
-        else if (type == "sdm-skin-thermal")   // корпус (у Pixel 5 — skin-therm)
-            m_skinZone = dir.filePath(z + "/temp");
-#endif
+        if (type == "soc_thermal" || type == "cpuss0-thermal" || type.contains("cpu") || type.contains("tsens")) {
+            if (m_cpuZone.isEmpty())
+                m_cpuZone = dir.filePath(z + "/temp");
+        } else if (type == "shell_frame" || type == "sdm-skin-thermal" || type.contains("skin")) {
+            if (m_skinZone.isEmpty())
+                m_skinZone = dir.filePath(z + "/temp");
+        }
     }
 
     readSysfs();
@@ -83,7 +103,8 @@ void Battery::onUPower(const QString &, const QVariantMap &changed, const QStrin
 
 void Battery::readSysfs()
 {
-    const QString b = BATTERY;
+    const QString &b = batterySupply();
+    Q_UNUSED(usbSupply);
     bool okCap = false;
     const int cap = readSys(b + "capacity").toInt(&okCap);
     if (okCap)

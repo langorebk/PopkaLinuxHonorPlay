@@ -1,7 +1,12 @@
 #include "wifi.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -65,6 +70,13 @@ Wifi::Wifi(QObject *parent)
     m_scanDone.setSingleShot(true);
     m_scanDone.setInterval(500);
     connect(&m_scanDone, &QTimer::timeout, this, &Wifi::loadNetworks);
+
+    // Native Mainline Hi1102 mode when /dev/cor_hi1102 exists (no NetworkManager needed).
+    if (QFileInfo::exists(QStringLiteral("/dev/cor_hi1102"))) {
+        m_hi1102 = true;
+        startHi1102();
+        return;
+    }
 
     bus().connect(NM, NM_PATH, PROPS, "PropertiesChanged", this,
                   SLOT(onManagerProps(QString,QVariantMap,QStringList)));
@@ -357,11 +369,49 @@ void Wifi::fail(const QString ssid, const QString &reason)
 
 void Wifi::SetEnabled(bool on)
 {
+    if (m_hi1102) {
+        if (on) {
+            m_radio = true;
+            set("Enabled", true);
+            if (state() == "off")
+                set("State", "disconnected");
+            ensureHi1102Fw(true);
+        } else {
+            m_radio = false;
+            stopHi1102Sta(false);
+            if (m_hi1102Scan) {
+                m_hi1102Scan->kill();
+            }
+            m_aps.clear();
+            set("Enabled", false);
+            set("State", "off");
+            set("Ssid", QString());
+            set("Strength", 0);
+            publishNetworks();
+        }
+        return;
+    }
     callAsync(NM, NM_PATH, PROPS, "Set", {NM, "WirelessEnabled", QVariant::fromValue(QDBusVariant(on))});
 }
 
 void Wifi::Scan()
 {
+    if (m_hi1102) {
+        if (!m_radio)
+            return;
+        m_listWanted.start();
+        publishNetworks();
+        if (m_hi1102Wland && state() == "connected")
+            return; // Keep active SDIO link uninterrupted while connected.
+        if (!m_hi1102FwReady && !QFileInfo::exists(QStringLiteral("/run/hi1102_fw_ready"))
+            && !QFileInfo::exists(QStringLiteral("/sys/class/bluetooth/hci0"))) {
+            ensureHi1102Fw(true);
+            return;
+        }
+        m_hi1102FwReady = true;
+        startHi1102Scan();
+        return;
+    }
     if (m_dev.isEmpty())
         return;
     m_listWanted.start();
@@ -372,6 +422,113 @@ void Wifi::Scan()
 
 void Wifi::Connect(const QString &ssid, const QString &password)
 {
+    if (m_hi1102) {
+        if (!m_radio) {
+            fail(ssid, "error");
+            return;
+        }
+        if (!m_aps.contains(ssid)) {
+            fail(ssid, "notfound");
+            return;
+        }
+        const Ap ap = m_aps.value(ssid);
+        const QString psk = !password.isEmpty() ? password : m_hi1102Saved.value(ssid);
+        if (ap.secure && psk.isEmpty()) {
+            fail(ssid, "password");
+            return;
+        }
+        if (ap.bssid.isEmpty() || ap.bssid.contains('?')) {
+            fail(ssid, "notfound");
+            return;
+        }
+        if (m_hi1102Scan) {
+            m_hi1102Scan->kill();
+        }
+        stopHi1102Sta(true);
+        m_pendingSsid = ssid;
+        m_hi1102PendingPsk = psk;
+        m_hi1102ActiveSsid = ssid;
+        m_hi1102LinkUp = false;
+        set("State", "connecting");
+        set("Ssid", ssid);
+        setLevel("Strength", ap.strength);
+        publishNetworks();
+
+        QStringList args = {
+            QStringLiteral("--ssid=") + ssid,
+            QStringLiteral("--bssid=") + ap.bssid,
+            QStringLiteral("--ch=") + QString::number(ap.channel > 0 ? ap.channel : 6),
+            QStringLiteral("--tx-gap-ms=30")
+        };
+        if (ap.secure) {
+            QFile pf(QStringLiteral("/run/naomi-wifi.psk"));
+            if (!pf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                fail(ssid, "error");
+                return;
+            }
+            pf.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+            pf.write(psk.toUtf8());
+            pf.close();
+            args << QStringLiteral("--psk-file=/run/naomi-wifi.psk");
+        }
+        auto *p = new QProcess(this);
+        m_hi1102Wland = p;
+        p->setProcessChannelMode(QProcess::MergedChannels);
+        auto *timer = new QTimer(p);
+        timer->setSingleShot(true);
+        timer->setInterval(30000);
+        connect(timer, &QTimer::timeout, p, [this, p, ssid] {
+            if (m_hi1102Wland == p && !m_hi1102LinkUp) {
+                qCWarning(lcWifi, "hi1102 connect timed out");
+                stopHi1102Sta(m_radio);
+                fail(ssid, "timeout");
+            }
+        });
+        connect(p, &QProcess::readyReadStandardOutput, this, [this, p] {
+            const QString chunk = QString::fromUtf8(p->readAllStandardOutput());
+            if (!m_hi1102LinkUp && chunk.contains(QLatin1String("LINK_UP"))) {
+                m_hi1102LinkUp = true;
+                removeHi1102PskFile();
+                startHi1102Dhcp();
+            }
+        });
+        connect(p, &QProcess::finished, this, [this, p, timer, ssid](int, QProcess::ExitStatus) {
+            timer->stop();
+            removeHi1102PskFile();
+            if (m_hi1102Wland == p)
+                m_hi1102Wland = nullptr;
+            p->deleteLater();
+            const bool wasPending = (m_pendingSsid == ssid);
+            m_hi1102LinkUp = false;
+            m_hi1102ActiveSsid.clear();
+            if (m_radio)
+                set("State", "disconnected");
+            else
+                set("State", "off");
+            set("Ssid", QString());
+            set("Strength", 0);
+            publishNetworks();
+            if (wasPending)
+                fail(ssid, "password");
+        });
+        connect(p, &QProcess::errorOccurred, this, [this, p, timer, ssid](QProcess::ProcessError e) {
+            if (e != QProcess::FailedToStart)
+                return;
+            timer->stop();
+            removeHi1102PskFile();
+            if (m_hi1102Wland == p)
+                m_hi1102Wland = nullptr;
+            p->deleteLater();
+            set("State", m_radio ? "disconnected" : "off");
+            set("Ssid", QString());
+            publishNetworks();
+            fail(ssid, "error");
+        });
+        timer->start();
+        qCInfo(lcWifi, "hi1102: connecting (secure=%d, ch=%d)", ap.secure ? 1 : 0, ap.channel);
+        p->start(QStringLiteral("/usr/local/bin/cor-hi1102-wland"), args);
+        return;
+    }
     // точку доступа выбирает NetworkManager (самую сильную с этим именем): наш список может быть несвежим
     const QStringList known = m_known.value(ssid);
     const Ap ap = m_aps.value(ssid);
@@ -423,17 +580,34 @@ void Wifi::Connect(const QString &ssid, const QString &password)
 
 void Wifi::Disconnect()
 {
+    if (m_hi1102) {
+        stopHi1102Sta(m_radio);
+        set("State", m_radio ? "disconnected" : "off");
+        set("Ssid", QString());
+        set("Strength", 0);
+        publishNetworks();
+        return;
+    }
     if (!m_dev.isEmpty())
         callAsync(NM, m_dev, DEV_IFACE, "Disconnect", {});
 }
 
 void Wifi::Forget(const QString &ssid)
 {
+    if (m_hi1102) {
+        if (m_hi1102Saved.remove(ssid) > 0) {
+            m_known.remove(ssid);
+            saveHi1102Saved();
+        }
+        if (m_hi1102ActiveSsid == ssid)
+            Disconnect();
+        else
+            publishNetworks();
+        return;
+    }
     for (const QString &conn : m_known.value(ssid))
         callAsync(NM, conn, CONN_IFACE, "Delete", {});
 }
-
-// ---------- радио без сна ----------
 
 void Wifi::HoldAwake(bool on)
 {
@@ -445,6 +619,10 @@ void Wifi::HoldAwake(bool on)
     } else {
         m_holders.remove(who);
         m_holdWatch.removeWatchedService(who);
+    }
+    if (m_hi1102) {
+        set("Awake", !m_holders.isEmpty());
+        return;
     }
     applyPowerSave();
 }
@@ -523,4 +701,268 @@ void Wifi::applyPowerSave()
     });
     timer->start();
     p->start(iw, {"dev", wifiIface(), "set", "power_save", awake ? "off" : "on"});
+}
+
+// ---------- Native Mainline Hi1102 backend (zero NetworkManager) ----------
+
+namespace {
+const char HI1102_WIFI_STATE_FILE[] = "/var/lib/naomi/state/wifi.json";
+const char HI1102_PSK_FILE[] = "/run/naomi-wifi.psk";
+const char HI1102_FW_STAMP[] = "/run/hi1102_fw_ready";
+} // namespace
+
+void Wifi::startHi1102()
+{
+    loadHi1102Saved();
+    m_hi1102FwReady = QFileInfo::exists(QLatin1String(HI1102_FW_STAMP))
+                      || QFileInfo::exists(QStringLiteral("/sys/class/bluetooth/hci0"));
+    m_radio = true;
+    set("Enabled", true);
+    set("State", "disconnected");
+    set("Ssid", QString());
+    set("Strength", 0);
+    set("Awake", false);
+    publishNetworks();
+    qCInfo(lcWifi, "hi1102 mainline backend active (fw_ready=%d, saved=%lld)",
+           m_hi1102FwReady ? 1 : 0, qlonglong(m_hi1102Saved.size()));
+    QTimer::singleShot(2500, this, [this] {
+        if (m_radio && !m_hi1102Wland)
+            Scan();
+    });
+}
+
+void Wifi::loadHi1102Saved()
+{
+    m_hi1102Saved.clear();
+    m_known.clear();
+    QFile f(QString::fromLatin1(HI1102_WIFI_STATE_FILE));
+    if (!f.open(QIODevice::ReadOnly))
+        return;
+    const QJsonObject obj = QJsonDocument::fromJson(f.readAll()).object();
+    for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+        m_hi1102Saved.insert(it.key(), it.value().toString());
+        m_known.insert(it.key(), {QStringLiteral("hi1102")});
+    }
+}
+
+void Wifi::saveHi1102Saved()
+{
+    const QString path = QLatin1String(HI1102_WIFI_STATE_FILE);
+    QDir().mkpath(QFileInfo(path).path());
+    QJsonObject obj;
+    for (auto it = m_hi1102Saved.cbegin(); it != m_hi1102Saved.cend(); ++it)
+        obj.insert(it.key(), it.value());
+    QSaveFile f(path);
+    if (f.open(QIODevice::WriteOnly)) {
+        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        f.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+        f.commit();
+        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    }
+}
+
+void Wifi::removeHi1102PskFile()
+{
+    QFile::remove(QLatin1String(HI1102_PSK_FILE));
+}
+
+void Wifi::ensureHi1102Fw(bool scanAfter)
+{
+    if (m_hi1102FwReady || QFileInfo::exists(QLatin1String(HI1102_FW_STAMP))
+        || QFileInfo::exists(QStringLiteral("/sys/class/bluetooth/hci0"))) {
+        m_hi1102FwReady = true;
+        if (scanAfter && m_radio)
+            startHi1102Scan();
+        return;
+    }
+    if (m_hi1102Fw)
+        return;
+    auto *p = new QProcess(this);
+    m_hi1102Fw = p;
+    auto *timer = new QTimer(p);
+    timer->setSingleShot(true);
+    timer->setInterval(15000);
+    connect(timer, &QTimer::timeout, p, [p] { p->kill(); });
+    connect(p, &QProcess::finished, this, [this, p, timer, scanAfter](int code, QProcess::ExitStatus st) {
+        timer->stop();
+        if (m_hi1102Fw == p)
+            m_hi1102Fw = nullptr;
+        p->deleteLater();
+        if (st == QProcess::NormalExit && code == 0) {
+            m_hi1102FwReady = true;
+            QFile stamp(QString::fromLatin1(HI1102_FW_STAMP));
+            if (stamp.open(QIODevice::WriteOnly))
+                stamp.write("1\n");
+            qCInfo(lcWifi, "hi1102 firmware ready");
+            if (scanAfter && m_radio)
+                startHi1102Scan();
+        } else {
+            qCWarning(lcWifi, "hi1102 firmware boot failed (code=%d)", code);
+        }
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p, timer](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return;
+        timer->stop();
+        if (m_hi1102Fw == p)
+            m_hi1102Fw = nullptr;
+        p->deleteLater();
+    });
+    timer->start();
+    p->start(QStringLiteral("/usr/local/bin/cor-hi1102-fw"),
+             {QStringLiteral("--mode=boot"), QStringLiteral("--keep-bfgx"),
+              QStringLiteral("/mnt/v_ro/firmware/bfgx_and_wifi_cfg")});
+}
+
+void Wifi::startHi1102Scan()
+{
+    if (m_hi1102Scan || !m_radio || m_hi1102Wland)
+        return;
+    auto *p = new QProcess(this);
+    m_hi1102Scan = p;
+    p->setProcessChannelMode(QProcess::MergedChannels);
+    auto *timer = new QTimer(p);
+    timer->setSingleShot(true);
+    timer->setInterval(20000);
+    connect(timer, &QTimer::timeout, p, [p] { p->kill(); });
+    connect(p, &QProcess::finished, this, [this, p, timer](int code, QProcess::ExitStatus st) {
+        timer->stop();
+        const QString out = QString::fromUtf8(p->readAllStandardOutput());
+        if (m_hi1102Scan == p)
+            m_hi1102Scan = nullptr;
+        p->deleteLater();
+        if (!m_radio)
+            return;
+        static const QRegularExpression reAp(
+            QStringLiteral("^\\s*\\[AP\\]\\s+(?:2G|5G)\\s+ch=\\s*(\\d+)\\s+(-?\\d+)dBm\\s+(\\S+)\\s+([0-9a-fA-F:]{17})\\s+'(.*)'\\s*$"));
+        QHash<QString, Ap> aps;
+        for (const QString &line : out.split('\n')) {
+            const auto m = reAp.match(line);
+            if (!m.hasMatch())
+                continue;
+            const QString ssid = m.captured(5).trimmed();
+            if (ssid.isEmpty())
+                continue;
+            const int ch = m.captured(1).toInt();
+            const int dbm = m.captured(2).toInt();
+            const QString sec = m.captured(3).toUpper();
+            const QString bssid = m.captured(4).toLower();
+            Ap a;
+            a.channel = ch;
+            a.bssid = bssid;
+            a.strength = qBound(5, (dbm + 95) * 100 / 55, 100);
+            a.secure = (sec != QLatin1String("OPEN"));
+            a.unsupported = (sec == QLatin1String("WEP"));
+            a.sae = sec.contains(QLatin1String("SAE"));
+            if (!aps.contains(ssid) || aps[ssid].strength < a.strength)
+                aps.insert(ssid, a);
+        }
+        if (!aps.isEmpty()) {
+            m_aps = aps;
+            publishNetworks();
+        }
+        qCInfo(lcWifi, "hi1102 scan finished (status=%d, code=%d, aps=%lld)",
+               int(st), code, qlonglong(aps.size()));
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p, timer](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return;
+        timer->stop();
+        if (m_hi1102Scan == p)
+            m_hi1102Scan = nullptr;
+        p->deleteLater();
+    });
+    timer->start();
+    p->start(QStringLiteral("/usr/local/bin/cor-hi1102-wifi"), {QStringLiteral("--mode=scan-5g-active")});
+}
+
+void Wifi::stopHi1102Sta(bool keepRadioOn)
+{
+    Q_UNUSED(keepRadioOn);
+    removeHi1102PskFile();
+    m_hi1102PendingPsk.clear();
+    m_hi1102LinkUp = false;
+    if (m_hi1102Dhcp) {
+        QProcess *d = m_hi1102Dhcp;
+        m_hi1102Dhcp = nullptr;
+        d->kill();
+        d->waitForFinished(1000);
+        d->deleteLater();
+    }
+    if (m_hi1102Wland) {
+        QProcess *w = m_hi1102Wland;
+        m_hi1102Wland = nullptr;
+        w->terminate();
+        if (!w->waitForFinished(1500))
+            w->kill();
+        w->deleteLater();
+    }
+    if (QFileInfo::exists(QStringLiteral("/sys/class/net/wlan0"))) {
+        QProcess::execute(QStringLiteral("ip"), {QStringLiteral("addr"), QStringLiteral("flush"), QStringLiteral("dev"), QStringLiteral("wlan0")});
+    }
+}
+
+void Wifi::startHi1102Dhcp()
+{
+    if (m_hi1102Dhcp) {
+        m_hi1102Dhcp->kill();
+        m_hi1102Dhcp->deleteLater();
+        m_hi1102Dhcp = nullptr;
+    }
+    QProcess::execute(QStringLiteral("ip"), {QStringLiteral("link"), QStringLiteral("set"), QStringLiteral("wlan0"), QStringLiteral("up")});
+    const QString bb = QFileInfo::exists(QStringLiteral("/usr/local/bin/busybox-net"))
+                           ? QStringLiteral("/usr/local/bin/busybox-net")
+                           : QStringLiteral("/bin/udhcpc");
+    QStringList args;
+    if (bb.endsWith(QLatin1String("busybox-net")))
+        args << QStringLiteral("udhcpc");
+    args << QStringLiteral("-i") << QStringLiteral("wlan0")
+         << QStringLiteral("-q") << QStringLiteral("-n");
+    if (QFileInfo::exists(QStringLiteral("/usr/local/bin/naomi-udhcpc.script")))
+        args << QStringLiteral("-s") << QStringLiteral("/usr/local/bin/naomi-udhcpc.script");
+
+    auto *p = new QProcess(this);
+    m_hi1102Dhcp = p;
+    auto *timer = new QTimer(p);
+    timer->setSingleShot(true);
+    timer->setInterval(15000);
+    connect(timer, &QTimer::timeout, p, [p] { p->kill(); });
+    const QString ssid = m_pendingSsid.isEmpty() ? m_hi1102ActiveSsid : m_pendingSsid;
+    connect(p, &QProcess::finished, this, [this, p, timer, ssid](int code, QProcess::ExitStatus st) {
+        timer->stop();
+        if (m_hi1102Dhcp == p)
+            m_hi1102Dhcp = nullptr;
+        p->deleteLater();
+        if (st == QProcess::NormalExit && code == 0 && m_hi1102Wland) {
+            if (!ssid.isEmpty() && !m_hi1102PendingPsk.isEmpty()) {
+                m_hi1102Saved.insert(ssid, m_hi1102PendingPsk);
+                m_known.insert(ssid, {QStringLiteral("hi1102")});
+                saveHi1102Saved();
+            }
+            m_hi1102PendingPsk.clear();
+            m_pendingSsid.clear();
+            set("State", "connected");
+            set("Ssid", ssid);
+            publishNetworks();
+            qCInfo(lcWifi, "hi1102: connected with DHCP lease");
+        } else {
+            qCWarning(lcWifi, "hi1102: dhcp failed (code=%d)", code);
+            stopHi1102Sta(m_radio);
+            set("State", m_radio ? "disconnected" : "off");
+            set("Ssid", QString());
+            publishNetworks();
+            fail(ssid, "timeout");
+        }
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p, timer, ssid](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return;
+        timer->stop();
+        if (m_hi1102Dhcp == p)
+            m_hi1102Dhcp = nullptr;
+        p->deleteLater();
+        fail(ssid, "error");
+    });
+    timer->start();
+    p->start(bb, args);
 }

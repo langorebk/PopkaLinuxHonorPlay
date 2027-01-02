@@ -228,7 +228,7 @@ The tools print their messages in Russian.
 
 The shell works without this step, but with the system kernel there is no charge control, no cameras, no video
 recording, no sound from the speakers, no vibration, no glyphs and no network over the cable. Ready packages are
-attached to the [latest release](https://github.com/PopaSpinka/PopkaLinuxNothingPhone/releases/latest). Install
+attached to the [latest release](https://github.com/PopaSpinka/UnboundOS/releases/latest). Install
 them in this order.
 
 **Kernel.** Put `linux-postmarketos-qcom-sc7280-7.2.9-r110.apk` into `images/` and run:

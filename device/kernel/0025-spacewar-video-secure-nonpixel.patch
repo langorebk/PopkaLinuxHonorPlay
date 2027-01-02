@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] arm64: dts: spacewar: secure non-pixel stream of the video block
 
 Child node of the video block for the secure non-pixel stream (SID 0x2184,

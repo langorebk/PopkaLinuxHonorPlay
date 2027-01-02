@@ -1,5 +1,5 @@
-# Forked from Alpine: PopkaLinuxNothingPhone, display pacing (120 Hz) patch, hardware video (V4L2) and AC-3
-maintainer="PopkaLinuxNothingPhone <noreply@example.com>"
+# Forked from Alpine: UnboundOS, display pacing (120 Hz) patch, hardware video (V4L2) and AC-3
+maintainer="UnboundOS <noreply@example.com>"
 pkgname=qt6-qtwebengine
 pkgver=6.140.0
 _pkgver=${pkgver/_/-}

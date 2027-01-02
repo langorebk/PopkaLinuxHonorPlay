@@ -51,7 +51,7 @@ Item {
     // Затемнённый фон — плавно за пальцем
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: Theme.canvas
         opacity: 0.94 * recents.progress
         MouseArea {
             anchors.fill: parent
@@ -79,36 +79,26 @@ Item {
             id: splitZone
             readonly property bool hot: recents.dropTarget === "split"
             x: 0; y: 0
-            width: (parent.width - 12) / 2
+            width: Math.max(0, (parent.width - 12) / 2)
             height: parent.height
-            radius: 20
-            color: hot ? "#241e12" : "#121212"
+            radius: Theme.radiusMd
+            color: hot ? Theme.amberBg : Theme.surface
             border.width: hot ? 1.5 : 1
-            border.color: hot ? Theme.amber : "#343434"
+            border.color: hot ? Theme.amber : Theme.lineStrong
             scale: hot ? 1.04 : 1.0
             Behavior on color { ColorAnimation { duration: 120 } }
             Behavior on border.color { ColorAnimation { duration: 120 } }
-            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 140; easing.type: Theme.easing } }
 
             Column {
                 anchors.centerIn: parent
                 spacing: 8
-                // Пиктограмма двух половин экрана
-                Column {
+                DotIcon {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 3
-                    Rectangle {
-                        width: 24; height: 10; radius: 3
-                        color: "transparent"
-                        border.width: 1.5
-                        border.color: splitZone.hot ? Theme.amber : Theme.text
-                    }
-                    Rectangle {
-                        width: 24; height: 10; radius: 3
-                        color: splitZone.hot ? Theme.amber : "transparent"
-                        border.width: 1.5
-                        border.color: splitZone.hot ? Theme.amber : Theme.muted
-                    }
+                    name: "split"
+                    p: 2.0
+                    color: splitZone.hot ? Theme.amber : Theme.text
+                    accent: Theme.amber
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -126,38 +116,26 @@ Item {
             id: floatZone
             readonly property bool hot: recents.dropTarget === "float"
             x: (parent.width + 12) / 2; y: 0
-            width: (parent.width - 12) / 2
+            width: Math.max(0, (parent.width - 12) / 2)
             height: parent.height
-            radius: 20
-            color: hot ? "#241e12" : "#121212"
+            radius: Theme.radiusMd
+            color: hot ? Theme.amberBg : Theme.surface
             border.width: hot ? 1.5 : 1
-            border.color: hot ? Theme.amber : "#343434"
+            border.color: hot ? Theme.amber : Theme.lineStrong
             scale: hot ? 1.04 : 1.0
             Behavior on color { ColorAnimation { duration: 120 } }
             Behavior on border.color { ColorAnimation { duration: 120 } }
-            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 140; easing.type: Theme.easing } }
 
             Column {
                 anchors.centerIn: parent
                 spacing: 8
-                // Пиктограмма плавающего окна
-                Item {
+                DotIcon {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 26; height: 23
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 4
-                        color: "transparent"
-                        border.width: 1.2
-                        border.color: floatZone.hot ? Theme.amberEdge : Theme.dim
-                    }
-                    Rectangle {
-                        x: 6; y: 5
-                        width: 16; height: 13; radius: 3
-                        color: floatZone.hot ? Theme.amber : "#1c1c1c"
-                        border.width: 1.5
-                        border.color: floatZone.hot ? Theme.amber : Theme.text
-                    }
+                    name: "float_win"
+                    p: 2.0
+                    color: floatZone.hot ? Theme.amber : Theme.text
+                    accent: Theme.amber
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -286,12 +264,12 @@ Item {
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 24
-                    color: "#111111"
+                    radius: Theme.radiusLg
+                    color: Theme.panel
                     border.width: cardWrap.isDragged ? 1.5 : 1
                     border.color: cardWrap.isDragged && recents.dropTarget !== ""
                                   ? Theme.amber
-                                  : (cardWrap.modelData.active ? Theme.amber : "#2e2e2e")
+                                  : (cardWrap.modelData.active ? Theme.amberEdge : Theme.line)
 
                     // Шапка карточки
                     Row {
@@ -306,20 +284,21 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            width: parent.width - 56
+                            width: Math.max(0, parent.width - 56)
                             elide: Text.ElideRight
                             text: cardWrap.modelData.title
                             font.family: Theme.soft
+                            font.variableAxes: Theme.softAxes
                             font.pixelSize: 16
                             font.weight: Font.Medium
                             color: Theme.text
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         DotIcon {
-                            name: "delete"
+                            name: "close"
                             p: 1.2
-                            color: "#d96b6b"
-                            accent: "#d96b6b"
+                            color: Theme.bad
+                            accent: Theme.bad
                             anchors.verticalCenter: parent.verticalCenter
                             MouseArea {
                                 anchors.fill: parent
@@ -332,12 +311,12 @@ Item {
                     // Превью области (занимает всю рамку карточки)
                     Rectangle {
                         x: 14; y: 54
-                        width: parent.width - 28
-                        height: parent.height - 68
-                        radius: 16
-                        color: "#080808"
+                        width: Math.max(0, parent.width - 28)
+                        height: Math.max(0, parent.height - 68)
+                        radius: Theme.radiusMd
+                        color: Theme.canvas
                         border.width: 1
-                        border.color: "#1f1f1f"
+                        border.color: Theme.line
                         Column {
                             anchors.centerIn: parent
                             spacing: 14
@@ -382,10 +361,9 @@ Item {
 
                     onActiveChanged: {
                         if (active) {
-                            tx0 = centroid.scenePosition.x
-                            ty0 = centroid.scenePosition.y
+                            tx0 = centroid.scenePressPosition.x
+                            ty0 = centroid.scenePressPosition.y
                             vy = 0
-                            cardWrap.isDragged = true
                             return
                         }
                         const zone = recents.dropTarget
@@ -421,17 +399,19 @@ Item {
                         const dy = sy - ty0
                         vy = centroid.velocity.y
 
-                        // Верхние зоны появляются только когда действительно потянули рамку вверх
-                        if (!recents.draggingCard && dy < -18 && Math.abs(dy) > Math.abs(dx) * 0.9)
+                        // Верхние зоны и режим перетаскивания включаются только при реальном сдвиге вверх (dy < -14)
+                        if (!cardWrap.isDragged && dy < -14 && Math.abs(dy) > Math.abs(dx) * 0.9) {
+                            cardWrap.isDragged = true
                             recents.draggingCard = true
+                        }
 
                         if (recents.draggingCard) {
                             cardWrap.dragX = dx
                             cardWrap.dragY = Math.min(28, dy)
                             const zoneLine = Theme.statusBarHeight + 135
-                            if (sy < zoneLine && sx < recents.width * 0.38) {
+                            if (sy < zoneLine && sx < recents.width * 0.49) {
                                 recents.dropTarget = "split"
-                            } else if (sy < zoneLine && sx > recents.width * 0.62) {
+                            } else if (sy < zoneLine && sx > recents.width * 0.51) {
                                 recents.dropTarget = "float"
                             } else {
                                 recents.dropTarget = ""
@@ -457,7 +437,7 @@ Item {
                     width: active ? 18 : 6
                     height: 6
                     radius: 3
-                    color: active ? Theme.amber : "#3c3c3c"
+                    color: active ? Theme.amber : Theme.lineStrong
                     Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     Behavior on color { ColorAnimation { duration: 150 } }
                     MouseArea {
@@ -494,16 +474,16 @@ Item {
             width: 168
             height: 44
             radius: 22
-            color: clearMa.pressed ? "#2b1616" : "#141414"
+            color: clearMa.pressed ? Theme.badBg : Theme.surface
             border.width: 1
-            border.color: clearMa.pressed ? "#d96b6b" : "#2e2e2e"
+            border.color: clearMa.pressed ? Theme.bad : Theme.badEdge
             Text {
                 anchors.centerIn: parent
                 text: Lang.t("ЗАКРЫТЬ ВСЁ", "CLOSE ALL")
                 font.family: Theme.term
                 font.pixelSize: 11
                 font.letterSpacing: 1.2
-                color: "#d96b6b"
+                color: Theme.bad
             }
             MouseArea {
                 id: clearMa

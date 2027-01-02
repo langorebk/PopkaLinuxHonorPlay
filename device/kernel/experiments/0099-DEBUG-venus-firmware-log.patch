@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] DEBUG, not for release: venus firmware log at error level, encoder experiment switches
 
 Temporary (docs/CAMERA.md, "Video"): remove before any release build.

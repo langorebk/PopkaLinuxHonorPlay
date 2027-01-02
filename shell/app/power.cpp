@@ -1,5 +1,6 @@
 #include "power.h"
 
+#include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -24,13 +25,42 @@ Q_LOGGING_CATEGORY(lcPower, "naomi.power")
 namespace {
 // Подсветка Nothing Phone 1 — у панели на шине DSI (у Pixel 5 была panel0-backlight). Писать может группа video:
 // права даёт правило udev device/90-naomi-backlight.rules.
-#ifdef NAOMI_DEVICE_COR_L29
-const char kBacklight[] = "/sys/class/leds/lcd_backlight0/brightness";
-const char kBacklightMax[] = "/sys/class/leds/lcd_backlight0/max_brightness";
-#else
-const char kBacklight[] = "/sys/class/backlight/ae94000.dsi.0/brightness";
-const char kBacklightMax[] = "/sys/class/backlight/ae94000.dsi.0/max_brightness";
-#endif
+// Universal backlight auto-discovery (Mainline /sys/class/backlight/* first,
+// then legacy 4.9 /sys/class/leds/lcd_backlight0 fallback).
+QString discoverBacklightDir()
+{
+    const QString preferred = QStringLiteral("/sys/class/backlight/cor-blpwm");
+    if (QFile::exists(preferred + QStringLiteral("/brightness")))
+        return preferred;
+    const QDir blDir(QStringLiteral("/sys/class/backlight"));
+    for (const QString &entry : blDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QString cand = blDir.filePath(entry);
+        if (QFile::exists(cand + QStringLiteral("/brightness")))
+            return cand;
+    }
+    const QString legacy[] = {
+        QStringLiteral("/sys/class/leds/lcd_backlight0"),
+        QStringLiteral("/sys/class/backlight/ae94000.dsi.0"),
+        QStringLiteral("/sys/class/backlight/panel0-backlight"),
+    };
+    for (const QString &cand : legacy) {
+        if (QFile::exists(cand + QStringLiteral("/brightness")))
+            return cand;
+    }
+    return preferred;
+}
+
+const QString &backlightPath()
+{
+    static const QString path = discoverBacklightDir() + QStringLiteral("/brightness");
+    return path;
+}
+
+const QString &backlightMaxPath()
+{
+    static const QString path = discoverBacklightDir() + QStringLiteral("/max_brightness");
+    return path;
+}
 // Контроллер касаний: после выключения экрана он сбрасывает настройки — фильтр движения снова
 // включён (docs/SHELL.md, «Касания»). Права на запись даёт shell-prepare (группа android_input).
 // В малом питании панели ядро усыпляет контроллер и отдаёт его сопроцессору датчиков (SLPI) — касания
@@ -125,11 +155,12 @@ private:
                 return;   // выход, всё записано
             const QByteArray value = QByteArray::number(std::exchange(m_value, -1));
             lock.unlock();
-            QFile f(kBacklight);
+            const QString &blPath = backlightPath();
+            QFile f(blPath);
             if (f.open(QIODevice::WriteOnly))
                 f.write(value);
             else
-                qCWarning(lcPower, "нет доступа к яркости %s", kBacklight);
+                qCWarning(lcPower, "нет доступа к яркости %s", qPrintable(blPath));
             lock.lock();
         }
     }
@@ -160,7 +191,7 @@ Power::Power()
     , m_settings("naomi", "shell")
     , m_backlight(std::make_unique<BacklightWriter>())
 {
-    if (QFile f(kBacklightMax); f.open(QIODevice::ReadOnly))
+    if (QFile f(backlightMaxPath()); f.open(QIODevice::ReadOnly))
         m_maxBacklight = qMax(1, f.readAll().trimmed().toInt());
     m_manual = m_brightness = m_settings.value("display/brightness", 0.6).toReal();
     m_auto = m_settings.value("display/auto", true).toBool();
@@ -490,10 +521,12 @@ void Power::setScreen(Screen screen)
         if (m_setMode) {
             if (!m_setMode(lit ? NaomiDisplayOn : NaomiDisplayOff))
                 return;
-        } else if (QScreen *scr = m_window ? m_window->screen() : QGuiApplication::primaryScreen(); scr && scr->handle()) {
-            // Штатный драйвер экрана Qt (eglfs_kms, Nothing Phone 1): панель гасит и включает KMS (DPMS).
-            // Малого питания панели (AOD второй ступени) у него нет — enterDeep без m_setMode не идёт.
-            scr->handle()->setPowerState(lit ? QPlatformScreen::PowerStateOn : QPlatformScreen::PowerStateOff);
+        } else if (qEnvironmentVariableIntValue("NAOMI_NO_DPMS") != 1) {
+            if (QScreen *scr = m_window ? m_window->screen() : QGuiApplication::primaryScreen(); scr && scr->handle()) {
+                // Штатный драйвер экрана Qt (eglfs_kms, Nothing Phone 1): панель гасит и включает KMS (DPMS).
+                // Малого питания панели (AOD второй ступени) у него нет — enterDeep без m_setMode не идёт.
+                scr->handle()->setPowerState(lit ? QPlatformScreen::PowerStateOn : QPlatformScreen::PowerStateOff);
+            }
         }
     }
     const bool wasDeep = std::exchange(m_deep, false);
@@ -527,6 +560,9 @@ void Power::setScreen(Screen screen)
         QTimer::singleShot(300, this, &Power::applyTouchSettings);  // контроллер просыпается не сразу
         if (m_window)   // composer включает панель со следующим выведенным кадром
             m_window->update();
+    }
+    if (screen == Screen::Off && was != Screen::Off) {
+        m_backlight->set(0);
     }
     if (screen == Screen::On) {
         userActivity();

@@ -100,6 +100,11 @@ Audio::Audio(QObject *parent)
         route(false);
     });
 
+    if (qEnvironmentVariableIntValue("NAOMI_NO_AUDIO") == 1) {
+        qCInfo(lcAudio, "аудио отключено (NAOMI_NO_AUDIO=1)");
+        return;
+    }
+
     m_events.setProcessEnvironment(pulseEnv());
     m_events.setProcessChannelMode(QProcess::MergedChannels);
     connect(&m_events, &QProcess::readyRead, this, [this] {

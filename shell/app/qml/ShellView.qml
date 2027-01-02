@@ -36,6 +36,17 @@ Item {
     property bool shotToast: false
     property string lastShotPath: ""
     property bool locked: false             // S10: опциональный экран блокировки свайпом
+    property real swipeHomeX: 0
+    property real swipeHomeY: 0
+    property real swipeHomeProgress: 0
+    property bool bottomDragging: false
+    property bool bottomHoldFired: false
+    property string pillPreviewName: ""
+    property real bottomDragDy: 0
+    Behavior on swipeHomeX { enabled: !root.bottomDragging; NumberAnimation { duration: 180; easing.type: Theme.easing } }
+    Behavior on swipeHomeY { enabled: !root.bottomDragging; NumberAnimation { duration: 180; easing.type: Theme.easing } }
+    Behavior on swipeHomeProgress { enabled: !root.bottomDragging; NumberAnimation { duration: 180; easing.type: Theme.easing } }
+    readonly property bool canGoBack: root.keyboardUp || powerMenu.open || quickShade.open || root.recentsOpen || appDrawer.open || homeScreen.menuOpen || root.floatingApp !== "" || root.splitTopApp !== "" || (root.app !== "" && !root.appOwnsBack)
     Timer { id: shotToastTimer; interval: 3200; onTriggered: root.shotToast = false }
     function haptic(ms) {
         if (!Theme.look.hapticsEnabled) return
@@ -47,17 +58,17 @@ Item {
             if (!root || !result) return
             root.shotFlash = 0.85
             shotFlashAnim.restart()
-            const ts = Math.floor(Date.now() / 1000)
-            const path = "/home/droidian/Pictures/Screenshots/shot_" + ts + ".png"
+            const path = naomiGallery.newScreenshotPath()
             if (result.saveToFile(path)) {
                 root.lastShotPath = path
+                naomiGallery.rescan()
                 root.shotToast = true
                 shotToastTimer.restart()
             }
         })
     }
     property string settingsSection: ""     // раздел «Настроек» ("wifi", "bluetooth"), пока их страница ещё создаётся
-    // Программа над главным — Naomi.Ui Axis (переходы Попка Студио для 7″, docs/SHELL.md «Переходы»):
+    // Программа над главным — Naomi.Ui Axis (переходы Unbound Studio для 7″, docs/SHELL.md «Переходы»):
     // 0 — главный, 1 — программа. Открыть — вбок, так же, как раздел внутри «Настроек» (0,30 с: главный уезжает
     // влево и гаснет, программа приезжает справа; просьба владельца 2 декабря 2026, прежде было fade through с ростом
     // с 0,92); «назад» — вбок, как назад из галереи (0,26 с по оставшемуся,
@@ -87,7 +98,7 @@ Item {
     // трёх слоёв (обои, главный, программа) — это создание эффектов и памяти под них: 26–41 мс, 3–5 кадров стоят,
     // потом картинка догоняет палец рывком (замер 7 декабря 2026, docs/SMOOTH.md). Пока палец до порога жеста,
     // ничего не движется — замирания не видно. Без размытия (blurSet 0) слоёв нет и готовить нечего
-    readonly property bool homePrep: app !== "" && (homeTouch.active || homeDrag.active)
+    readonly property bool homePrep: app !== "" && root.bottomDragging
     readonly property bool blurLayers: blurRun || homePrep
     readonly property real appBlur: blurRun ? blurSet[0] * part(homeOut, blurSet[1], 1 - blurSet[1]) : 0     // dp
     readonly property real homeBlur: blurRun ? blurSet[2] * (1 - part(homeIn, blurSet[3], 1 - blurSet[3])) : 0
@@ -104,8 +115,8 @@ Item {
     property bool hudOn: false              // HUD разработчика — включается в «Настройки» → «Система»
     property date now: new Date()
 
-    // программы — отдельные процессы: «Браузер» (apps/web, docs/WEB.md)
-    readonly property var external: ["web"]
+    // программы — отдельные процессы: «Браузер» (apps/web), «Файлы» (apps/files)
+    readonly property var external: ["web", "files"]
     // страница открытой программы-страницы («Настройки», экран проекта) — ей жест «назад» (backKind …)
     readonly property var appPage: app === "settings" ? settingsLoader.item : app === "gallery" ? galleryLoader.item
                                  : app === "camera" ? cameraLoader.item
@@ -344,6 +355,7 @@ Item {
             if (id === "gallery") return { title: Lang.t("Галерея", "Gallery"), icon: "gallery", isSandbox: false, pkg: "" }
             if (id === "camera") return { title: Lang.t("Камера", "Camera"), icon: "camera", isSandbox: false, pkg: "" }
             if (id === "web") return { title: Lang.t("Браузер", "Browser"), icon: "web", isSandbox: false, pkg: "" }
+            if (id === "files") return { title: Lang.t("Файлы", "Files"), icon: "files", isSandbox: false, pkg: "" }
             if (id.startsWith("sandbox:")) {
                 const pkg = id.substring(8)
                 const s = sbxs.find(x => x.pkg === pkg)
@@ -528,18 +540,25 @@ Item {
     }
     // на главный сразу, без перехода (экран погас или ушёл в чёрный по пути в AOD): программа живёт дальше
     function goHome(keepOverlays) {
-        recentsHoldTimer.stop()
-        recentsOpenAfterHaptic.stop()
-        homeDrag.hapticFired = false
+        root.bottomDragging = false
+        root.bottomDragDy = 0
+        root.pillPreviewName = ""
+        root.swipeHomeX = 0
+        root.swipeHomeY = 0
+        root.swipeHomeProgress = 0
         setAppActive(false)
         Qt.inputMethod.hide()
         if (!keepOverlays) {
             root.recentsOpen = false
             recentsOverlay.pulling = false
             recentsOverlay.progress = 0
+            appDrawer.open = false
+            appDrawer.pulling = false
+            appDrawer.progress = 0
             quickShade.open = false
             quickShade.progress = 0
             powerMenu.open = false
+            homeScreen.menuOpen = false
             root.splitTopApp = ""
             root.splitBottomApp = ""
             root.floatingApp = ""
@@ -582,25 +601,25 @@ Item {
         }
         Rectangle {   // яркость обоев («Темы» → ползунок под обоями, Theme.look.wallBright): чёрный слой, без шейдера
             anchors.fill: parent
-            color: "#000000"
+            color: Theme.canvas
             visible: (root.wallHome || root.ownWall) && opacity > 0
                      && !(root.app !== "" && appAx.atRest && appAx.progress === 1)   // под открытой программой не рисуется
             opacity: 1 - Math.max(0.2, Math.min(1, Theme.look.wallBright))
         }
     }
     HomeScreen {
+        id: homeScreen
         anchors.fill: parent
-        // касания — только когда главный сверху: обработчики касаний слоёв не забирают касание себе целиком, и
-        // касание по пустому месту экрана проекта доходило до строки программы под ним
-        enabled: root.app === ""
+        enabled: root.app === "" && !appDrawer.open && !root.recentsOpen && !quickShade.open && !powerMenu.open && root.floatingApp === "" && root.splitTopApp === ""
         screen: root.projectHome
         projectApps: root.project && root.project.apps ? root.project.apps : []
         now: root.now
         glass: root.wallHome || root.ownWall ? "transparent" : Theme.canvas
         shiftX: aod.shiftX; shiftY: aod.shiftY   // (в AOD — против выгорания)
         backdrop: aod.wallIn                     // (вторая ступень AOD: без панели «Background»)
-        visible: root.homeOpacity > 0 || root.homePrep && root.blurSet[2] > 0   // слой готовится и под программой
-        opacity: root.homeOpacity
+        visible: root.homeOpacity > 0 || root.bottomDragging || (root.homePrep && root.blurSet[2] > 0)
+        opacity: Math.max(root.homeOpacity, root.bottomDragging ? root.swipeHomeProgress : 0)
+        scale: root.bottomDragging ? (0.95 + 0.05 * root.swipeHomeProgress) : (1.0 - 0.05 * appAx.progress)
         layer.enabled: root.blurLayers && root.blurSet[2] > 0
         layer.effect: MultiEffect {   // размытие — в пикселях панели: dp × плотность, не больше blurMax
             blurEnabled: true
@@ -612,21 +631,50 @@ Item {
         onOpenScreen: (id) => root.openScreen(id)
         onOpenSandboxConfig: (pkg) => { root.sandboxConfigOnly = true; root.app = "sandbox:" + pkg; if (root.appReady(root.app)) root.startOpen() }
         onSleepRequested: { root.haptic(25); naomiPower.sleep() }
+        onDrawerOpenRequested: if (Theme.look.appDrawerEnabled) appDrawer.open = true
+        onDrawerDragBegin: { if (!Theme.look.appDrawerEnabled) return; appDrawer.pulling = true; appDrawer.progress = 0 }
+        onDrawerDragMove: (dy) => { if (!Theme.look.appDrawerEnabled) return; appDrawer.progress = Math.max(0, Math.min(1, dy / 260)) }
+        onDrawerDragEnd: (dy, vy) => {
+            if (!Theme.look.appDrawerEnabled) return
+            appDrawer.pulling = false
+            const wantOpen = dy > 75 || vy < -350
+            appDrawer.open = wantOpen
+            appDrawer.progress = wantOpen ? 1 : 0
+        }
+        onShadeDragBegin: (startX) => {
+            if (!root.shadeAllowed) return
+            quickShade.mode = Theme.look.splitShade ? (startX < root.width * 0.5 ? "notif" : "qs") : "unified"
+            quickShade.dragging = true
+        }
+        onShadeDragMove: (dy) => {
+            if (!root.shadeAllowed) return
+            quickShade.progress = Math.max(0, Math.min(1, dy / 220))
+        }
+        onShadeDragEnd: (dy, vy) => {
+            if (!root.shadeAllowed) return
+            quickShade.dragging = false
+            const wantOpen = dy > 75 || vy > 350
+            quickShade.open = wantOpen
+            quickShade.progress = wantOpen ? 1 : 0
+        }
     }
 
     Item {
         id: appLayer
         anchors.fill: parent
-        visible: root.app !== "" && root.appOpacity > 0
-        opacity: root.appOpacity
-        scale: root.appScale
+        visible: root.app !== "" && (root.appOpacity > 0 || root.bottomDragging)
+        opacity: root.bottomDragging ? Math.max(0.15, 1 - 0.35 * root.swipeHomeProgress) : root.appOpacity
+        scale: root.bottomDragging ? (1 - 0.42 * root.swipeHomeProgress) : (homeFx ? (1 - 0.03 * homeOut) : 1)
         layer.enabled: root.blurLayers && root.blurSet[0] > 0
         layer.effect: MultiEffect {
             blurEnabled: true
             blurMax: 64
             blur: Math.min(1, root.appBlur * naomiDensity / 64)
         }
-        transform: Translate { x: root.appDx; y: root.appDy }
+        transform: Translate {
+            x: root.bottomDragging ? (root.swipeHomeX * 0.45) : (homeFx ? 0 : appAx.newDelta)
+            y: root.bottomDragging ? (root.swipeHomeY * 0.55) : (homeFx ? -24 * homeOut : 0)
+        }
         // «Настройки» — как программа-процесс: создаются один раз, в фоне после запуска оболочки, и после
         // закрытия не выгружаются, а прячутся (на экране — только пока открыты; спрятанные ничего не опрашивают)
         Loader {
@@ -657,7 +705,7 @@ Item {
             onLoaded: root.openWhenReady("gallery")
         }
         // «Камера» на экране — экран сам по таймеру не гаснет (просьба владельца 6 декабря 2026; кнопка гасит)
-        Binding { target: naomiPower; property: "keepAwake"; value: root.app === "camera" || root.floatingApp === "camera" || (root.splitMode && (root.splitTopApp === "camera" || root.splitBottomApp === "camera")) }
+        Binding { target: naomiPower; property: "keepAwake"; value: root.app === "camera" || root.floatingApp === "camera" || (root.splitTopApp !== "" && (root.splitTopApp === "camera" || root.splitBottomApp === "camera")) }
         // «Камера» (CameraPage, docs/CAMERA.md) — так же; датчик включён, только пока она на экране и экран горит
         Loader {
             id: cameraLoader
@@ -790,202 +838,58 @@ Item {
         }
     }
 
-    // Android-стиль нижней полоски (всегда видна, кроме открытой клавиатуры):
-    //   • быстрый свайп вверх  → Домой (приложение остаётся тёплым в фоне)
-    //   • свайп вверх + пауза  → Менеджер открытых приложений (Recents)
-    //   • свайп влево/вправо   → быстрое переключение между последними приложениями
+    // Визуальная нижняя полоска (жесты перехватываются глобально в C++ GestureRouter поверх Wayland/QML)
     Item {
         id: navPillArea
         anchors.bottom: parent.bottom
         width: parent.width; height: 34
-        z: 56
+        z: 72
         visible: !root.keyboardUp && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked)
         Rectangle {
             id: navPillBar
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 9 + (homeDrag.active ? Math.min(10, Math.max(0, -homeDrag.dy * 0.14)) : 0)
-            width: homeDrag.active || pillSwipe.active ? 158 : 136
+            anchors.bottomMargin: 9 + (root.bottomDragging ? Math.min(10, Math.max(0, -root.bottomDragDy * 0.14)) : 0)
+            width: root.bottomDragging || root.pillPreviewName !== "" ? 158 : 136
             height: 4; radius: 2
-            color: root.recentsOpen || homeDrag.hapticFired ? Theme.amber : Theme.text
-            opacity: (Theme.look.hideNavPill && root.app !== "" && !root.recentsOpen && !homeDrag.active && !pillSwipe.active)
+            color: root.recentsOpen || root.bottomHoldFired ? Theme.amber : Theme.text
+            opacity: (Theme.look.hideNavPill && root.app !== "" && !root.recentsOpen && !root.bottomDragging && root.pillPreviewName === "")
                      ? 0.04
-                     : (root.app === "" && !root.recentsOpen && !homeDrag.active ? 0.35 : 0.85)
+                     : (root.app === "" && !root.recentsOpen && !root.bottomDragging ? 0.35 : 0.85)
             Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
             Behavior on color { ColorAnimation { duration: 120 } }
             Behavior on opacity { NumberAnimation { duration: 140 } }
         }
-        // Шаг 1: потянуть вверх (>28 dp) и чуть подержать (200 мс) → хаптик;
-        // Шаг 2: через 60 мс после хаптика плавно раскрывается менеджер открытых приложений.
-        Timer {
-            id: recentsHoldTimer
-            interval: 200
-            onTriggered: {
-                if (homeDrag.active && homeDrag.dy < -28 && !homeDrag.hapticFired) {
-                    homeDrag.hapticFired = true
-                    root.haptic(35)
-                    recentsOpenAfterHaptic.restart()
-                }
-            }
-        }
-        Timer {
-            id: recentsOpenAfterHaptic
-            interval: 60
-            onTriggered: {
-                if (homeDrag.hapticFired && naomiPower.displayOn) {
-                    homeDrag.heldRecents = true
-                    homeDrag.on = false
-                    recentsOverlay.pulling = false
-                    root.recentsOpen = true
-                    recentsOverlay.progress = 1
-                    root.goHome(true)
-                }
-            }
-        }
-        PointHandler { id: homeTouch }
         TapHandler {   // G07: долгое нажатие на нижнюю полосу открывает меню питания
             onLongPressed: {
-                if (homeDrag.active || pillSwipe.active) return
+                if (root.bottomDragging || root.pillPreviewName !== "") return
                 root.haptic(35)
                 powerMenu.open = true
-            }
-        }
-        DragHandler {
-            id: homeDrag
-            target: null
-            xAxis.enabled: false
-            property bool on: false
-            property bool hapticFired: false
-            property bool heldRecents: false
-            property bool wasRecentsOpen: false
-            property real ty0: 0
-            property real dy: 0
-            property real vy: 0
-            onActiveChanged: {
-                if (active) {
-                    hapticFired = false
-                    heldRecents = false
-                    wasRecentsOpen = root.recentsOpen
-                    ty0 = centroid.scenePosition.y; dy = 0; vy = 0
-                    on = (!wasRecentsOpen && root.app !== "") ? root.appGestureBegin(true) : false
-                    if (!wasRecentsOpen)
-                        recentsHoldTimer.restart()
-                    return
-                }
-                recentsHoldTimer.stop()
-                if (hapticFired && !heldRecents) {
-                    // Отпустили прямо между хаптиком и 60 мс → всё равно открываем Recents
-                    recentsOpenAfterHaptic.stop()
-                    hapticFired = false
-                    if (!naomiPower.displayOn)
-                        return
-                    root.recentsOpen = true
-                    recentsOverlay.pulling = false
-                    recentsOverlay.progress = 1
-                    root.goHome(true)
-                    return
-                }
-                hapticFired = false
-                recentsOverlay.pulling = false
-                if (heldRecents) {
-                    heldRecents = false
-                    recentsOverlay.progress = 1
-                    return
-                }
-                // Повторный свайп вверх в открытом менеджере → вернуться на главный экран
-                if (wasRecentsOpen) {
-                    if (dy < -32 || vy < -300) {
-                        root.recentsOpen = false
-                        recentsOverlay.progress = 0
-                        root.haptic(30)
-                        root.goHome()
-                    } else {
-                        recentsOverlay.progress = 1
-                    }
-                    return
-                }
-                // Быстрый свайп вверх без хаптика → Домой (меню НЕ открывается)
-                recentsOverlay.progress = 0
-                if (on) {
-                    on = false
-                    root.appGestureEnd(true, vy)
-                } else if (dy < -32) {
-                    root.goHome()
-                }
-            }
-            onTranslationChanged: {
-                if (!active) return
-                dy = centroid.scenePosition.y - ty0
-                vy = centroid.velocity.y
-                if (!hapticFired) {
-                    if (dy < -28) {
-                        if (!recentsHoldTimer.running)
-                            recentsHoldTimer.restart()
-                    } else {
-                        recentsHoldTimer.stop()
-                    }
-                }
-                if (wasRecentsOpen) {
-                    recentsOverlay.pulling = true
-                    recentsOverlay.progress = Math.max(0, Math.min(1, 1 + dy / 170))
-                    return
-                }
-                if (on && !heldRecents && !hapticFired)
-                    appAx.dragMove(dy)
-            }
-        }
-        DragHandler {
-            id: pillSwipe
-            target: null
-            yAxis.enabled: false
-            property real tx0: 0
-            property real dx: 0
-            property string previewName: ""
-            onActiveChanged: {
-                if (active) { tx0 = centroid.scenePosition.x; dx = 0; previewName = ""; return }
-                const target = previewName
-                previewName = ""
-                if (Math.abs(dx) < 38 || root.recentApps.length === 0) return
-                if (target !== "") {
-                    root.haptic(25)
-                    root.openApp(target)
-                }
-            }
-            onTranslationChanged: if (active) {
-                dx = centroid.scenePosition.x - tx0
-                if (Math.abs(dx) >= 24 && root.recentApps.length > 0) {
-                    const cur = root.recentApps.indexOf(root.app)
-                    const idx = dx < 0
-                        ? (cur < 0 ? 0 : (cur + 1) % root.recentApps.length)
-                        : (cur < 0 ? 0 : (cur - 1 + root.recentApps.length) % root.recentApps.length)
-                    previewName = root.recentApps[idx]
-                } else {
-                    previewName = ""
-                }
             }
         }
     }
     // M09: Alt-Tab quick-switch preview pill when dragging horizontally on bottom gesture bar
     Rectangle {
-        z: 53
+        z: 73
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height - 62
-        visible: pillSwipe.active && pillSwipe.previewName !== ""
+        visible: root.pillPreviewName !== ""
         height: 28
         width: Math.min(220, pillPrevText.implicitWidth + 28)
         radius: 14
-        color: "#141414"
+        color: Theme.surface
         border.width: 1
         border.color: Theme.amber
         Text {
             id: pillPrevText
             anchors.centerIn: parent
             text: {
-                const id = pillSwipe.previewName
+                const id = root.pillPreviewName
                 if (id === "settings") return Lang.t("НАСТРОЙКИ", "SETTINGS")
                 if (id === "gallery") return Lang.t("ГАЛЕРЕЯ", "GALLERY")
                 if (id === "camera") return Lang.t("КАМЕРА", "CAMERA")
                 if (id === "web") return Lang.t("БРАУЗЕР", "BROWSER")
+                if (id === "files") return Lang.t("ФАЙЛЫ", "FILES")
                 if (id.startsWith("sandbox:")) return id.substring(8).split(".").pop().toUpperCase()
                 return id.toUpperCase()
             }
@@ -999,13 +903,13 @@ Item {
         }
     }
 
-    // Жест «назад» от обоих краёв (OnePlus / OxygenOS стиль, единая палитра Nothing / Naomi):
-    // Порог срабатывания: pull >= 30 dp или быстрый бросок внутрь (|vx| > 550 dp/s).
+    // Жест «назад» от обоих краёв (визуал поверх всех оверлеев; ввод идёт глобально из C++ GestureRouter)
     Item {
         id: backHud
         anchors.fill: parent
-        z: 40
+        z: 71
         visible: pull > 0.5 || showAnim.running
+        property bool active: false
         property bool fromRight: false
         property real anchorY: root.height * 0.5
         property real pull: 0
@@ -1015,16 +919,22 @@ Item {
 
         Behavior on pull {
             id: pullBeh
-            enabled: !leftBackDrag.active && !rightBackDrag.active
+            enabled: !backHud.active
             NumberAnimation { id: showAnim; duration: 190; easing.type: Easing.OutCubic }
         }
 
-        function triggerBack(kind) {
-            if (kind === "keyboard") Qt.inputMethod.hide()
-            else if ((kind === "sheet" || kind === "page") && root.appPage && root.appPage.back) {
-                if (!root.appPage.back())
-                    root.closeApp(false)
-            } else {
+        function triggerBack() {
+            if (root.keyboardUp) { Qt.inputMethod.hide(); return }
+            if (powerMenu.open) { powerMenu.open = false; return }
+            if (quickShade.open) { quickShade.open = false; quickShade.progress = 0; return }
+            if (root.recentsOpen) { root.recentsOpen = false; recentsOverlay.progress = 0; return }
+            if (appDrawer.open) { appDrawer.open = false; appDrawer.progress = 0; return }
+            if (homeScreen.menuOpen) { homeScreen.menuOpen = false; return }
+            if (root.floatingApp !== "") { root.floatingApp = ""; return }
+            if (root.splitTopApp !== "") { root.splitTopApp = ""; root.splitBottomApp = ""; return }
+            if (root.app !== "" && !root.appOwnsBack) {
+                if (root.appPage && root.appPage.back && root.appPage.back())
+                    return
                 root.closeApp(false)
             }
         }
@@ -1068,7 +978,7 @@ Item {
                 ctx.fillStyle = cm ? "rgba(18, 16, 12, 0.94)" : "rgba(14, 14, 14, 0.90)"
                 ctx.fill()
                 ctx.lineWidth = 1.1
-                ctx.strokeStyle = cm ? ("rgba(" + ar + "," + ag + "," + ab + ",0.92)") : "#2e2e2e"
+                ctx.strokeStyle = cm ? ("rgba(" + ar + "," + ag + "," + ab + ",0.92)") : Theme.lineStrong
                 ctx.stroke()
 
                 const alpha = Math.max(0, Math.min(1, (p - 6) / 18))
@@ -1096,13 +1006,15 @@ Item {
             height: 22
             width: predTxt.implicitWidth + 16
             radius: 11
-            color: "#16120c"
+            color: Theme.panel
             border.width: 1
             border.color: Theme.amber
             Text {
                 id: predTxt
                 anchors.centerIn: parent
                 text: root.keyboardUp ? Lang.t("КЛАВ.", "KB")
+                    : (powerMenu.open || quickShade.open || root.recentsOpen || appDrawer.open || homeScreen.menuOpen || root.floatingApp !== "" || root.splitTopApp !== "")
+                      ? Lang.t("ЗАКРЫТЬ", "CLOSE")
                     : (root.appPage && root.appPage.backKind && root.appPage.backKind() !== "" && root.appPage.backKind() !== "app")
                       ? Lang.t("НАЗАД", "BACK")
                       : Lang.t("ДОМОЙ", "HOME")
@@ -1114,84 +1026,7 @@ Item {
         }
     }
 
-    // Левый край -> свайп вправо
-    Item {
-        y: Theme.statusBarHeight
-        width: 34; height: parent.height - Theme.statusBarHeight - 36
-        z: 41
-        visible: root.app !== "" && !root.appOwnsBack && naomiPower.displayOn && root.aodAmount === 0 && !quickShade.open
-        DragHandler {
-            id: leftBackDrag
-            target: null
-            yAxis.enabled: false
-            property string kind: ""
-            property real tx0: 0
-            property real dx: 0
-            property real vx: 0
-            onActiveChanged: {
-                if (active) {
-                    tx0 = centroid.scenePosition.x; dx = 0; vx = 0
-                    backHud.fromRight = false
-                    backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
-                    backHud.pull = 0
-                    const page = root.appPage
-                    kind = root.keyboardUp ? "keyboard" : page && page.backKind ? page.backKind() : "app"
-                    return
-                }
-                const go = vx > 550 || (vx > -500 && dx >= backHud.commitPull)
-                backHud.pull = 0
-                if (go) backHud.triggerBack(kind)
-                kind = ""
-            }
-            onTranslationChanged: {
-                if (!active) return
-                dx = Math.max(0, centroid.scenePosition.x - tx0)
-                vx = centroid.velocity.x
-                backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
-                backHud.pull = Math.min(backHud.maxPull, dx * 0.9)
-            }
-        }
-    }
-
-    // Правый край -> свайп влево
-    Item {
-        x: parent.width - 34
-        y: Theme.statusBarHeight
-        width: 34; height: parent.height - Theme.statusBarHeight - 36
-        z: 41
-        visible: root.app !== "" && !root.appOwnsBack && naomiPower.displayOn && root.aodAmount === 0 && !quickShade.open
-        DragHandler {
-            id: rightBackDrag
-            target: null
-            yAxis.enabled: false
-            property string kind: ""
-            property real tx0: 0
-            property real dx: 0
-            property real vx: 0
-            onActiveChanged: {
-                if (active) {
-                    tx0 = centroid.scenePosition.x; dx = 0; vx = 0
-                    backHud.fromRight = true
-                    backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
-                    backHud.pull = 0
-                    const page = root.appPage
-                    kind = root.keyboardUp ? "keyboard" : page && page.backKind ? page.backKind() : "app"
-                    return
-                }
-                const go = vx < -550 || (vx < 500 && dx >= backHud.commitPull)
-                backHud.pull = 0
-                if (go) backHud.triggerBack(kind)
-                kind = ""
-            }
-            onTranslationChanged: {
-                if (!active) return
-                dx = Math.max(0, tx0 - centroid.scenePosition.x)
-                vx = centroid.velocity.x
-                backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, centroid.scenePosition.y))
-                backHud.pull = Math.min(backHud.maxPull, dx * 0.9)
-            }
-        }
-    }
+    // Левый/правый край «назад» теперь обрабатываются глобально в C++ GestureRouter (работает поверх Wayland/QML/оверлеев)
 
     // строка состояния в полосе выреза камеры (StatusBar.qml); у программ и экранов, которые сами рисуют под
     // вырезом, её нет. Под AOD: он ниже по файлу и закрывает её
@@ -1243,7 +1078,7 @@ Item {
         width: root.floatW
         height: root.floatH
         radius: 20
-        color: "#0e0e0e"
+        color: Theme.panel
         border.width: 1.5
         border.color: Theme.amberEdge
 
@@ -1255,9 +1090,9 @@ Item {
             width: parent.width
             height: 36
             radius: 20
-            color: "#161616"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 14; color: "#161616" }
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#2b2b2b" }
+            color: Theme.surface
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 14; color: Theme.surface }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
             Text {
                 x: 14
                 width: parent.width - 90
@@ -1272,8 +1107,8 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
                 Rectangle {
-                    width: 22; height: 22; radius: 11; color: "#252525"
-                    Text { anchors.centerIn: parent; text: "⤢"; font.pixelSize: 11; color: Theme.text }
+                    width: 22; height: 22; radius: 11; color: Theme.surfacePressed
+                    DotIcon { anchors.centerIn: parent; name: "expand"; p: 1.0; color: Theme.text; accent: Theme.amber }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
@@ -1284,8 +1119,8 @@ Item {
                     }
                 }
                 Rectangle {
-                    width: 22; height: 22; radius: 11; color: "#2d1a1a"
-                    Text { anchors.centerIn: parent; text: "×"; font.pixelSize: 13; color: "#d96b6b" }
+                    width: 22; height: 22; radius: 11; color: Theme.badBg
+                    DotIcon { anchors.centerIn: parent; name: "close"; p: 1.0; color: Theme.bad; accent: Theme.bad }
                     MouseArea { anchors.fill: parent; onClicked: root.floatingApp = "" }
                 }
             }
@@ -1304,8 +1139,8 @@ Item {
                 onTranslationChanged: if (active) {
                     const maxX = Math.max(8, root.width - root.floatW - 8)
                     const maxY = Math.max(Theme.statusBarHeight + 6, root.height - root.floatH - 36)
-                    root.floatX = Math.max(8, Math.min(maxX, ox + translation.x))
-                    root.floatY = Math.max(Theme.statusBarHeight + 6, Math.min(maxY, oy + translation.y))
+                    root.floatX = Math.max(8, Math.min(maxX, ox + (centroid.scenePosition.x - centroid.scenePressPosition.x)))
+                    root.floatY = Math.max(Theme.statusBarHeight + 6, Math.min(maxY, oy + (centroid.scenePosition.y - centroid.scenePressPosition.y)))
                 }
             }
         }
@@ -1384,7 +1219,7 @@ Item {
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = blDrag.active ? Theme.amber : "#5a5a5a"
+                    ctx.strokeStyle = blDrag.active ? Theme.amber : Theme.dim
                     ctx.lineWidth = 2.2
                     ctx.lineCap = "round"
                     ctx.beginPath()
@@ -1421,7 +1256,7 @@ Item {
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = brDrag.active ? Theme.amber : "#5a5a5a"
+                    ctx.strokeStyle = brDrag.active ? Theme.amber : Theme.dim
                     ctx.lineWidth = 2.2
                     ctx.lineCap = "round"
                     ctx.beginPath()
@@ -1458,7 +1293,7 @@ Item {
         z: 35
         x: 0; y: Theme.statusBarHeight
         width: parent.width
-        height: parent.height - Theme.statusBarHeight
+        height: parent.height - Theme.statusBarHeight - 34
         MouseArea { anchors.fill: parent }   // block taps falling through to HomeScreen
         readonly property bool pickingSecond: root.splitBottomApp === ""
         property real topH: pickingSecond ? 62 : Math.max(140, Math.min(height - 160, height * root.splitRatio - 10))
@@ -1470,6 +1305,8 @@ Item {
             if (id === "settings") return Lang.t("НАСТРОЙКИ", "SETTINGS")
             if (id === "gallery") return Lang.t("ГАЛЕРЕЯ", "GALLERY")
             if (id === "camera") return Lang.t("КАМЕРА", "CAMERA")
+            if (id === "web") return Lang.t("БРАУЗЕР", "BROWSER")
+            if (id === "files") return Lang.t("ФАЙЛЫ", "FILES")
             if (id.startsWith("sandbox:")) {
                 const pkg = id.substring(8)
                 const list = naomiSandbox.apps ?? []
@@ -1483,6 +1320,8 @@ Item {
             if (id === "settings") return "settings"
             if (id === "gallery") return "gallery"
             if (id === "camera") return "camera"
+            if (id === "web") return "web"
+            if (id === "files") return "files"
             if (id.startsWith("sandbox:")) {
                 const pkg = id.substring(8)
                 const list = naomiSandbox.apps ?? []
@@ -1494,7 +1333,7 @@ Item {
 
         Rectangle {
             width: parent.width; height: splitLayer.topH
-            color: "#0b0b0b"; clip: true
+            color: Theme.canvas; clip: true
             Row {
                 anchors.left: parent.left; anchors.leftMargin: 18
                 anchors.right: parent.right; anchors.rightMargin: 18
@@ -1536,33 +1375,40 @@ Item {
         Rectangle {
             y: splitLayer.topH
             width: parent.width; height: 22
-            color: "#161616"
+            color: Theme.surface
             Rectangle { anchors.centerIn: parent; width: 58; height: 4; radius: 2; color: Theme.amber }
-            Text {
+            DotIcon {
                 anchors.right: parent.right; anchors.rightMargin: 16
                 anchors.verticalCenter: parent.verticalCenter
-                text: "×"; font.pixelSize: 16; color: Theme.muted
+                name: "close"; p: 1.2; color: Theme.muted; accent: Theme.bad
                 MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { root.splitTopApp = ""; root.splitBottomApp = "" } }
             }
-            DragHandler {
-                id: splitDividerDrag
-                target: null
-                enabled: !splitLayer.pickingSecond
-                xAxis.enabled: false
-                property real r0: 0.5
-                onActiveChanged: {
-                    if (active) { r0 = root.splitRatio; return }
-                    // Прилипание разделителя к 30/70, 50/50, 70/30 (Android 14/15 snap)
-                    const snaps = [0.30, 0.50, 0.70]
-                    let best = root.splitRatio
-                    for (let i = 0; i < snaps.length; ++i)
-                        if (Math.abs(root.splitRatio - snaps[i]) < 0.08) best = snaps[i]
-                    if (best !== root.splitRatio) {
-                        root.splitRatio = best
-                        root.haptic(30)
+            Item {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.rightMargin: 44
+                anchors.verticalCenter: parent.verticalCenter
+                height: 36
+                DragHandler {
+                    id: splitDividerDrag
+                    target: null
+                    enabled: !splitLayer.pickingSecond
+                    xAxis.enabled: false
+                    property real r0: 0.5
+                    onActiveChanged: {
+                        if (active) { r0 = root.splitRatio; return }
+                        // Прилипание разделителя к 30/70, 50/50, 70/30 (Android 14/15 snap)
+                        const snaps = [0.30, 0.50, 0.70]
+                        let best = root.splitRatio
+                        for (let i = 0; i < snaps.length; ++i)
+                            if (Math.abs(root.splitRatio - snaps[i]) < 0.08) best = snaps[i]
+                        if (best !== root.splitRatio) {
+                            root.splitRatio = best
+                            root.haptic(30)
+                        }
                     }
+                    onTranslationChanged: if (active) root.splitRatio = Math.max(0.25, Math.min(0.75, r0 + (centroid.scenePosition.y - centroid.scenePressPosition.y) / Math.max(1, splitLayer.height)))
                 }
-                onTranslationChanged: if (active) root.splitRatio = Math.max(0.25, Math.min(0.75, r0 + translation.y / Math.max(1, splitLayer.height)))
             }
         }
 
@@ -1570,7 +1416,7 @@ Item {
             y: splitLayer.topH + 22
             width: parent.width
             height: Math.max(0, parent.height - splitLayer.topH - 22)
-            color: "#0d0d0d"; clip: true
+            color: Theme.panel; clip: true
             Column {
                 anchors.fill: parent
                 anchors.margins: 20
@@ -1618,9 +1464,9 @@ Item {
                             Rectangle {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 width: 62; height: 62; radius: 31
-                                color: pickMa.pressed ? "#262014" : "#151515"
+                                color: pickMa.pressed ? Theme.amberBg : Theme.surface
                                 border.width: 1
-                                border.color: pickMa.pressed ? Theme.amber : "#2e2e2e"
+                                border.color: pickMa.pressed ? Theme.amber : Theme.lineStrong
                                 DotIcon {
                                     anchors.centerIn: parent
                                     name: modelData.icon; p: 2.0
@@ -1666,6 +1512,23 @@ Item {
         }
     }
 
+    // Меню всех приложений (App Drawer)
+    AppDrawer {
+        id: appDrawer
+        z: 53
+        onLaunchApp: (id) => root.openApp(id)
+        onOpenSandboxConfig: (pkg) => {
+            root.sandboxConfigOnly = true
+            root.app = "sandbox:" + pkg
+            if (root.appReady(root.app)) root.startOpen()
+        }
+        onDismissed: {
+            appDrawer.open = false
+            appDrawer.pulling = false
+            appDrawer.progress = 0
+        }
+    }
+
     // Менеджер открытых приложений (Recents)
     RecentsOverlay {
         id: recentsOverlay
@@ -1680,7 +1543,7 @@ Item {
         onZoneEntered: () => root.haptic(30)
         onPickApp: (id) => root.openApp(id)
         onSplitApp: (id) => {
-            if (id === "web") { root.recentsOpen = false; root.openApp(id); return }
+            if (id === "web" || id === "files") { root.recentsOpen = false; root.openApp(id); return }
             root.recentsOpen = false
             root.floatingApp = ""
             root.goHome(true)
@@ -1688,7 +1551,7 @@ Item {
             root.splitBottomApp = ""
         }
         onFloatApp: (id) => {
-            if (id === "web") { root.recentsOpen = false; root.openApp(id); return }
+            if (id === "web" || id === "files") { root.recentsOpen = false; root.openApp(id); return }
             root.recentsOpen = false
             root.splitTopApp = ""
             root.splitBottomApp = ""
@@ -1733,6 +1596,7 @@ Item {
         id: quickShade
         z: 58
         now: root.now
+        activeAppsCount: root.recentApps.length
         onOpenSettings: (section) => root.openApp("settings", section)
         onRequestScreenshot: () => {
             shotDelayTimer.restart()
@@ -1768,47 +1632,186 @@ Item {
         }
     }
 
-    // Невидимая зона свайпа вниз от верхней полосы (StatusBar) — открывает QuickShade
+    // Тап по верхней полосе (StatusBar) — открывает QuickShade (с учётом опции Theme.look.splitShade).
+    // Сам свайп вниз от верхнего края обрабатывается глобально в C++ GestureRouter.
     Item {
         x: 0; y: 0
         width: parent.width
         height: Theme.statusBarHeight
         z: 59
         visible: !quickShade.open && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked) && !root.appFull && !root.app.startsWith("screen:") && root.shadeAllowed
-        TapHandler {   // S08 + G05: левое ухо открывает статус-вид, правое — полную шторку
+        TapHandler {
             onTapped: (eventPoint) => {
                 root.haptic(25)
-                quickShade.statusOnly = eventPoint.position.x < width * 0.45
+                quickShade.mode = Theme.look.splitShade
+                                  ? (eventPoint.position.x < width * 0.5 ? "notif" : "qs")
+                                  : "unified"
                 quickShade.open = true
                 quickShade.progress = 1
             }
         }
-        DragHandler {
-            id: topShadePull
-            target: null
-            xAxis.enabled: false
-            property real ty0: 0
-            property real vy: 0
-            onActiveChanged: {
-                quickShade.dragging = active
-                if (active) {
-                    ty0 = centroid.scenePosition.y
-                    vy = 0
-                    quickShade.statusOnly = centroid.scenePosition.x < width * 0.45
-                    return
+    }
+
+    // Привязки и обработчики глобального C++ GestureRouter (работают поверх Wayland, QML и всех оверлеев)
+    Binding { target: naomiGestures; property: "backEnabled"; value: root.canGoBack && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked) }
+    Binding { target: naomiGestures; property: "topShadeEnabled"; value: root.shadeAllowed && !quickShade.open && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked) && !root.app.startsWith("screen:") }
+    Binding { target: naomiGestures; property: "bottomEnabled"; value: !root.keyboardUp && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked) }
+    Binding { target: naomiGestures; property: "recentsEnabled"; value: Theme.look.recentsEnabled }
+    Binding { target: naomiGestures; property: "threeFingerShotEnabled"; value: Theme.look.threeFingerShot && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked) }
+    Binding { target: naomiGestures; property: "twoFingerShadeEnabled"; value: root.shadeAllowed && !quickShade.open && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked) }
+    Binding { target: naomiGestures; property: "appFull"; value: root.appFull }
+    Binding { target: naomiGestures; property: "recentsOpen"; value: root.recentsOpen }
+    Binding { target: naomiGestures; property: "statusBarHeight"; value: Theme.statusBarHeight }
+
+    Connections {
+        target: naomiGestures
+        function onBackBegin(fromRight, y) {
+            backHud.active = true
+            backHud.fromRight = fromRight
+            backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, y))
+            backHud.pull = 0
+        }
+        function onBackMove(pull, y) {
+            backHud.anchorY = Math.max(Theme.statusBarHeight + 80, Math.min(root.height - 110, y))
+            backHud.pull = Math.min(backHud.maxPull, pull * 0.9)
+        }
+        function onBackEnd(pull, vx) {
+            const go = vx > 550 || (vx > -500 && pull >= backHud.commitPull)
+            backHud.active = false
+            backHud.pull = 0
+            if (go) {
+                root.haptic(20)
+                backHud.triggerBack()
+            }
+        }
+        function onTopShadeBegin(startX) {
+            quickShade.dragging = true
+            quickShade.mode = Theme.look.splitShade
+                              ? (startX < root.width * 0.5 ? "notif" : "qs")
+                              : "unified"
+            quickShade.progress = 0
+        }
+        function onTopShadeMove(dy, vy) {
+            quickShade.progress = Math.max(0, Math.min(1, dy / 220))
+        }
+        function onTopShadeEnd(dy, vy) {
+            quickShade.dragging = false
+            const wantOpen = vy > 350 || quickShade.progress > 0.28
+            quickShade.open = wantOpen
+            quickShade.progress = wantOpen ? 1 : 0
+        }
+        function onBottomUpBegin() {
+            root.bottomDragging = true
+            root.bottomHoldFired = false
+            root.bottomDragDy = 0
+            root.swipeHomeX = 0
+            root.swipeHomeY = 0
+            root.swipeHomeProgress = 0
+        }
+        function onBottomUpMove(dx, dy, vy) {
+            root.bottomDragDy = dy
+            if (root.recentsOpen) {
+                recentsOverlay.pulling = true
+                recentsOverlay.progress = Math.max(0, Math.min(1, 1 + dy / 170))
+                return
+            }
+            if (root.bottomHoldFired)
+                return
+            if (root.app !== "") {
+                root.swipeHomeX = dx
+                root.swipeHomeY = dy
+                root.swipeHomeProgress = Math.max(0, Math.min(1, -dy / 220))
+            }
+        }
+        function onBottomHoldRecents() {
+            if (!Theme.look.recentsEnabled || !naomiPower.displayOn || root.bottomHoldFired)
+                return
+            root.bottomHoldFired = true
+            root.haptic(35)
+            recentsOverlay.pulling = false
+            root.recentsOpen = true
+            recentsOverlay.progress = 1
+            root.goHome(true)
+        }
+        function onBottomUpEnd(dy, vy, heldRecents) {
+            root.bottomDragging = false
+            root.bottomDragDy = 0
+            recentsOverlay.pulling = false
+            if (heldRecents || root.bottomHoldFired) {
+                root.bottomHoldFired = false
+                recentsOverlay.progress = 1
+                return
+            }
+            if (powerMenu.open) {
+                if (dy < -32 || vy < -300) powerMenu.open = false
+                return
+            }
+            if (quickShade.open) {
+                if (dy < -32 || vy < -300) { quickShade.open = false; quickShade.progress = 0 }
+                return
+            }
+            if (root.recentsOpen) {
+                if (dy < -32 || vy < -300) {
+                    root.recentsOpen = false
+                    recentsOverlay.progress = 0
+                    root.haptic(30)
+                    root.goHome()
+                } else {
+                    recentsOverlay.progress = 1
                 }
-                const wantOpen = vy > 350 || quickShade.progress > 0.28
-                quickShade.open = wantOpen
-                quickShade.progress = wantOpen ? 1 : 0
-                if (!wantOpen)
-                    quickShade.statusOnly = false
+                return
             }
-            onTranslationChanged: {
-                if (!active) return
-                vy = centroid.velocity.y
-                const dy = Math.max(0, centroid.scenePosition.y - ty0)
-                quickShade.progress = Math.max(0, Math.min(1, dy / 220))
+            if (appDrawer.open) {
+                if (dy < -32 || vy < -300) {
+                    appDrawer.open = false
+                    appDrawer.progress = 0
+                    root.goHome()
+                }
+                return
             }
+            if (dy < -36 || vy < -350) {
+                root.swipeHomeX = 0
+                root.swipeHomeY = 0
+                root.swipeHomeProgress = 0
+                root.goHome()
+            } else {
+                root.swipeHomeX = 0
+                root.swipeHomeY = 0
+                root.swipeHomeProgress = 0
+            }
+        }
+        function onBottomSwipeXMove(dx) {
+            if (!Theme.look.recentsEnabled || root.recentsOpen || appDrawer.open || quickShade.open || powerMenu.open || root.splitTopApp !== "" || root.floatingApp !== "") {
+                root.pillPreviewName = ""
+                return
+            }
+            if (Math.abs(dx) >= 24 && root.recentApps.length >= 2) {
+                const cur = root.recentApps.indexOf(root.app)
+                const idx = dx < 0
+                    ? (cur < 0 ? 0 : (cur + 1) % root.recentApps.length)
+                    : (cur < 0 ? 0 : (cur - 1 + root.recentApps.length) % root.recentApps.length)
+                root.pillPreviewName = root.recentApps[idx]
+            } else {
+                root.pillPreviewName = ""
+            }
+        }
+        function onBottomSwipeXEnd(dx) {
+            const target = root.pillPreviewName
+            root.pillPreviewName = ""
+            if (Math.abs(dx) < 38 || root.recentApps.length < 2 || target === "" || target === root.app)
+                return
+            root.haptic(25)
+            root.openApp(target)
+        }
+        function onThreeFingerShot() {
+            root.haptic(40)
+            root.takeScreenshot()
+        }
+        function onTwoFingerShade() {
+            root.haptic(25)
+            quickShade.mode = Theme.look.splitShade ? "qs" : "unified"
+            quickShade.open = true
+            quickShade.progress = 1
         }
     }
 
@@ -1830,7 +1833,7 @@ Item {
     Rectangle {
         z: 70
         anchors.fill: parent
-        color: "#000000"
+        color: Theme.canvas
         opacity: naomiPower.blackout
         visible: opacity > 0
     }
@@ -1839,7 +1842,7 @@ Item {
     Rectangle {
         z: 72
         anchors.fill: parent
-        color: "#ffffff"
+        color: Theme.text
         opacity: root.shotFlash
         visible: opacity > 0
         NumberAnimation {
@@ -1853,61 +1856,7 @@ Item {
         }
     }
 
-    // G04: свайп двумя пальцами вниз (DragHandler НЕ перехватывает одиночные касания!)
-    Item {
-        z: 74
-        anchors.fill: parent
-        DragHandler {
-            enabled: root.shadeAllowed && !quickShade.open && recentsOverlay.progress <= 0.01 && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked) && root.app !== "gallery" && root.app !== "web" && root.app !== "camera" && !root.app.startsWith("sandbox:")
-            target: null
-            acceptedDevices: PointerDevice.TouchScreen
-            minimumPointCount: 2
-            maximumPointCount: 2
-            xAxis.enabled: false
-            property bool fired: false
-            property real startY: 0
-            onActiveChanged: {
-                if (active) { fired = false; startY = centroid.scenePosition.y }
-            }
-            onCentroidChanged: {
-                if (!active || fired) return
-                if (centroid.scenePosition.y - startY > 65) {
-                    fired = true
-                    root.haptic(25)
-                    quickShade.statusOnly = false
-                    quickShade.open = true
-                    quickShade.progress = 1
-                }
-            }
-        }
-    }
-
-    // Опциональный свайп тремя пальцами вниз -> скриншот (DragHandler НЕ перехватывает 1-2 пальца!)
-    Item {
-        z: 75
-        anchors.fill: parent
-        DragHandler {
-            enabled: Theme.look.threeFingerShot && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked)
-            target: null
-            acceptedDevices: PointerDevice.TouchScreen
-            minimumPointCount: 3
-            maximumPointCount: 3
-            xAxis.enabled: false
-            property bool fired: false
-            property real startY: 0
-            onActiveChanged: {
-                if (active) { fired = false; startY = centroid.scenePosition.y }
-            }
-            onCentroidChanged: {
-                if (!active || fired) return
-                if (centroid.scenePosition.y - startY > 90) {
-                    fired = true
-                    root.haptic(40)
-                    root.takeScreenshot()
-                }
-            }
-        }
-    }
+    // 2-/3-пальцевые жесты перехватываются глобально в C++ GestureRouter (работает поверх Wayland/QML)
 
     // G08: Bottom-corner swipe-up quick launch (left=Camera, right=Settings) on home screen
     Item {
@@ -1943,7 +1892,7 @@ Item {
         height: 34
         width: shotToastRow.implicitWidth + 24
         radius: 17
-        color: "#15120c"
+        color: Theme.panel
         border.width: 1
         border.color: Theme.amber
         Row {
@@ -1976,13 +1925,13 @@ Item {
         z: 55
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height - 64
-        visible: Theme.look.taskbarInApps && root.app !== "" && !root.keyboardUp && !pillSwipe.active && !quickShade.open && !root.recentsOpen && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked)
+        visible: Theme.look.taskbarInApps && root.app !== "" && !root.keyboardUp && root.pillPreviewName === "" && !quickShade.open && !root.recentsOpen && !powerMenu.open && naomiPower.displayOn && root.aodAmount === 0 && !(Theme.look.lockScreen && root.locked)
         height: 30
         width: Math.max(0, Math.min(parent.width - 28, taskRow.implicitWidth + 16))
         radius: 15
-        color: "#121212"
+        color: Theme.surface
         border.width: 1
-        border.color: "#2b2b2b"
+        border.color: Theme.line
         Row {
             id: taskRow
             anchors.centerIn: parent
@@ -2026,7 +1975,7 @@ Item {
         z: 65
         anchors.fill: parent
         visible: Theme.look.lockScreen && root.locked && naomiPower.displayOn && root.aodAmount < 0.5
-        color: "#000000"
+        color: Theme.canvas
         opacity: Math.max(0.15, 1 - lockDrag.pull / 260)
         MouseArea { anchors.fill: parent }
         Column {

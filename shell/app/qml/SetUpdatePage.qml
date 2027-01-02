@@ -55,7 +55,7 @@ SetPage {
         small: page.installing && (page.u.total || 0) > 0 ? Lang.t("из ", "of ") + page.u.total : Lang.n(page.u.count || 0, "пакет", "пакета", "пакетов", "package", "packages")
         bars: page.reboot ? [] : (page.u.packages || []).map((p, i) => ({
             tall: p.important || p.pre,
-            color: page.installing ? (i < (page.u.done || 0) ? Theme.text : i === (page.u.done || 0) ? Theme.amber : "#34322d")
+            color: page.installing ? (i < (page.u.done || 0) ? Theme.text : i === (page.u.done || 0) ? Theme.amber : Theme.lineStrong)
                                    : p.important || p.pre ? Theme.amber : Theme.muted }))
         caption: page.u.state === "failed" ? Lang.sys(page.u.error || "")
                : page.has || page.installing ? Lang.t("высокие — важные: загрузка, сеть, пробные версии", "tall bars are the important ones: boot, network, preview versions")

@@ -36,6 +36,9 @@ SetPage {
         Theme.look.mutedApps = ""
         Theme.look.taskbarInApps = false
         Theme.look.lockScreen = false
+        Theme.look.splitShade = false
+        Theme.look.recentsEnabled = true
+        Theme.look.appDrawerEnabled = true
         Theme.look.strictSandbox = false
         Theme.look.autoStopIdleSbx = false
     }
@@ -70,7 +73,8 @@ SetPage {
     }
     SetInfo { key: Lang.t("Система", "System"); value: page.s.os || "…" }
     SetInfo { key: Lang.t("Ядро", "Kernel"); value: page.s.kernel ? "Linux " + page.s.kernel : "…" }
-    SetInfo { key: Lang.t("Оболочка", "Shell"); value: "PopkaLinuxHonorPlay" }
+    SetInfo { key: "SensorHub"; visible: !!page.s.sensorhub; value: page.s.sensorhub || "" }
+    SetInfo { key: Lang.t("Оболочка", "Shell"); value: "UnboundOS Mainline (COR-L29)" }
     Item { width: 1; height: 24 }
 
     // нагрузка
@@ -94,6 +98,7 @@ SetPage {
 
     // что нажимается — внизу, под пальцем
     SetRow {
+        visible: sbApps.length > 0
         title: Lang.t("Песочницы Android", "Android Sandboxes")
         readonly property var sbApps: (typeof naomiSandbox !== "undefined" && naomiSandbox && naomiSandbox.apps) ? naomiSandbox.apps : []
         value: sbApps.length > 0 ? Lang.t("приложений: ", "apps: ") + sbApps.length : Lang.t("пусто", "empty")
@@ -101,6 +106,7 @@ SetPage {
         onOpened: page.sandboxRequested()
     }
     SetRow {   // стол на внешних экранах (docs/SCREENS.md)
+        visible: naomiStream.enabled
         title: Lang.t("Рабочий стол", "Desktop")
         readonly property int live: (naomiStream.screens || []).filter(s => s.state === "desk").length
         value: !naomiStream.enabled ? Lang.t("выкл", "off") : live ? Lang.t("экранов: ", "screens: ") + live : Lang.t("ждёт экран", "waiting for a screen")

@@ -18,6 +18,7 @@
 #include <QSet>
 
 class Gpu;
+class DeviceProfile;
 
 class Perf : public BusObject, protected QDBusContext
 {
@@ -28,7 +29,7 @@ class Perf : public BusObject, protected QDBusContext
     Q_PROPERTY(bool Smooth READ smooth)   // «экран плавно» держат
 
 public:
-    explicit Perf(Gpu *gpu, QObject *parent = nullptr);
+    explicit Perf(Gpu *gpu, const DeviceProfile *profile = nullptr, QObject *parent = nullptr);
     ~Perf() override;
     bool desk() const { return prop("Desk").toBool(); }
     bool smooth() const { return prop("Smooth").toBool(); }
@@ -63,6 +64,8 @@ private:
     void boostApps(bool on);   // приложение Android на переднем плане (top-app)
     void skin(bool on);
     Gpu *m_gpu;
+    const DeviceProfile *m_profile = nullptr;
+    bool m_smoothFloorsEnabled = false;
     QSet<QString> m_holders, m_smoothHolders, m_awakeHolders;
     QDBusServiceWatcher m_watch;
     uint m_shellPid = 0;

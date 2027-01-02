@@ -1,4 +1,4 @@
-# naomi-watchd — связь с часами PopkaWatch (docs/WATCH.md): служба пользователя, без интерфейса.
+# naomi-watchd — связь с часами UnboundWatch (docs/WATCH.md): служба пользователя, без интерфейса.
 # Запуск — device/naomi-watch.service (ставит tools/phone install, или вручную — docs/WATCH.md).
 add_executable(naomi-watchd main.cpp
     watch.cpp watch.h

@@ -14,9 +14,9 @@ Rectangle {
     width: 256
     height: 48
     radius: 24
-    color: "#0e0e0e"
+    color: Theme.panel
     border.width: 1
-    border.color: shown ? Theme.amberEdge : "#2e2e2e"
+    border.color: shown ? Theme.amberEdge : Theme.line
     opacity: shown ? 1 : 0
     scale: shown ? 1.0 : 0.88
     transform: Translate {
@@ -53,7 +53,7 @@ Rectangle {
         anchors.right: percent.left; anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
         height: 6; radius: 3
-        color: "#222222"
+        color: Theme.surfaceHigh
         Rectangle {
             height: parent.height
             radius: 3

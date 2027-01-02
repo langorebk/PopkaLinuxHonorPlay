@@ -2661,7 +2661,7 @@ void StreamService::Worker::handle(size_t i, uint8_t type, const uint8_t *p, siz
         onScreens(i, p, n);
         return;
     }
-    if (type == stream::ViewerWallpaper) {   // обои зрителя (Mac PopkaDisplay) — с любого пути, и с тихого
+    if (type == stream::ViewerWallpaper) {   // обои зрителя (Mac UnboundDisplay) — с любого пути, и с тихого
         if (n > 16) {
             const QString hash = QString::fromLatin1(reinterpret_cast<const char *>(p), 16).trimmed();
             const QByteArray jpeg(reinterpret_cast<const char *>(p + 16), qsizetype(n - 16));
@@ -3712,7 +3712,7 @@ void StreamService::onWake(const QString &screen)
 
 // Экран просит убрать с него стол (Leave): как «нет» в «Экранах» — был последним, стол выключается. Остался выведен
 // только на экраны не на связи (окно Mac закрыто) — тоже выключается: показывать его некому (просьба пользователя
-// 28.11.2026 — Mac забрал монитор Малинки, «а на ПопкаФоне рабочий стол вырубается»); выбор помнится — выключатель или
+// 28.11.2026 — Mac забрал монитор Малинки, «а на UnboundФоне рабочий стол вырубается»); выбор помнится — выключатель или
 // щелчок по заставке вернут стол
 void StreamService::onLeave(const QString &screen)
 {
@@ -3726,7 +3726,7 @@ void StreamService::onLeave(const QString &screen)
         setEnabled(false);
 }
 
-// Обои зрителя (ViewerWallpaper): Mac PopkaDisplay шлёт свои — при подключении и когда сменил (просьба пользователя
+// Обои зрителя (ViewerWallpaper): Mac UnboundDisplay шлёт свои — при подключении и когда сменил (просьба пользователя
 // 30.11.2026: «обои как у Mac» — как у монитора Малинки и планшета). Хэш уже ставили — ничего (свои, выбранные в
 // «Обоях» телефона, Mac не перебьёт, пока не сменит свои); новый — в собрание «Обоев» (Mac.jpg) и фоном стола (FilesService
 // по сигналу viewerWallpaper: копия в wallpaper.jpg, выбор — в wallpaper.conf), хэш — в shell.conf (wallpaper/viewer).

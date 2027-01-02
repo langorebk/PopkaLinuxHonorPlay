@@ -123,7 +123,6 @@ Item {
         { id: "sound", icon: "volume_up", title: Lang.t("Звук", "Sound") },
         { id: "themes", icon: "contrast", title: Lang.t("Темы", "Themes") },
         { id: "battery", icon: "battery_5_bar", title: Lang.t("Батарея", "Battery") },
-        { id: "watch", icon: "watch", title: Lang.t("Часы", "Watch") },
         { id: "system", icon: "smartphone", title: Lang.t("Система", "System") }
     ]
     // ширина картинки в пикселях: у своего драйвера экрана — его, иначе — панели из замера

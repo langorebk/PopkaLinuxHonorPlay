@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] media: iris: gen1 encoder: tell the firmware the real input picture size
 
 iris_hfi_gen1_set_resolution() sends fmt_src width and height as the size of

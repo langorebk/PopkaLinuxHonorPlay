@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] arm64: dts: sm7325-nothing-spacewar: mark the video block dma-coherent
 
 As qcom-next and the Android device tree do. The hardware encoder was

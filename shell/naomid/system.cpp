@@ -1,6 +1,7 @@
 #include "system.h"
 
 #include <QDir>
+#include <QFile>
 #include <QLoggingCategory>
 #include <QProcess>
 #include <QStandardPaths>
@@ -18,6 +19,17 @@ std::atomic<bool> g_powerBusy{false};
 
 bool dispatchNonSystemd(const QString &systemctlArg, const char *fallbackCmd)
 {
+    const QString helper = QStringLiteral("/usr/local/bin/naomi-poweroff");
+    if (QFile::exists(helper)) {
+        if (QProcess::startDetached(QStringLiteral("setsid"), {helper, systemctlArg}, QStringLiteral("/"))) {
+            qCInfo(lcSystem, "power action '%s' dispatched via naomi-poweroff", qPrintable(systemctlArg));
+            return true;
+        }
+        if (QProcess::startDetached(helper, {systemctlArg}, QStringLiteral("/"))) {
+            qCInfo(lcSystem, "power action '%s' dispatched via naomi-poweroff", qPrintable(systemctlArg));
+            return true;
+        }
+    }
     ::sync();
     if (systemctlArg == QLatin1String("bootloader")) {
         if (::syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,

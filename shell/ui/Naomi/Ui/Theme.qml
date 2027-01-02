@@ -8,8 +8,12 @@ import QtCore
 
 QtObject {
     readonly property color canvas: "#000000"     // фон всех экранов и панелей
+    readonly property color panel: "#0c0c0a"      // приподнятые шторки, модалки, drawer, recents, OSD
     readonly property color surface: "#161614"
     readonly property color surfaceHigh: "#1b1b18"
+    readonly property color surfacePressed: "#22211d"
+    readonly property color line: "#272621"
+    readonly property color lineStrong: "#38362f"
     readonly property color text: "#ece9e3"
     readonly property color muted: "#a9a49a"
     readonly property color dim: "#7d786e"
@@ -37,6 +41,9 @@ QtObject {
         property string mutedApps: ""         // S06: пакеты с заглушенными уведомлениями (CSV)
         property bool taskbarInApps: false    // M08: быстрая панель задач внутри приложений
         property bool lockScreen: false       // S10: экран блокировки свайпом
+        property bool splitShade: false       // раздельная шторка: слева уведомления, справа быстрые настройки
+        property bool recentsEnabled: true    // менеджер открытых приложений (Recents)
+        property bool appDrawerEnabled: true  // меню всех приложений (App Drawer)
         property bool strictSandbox: false    // P01: строгий режим песочниц (default-deny)
         property bool autoStopIdleSbx: false  // P08: автоостановка фоновых песочниц во сне
     }
@@ -46,10 +53,20 @@ QtObject {
                                  : look.accent === "white" ? "#ece9e3"
                                  : "#d8b25a"
     readonly property color amberEdge: Qt.rgba(amber.r, amber.g, amber.b, 0.36)
+    readonly property color amberBg: Qt.rgba(amber.r, amber.g, amber.b, 0.16)
+    readonly property color amberFill: Qt.rgba(amber.r, amber.g, amber.b, 0.28)
     readonly property color amberFaint: Qt.rgba(amber.r, amber.g, amber.b, 0.12)
     readonly property color teal: "#63b6b0"
     readonly property color bad: "#d9705f"
+    readonly property color badBg: Qt.rgba(bad.r, bad.g, bad.b, 0.14)
+    readonly property color badEdge: Qt.rgba(bad.r, bad.g, bad.b, 0.45)
     readonly property color good: "#7fc98f"
+    readonly property color goodBg: Qt.rgba(good.r, good.g, good.b, 0.14)
+    readonly property color goodEdge: Qt.rgba(good.r, good.g, good.b, 0.45)
+    readonly property int radiusSm: 12
+    readonly property int radiusMd: 16
+    readonly property int radiusLg: 24
+    readonly property int radiusPill: 999
 
     readonly property string sans: "Google Sans"         // текст и подписи: с кириллицей, насыщенность 400–700
     readonly property string clock: "Google Sans Flex"   // цифры часов: скругление (ROND) и любая насыщенность; кириллицы нет

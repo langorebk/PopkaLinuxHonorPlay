@@ -1,4 +1,4 @@
-// naomi-watchd — связь телефона с часами PopkaWatch по Bluetooth LE (docs/WATCH.md). Служба пользователя
+// naomi-watchd — связь телефона с часами UnboundWatch по Bluetooth LE (docs/WATCH.md). Служба пользователя
 // (device/naomi-watch.service): BlueZ — на системной шине, оболочке — объект org.naomi.Watch на шине пользователя.
 #include "watch.h"
 
@@ -20,6 +20,6 @@ int main(int argc, char **argv)
         return 1;
     auto *unixSignals = new UnixSignals(&app);
     QObject::connect(unixSignals, &UnixSignals::terminate, &app, &QCoreApplication::quit);
-    qInfo("naomi-watchd: работаю — часы PopkaWatch");
+    qInfo("naomi-watchd: работаю — часы UnboundWatch");
     return app.exec();
 }

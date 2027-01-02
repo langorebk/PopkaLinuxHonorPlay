@@ -1,5 +1,4 @@
-// Современное меню питания (Android 15 стиль, единая палитра Nothing / Naomi):
-// Скриншот, Закрыть все песочницы, Перезагрузка, Fastboot, Отмена.
+// Меню питания (единый стиль Nothing / Naomi: токены Theme + точечные DotIcon).
 import QtQuick
 import Naomi.Ui
 
@@ -13,11 +12,11 @@ Item {
 
     visible: open || fade.running
     opacity: open ? 1 : 0
-    Behavior on opacity { NumberAnimation { id: fade; duration: 180; easing.type: Easing.OutCubic } }
+    Behavior on opacity { NumberAnimation { id: fade; duration: 180; easing.type: Theme.easing } }
 
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: Theme.canvas
         opacity: 0.78
         MouseArea { anchors.fill: parent; onClicked: menu.dismissed() }
     }
@@ -26,10 +25,10 @@ Item {
         anchors.centerIn: parent
         width: Math.max(0, Math.min(310, parent.width - 48))
         height: col.implicitHeight + 32
-        radius: 26
-        color: "#0f0f0f"
+        radius: Theme.radiusLg
+        color: Theme.panel
         border.width: 1
-        border.color: "#2f2f2f"
+        border.color: Theme.line
         scale: menu.open ? 1.0 : 0.92
         Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
 
@@ -38,7 +37,7 @@ Item {
         Column {
             id: col
             x: 16; y: 16
-            width: parent.width - 32
+            width: Math.max(0, parent.width - 32)
             spacing: 10
 
             Text {
@@ -52,28 +51,45 @@ Item {
 
             Repeater {
                 model: [
-                    { key: "shot", label: Lang.t("Скриншот экрана", "Screenshot"), color: Theme.amber },
-                    { key: "stop", label: Lang.t("Закрыть все APK", "Stop all APKs"), color: Theme.text },
-                    { key: "reboot", label: Lang.t("Перезагрузка", "Reboot"), color: Theme.text },
-                    { key: "fastboot", label: Lang.t("В режим Fastboot", "Reboot to Fastboot"), color: "#d96b6b" },
-                    { key: "cancel", label: Lang.t("Отмена", "Cancel"), color: Theme.muted }
+                    { key: "shot",     icon: "screenshot", label: Lang.t("Скриншот экрана", "Screenshot"),         danger: false, accent: true },
+                    { key: "sleep",    icon: "bedtime",    label: Lang.t("Выключить экран", "Sleep"),              danger: false, accent: false },
+                    { key: "reboot",   icon: "restart",    label: Lang.t("Перезагрузка", "Reboot"),                danger: false, accent: false },
+                    { key: "fastboot", icon: "power",      label: Lang.t("В режим Fastboot", "Reboot Fastboot"),   danger: true,  accent: false },
+                    { key: "cancel",   icon: "close",      label: Lang.t("Отмена", "Cancel"),                      danger: false, accent: false }
                 ]
                 delegate: Rectangle {
                     required property var modelData
+                    readonly property color fg: modelData.danger ? Theme.bad : modelData.accent ? Theme.amber : (modelData.key === "cancel" ? Theme.muted : Theme.text)
                     width: col.width
                     height: 46
-                    radius: 16
-                    color: btnMa.pressed ? "#262014" : "#171717"
+                    radius: Theme.radiusMd
+                    color: btnMa.pressed ? (modelData.danger ? Theme.badBg : Theme.surfacePressed) : Theme.surface
                     border.width: 1
-                    border.color: btnMa.pressed ? Theme.amber : "#2b2b2b"
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        font.family: Theme.soft
-                        font.pixelSize: 15
-                        font.weight: Font.Medium
-                        color: modelData.color
+                    border.color: btnMa.pressed ? (modelData.danger ? Theme.badEdge : Theme.amberEdge) : (modelData.danger ? Theme.badEdge : Theme.line)
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        spacing: 12
+                        DotIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: modelData.icon
+                            p: 1.5
+                            color: parent.parent.fg
+                            accent: modelData.danger ? Theme.bad : Theme.amber
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.label
+                            font.family: Theme.soft
+                            font.variableAxes: Theme.softAxes
+                            font.pixelSize: 15
+                            font.weight: Font.Medium
+                            color: parent.parent.fg
+                        }
                     }
+
                     MouseArea {
                         id: btnMa
                         anchors.fill: parent
@@ -82,7 +98,7 @@ Item {
                             const k = modelData.key
                             menu.dismissed()
                             if (k === "shot") menu.takeShot()
-                            else if (k === "stop") menu.stopAllSandboxes()
+                            else if (k === "sleep") naomiPower.sleep()
                             else if (k === "reboot" && naomiPhone && naomiPhone.system) naomiPhone.system.call("Reboot")
                             else if (k === "fastboot" && naomiPhone && naomiPhone.system) naomiPhone.system.call("RebootBootloader")
                         }

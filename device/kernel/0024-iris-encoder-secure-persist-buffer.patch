@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] media: iris: encoder PERSIST buffer in the secure non-pixel stream
 
 In the Android driver (msm_smem.c) the encoder's PERSIST internal buffer

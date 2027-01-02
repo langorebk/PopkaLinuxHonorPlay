@@ -18,8 +18,8 @@ Item {
     property int recordingLevel: -1   // отдельная красная точка; -1 скрывает её на главной
     height: 278
 
-    readonly property color body: "#0c0c0b"
-    readonly property color edge: "#34322d"
+    readonly property color body: Theme.panel
+    readonly property color edge: Theme.lineStrong
     readonly property real px: Math.round((width - 120) / 2)   // левый край телефона
     readonly property real py: 12
     function glyphColor(index) {
@@ -102,14 +102,14 @@ Item {
         // полоса вокруг камер: скруглённая рамка с разрывом справа сверху
         Rectangle { x: 12; y: 10; width: 42; height: 64; radius: 13; color: "transparent"; border.width: 3.5; border.color: hero.glyphColor(0) }
         Rectangle { x: 40; y: 8; width: 18; height: 42; color: hero.body }
-        Rectangle { x: 25; y: 21; width: 16; height: 16; radius: 8; color: "#000000"; border.width: 1; border.color: hero.edge }
-        Rectangle { x: 25; y: 47; width: 16; height: 16; radius: 8; color: "#000000"; border.width: 1; border.color: hero.edge }
+        Rectangle { x: 25; y: 21; width: 16; height: 16; radius: 8; color: Theme.canvas; border.width: 1; border.color: hero.edge }
+        Rectangle { x: 25; y: 47; width: 16; height: 16; radius: 8; color: Theme.canvas; border.width: 1; border.color: hero.edge }
         // косая полоса справа сверху
         Rectangle { x: 93; y: 13; width: 3.5; height: 30; radius: 1.75; color: hero.glyphColor(1); rotation: 37 }
         Rectangle {
             x: 98.2; y: 61.2; width: 3.6; height: 3.6; radius: 1.8
             visible: hero.recordingLevel >= 0
-            color: Qt.tint("#342420", Qt.rgba(1, 0.21, 0.18, Math.pow(Math.max(0, hero.recordingLevel) / 100, 0.55)))
+            color: Qt.tint(Theme.badBg, Qt.rgba(1, 0.21, 0.18, Math.pow(Math.max(0, hero.recordingLevel) / 100, 0.55)))
         }
         // кольцо вокруг катушки зарядки: два разрыва
         Rectangle { x: 20; y: 88; width: 80; height: 80; radius: 40; color: "transparent"; border.width: 3.5; border.color: hero.glyphColor(2) }

@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QPointer>
 #include <QProcess>
@@ -101,6 +102,10 @@ QVariantMap battery()
 void SystemStats::askNetworks()
 {
     if (m_asking)
+        return;
+    // Skip NetworkManager/ModemManager CLI forks on Mainline Hi1102 devices when those daemons are absent.
+    if (QFileInfo::exists(QStringLiteral("/dev/cor_hi1102"))
+        && !QFileInfo::exists(QStringLiteral("/run/NetworkManager/NetworkManager.pid")))
         return;
     m_asking = true;
     auto pending = std::make_shared<int>(2);
@@ -247,10 +252,14 @@ QVariantMap SystemStats::sampleState(SampleState &st, const QVariantMap &screen,
                                 + readAll("/sys/devices/soc0/machine").trimmed()).trimmed();
 #endif
         st.staticInfo["os"] = osValue(readAll("/etc/os-release"), "PRETTY_NAME");
+        if (st.staticInfo["os"].toString().isEmpty())
+            st.staticInfo["os"] = QStringLiteral("Debian / Naomi Mainline 6.12");
         utsname u{};
         st.staticInfo["kernel"] = uname(&u) == 0 ? QString::fromLatin1(u.release) : QString();
     }
     out = st.staticInfo;
+    if (QFileInfo::exists(QStringLiteral("/sys/kernel/cor_sensorhub/regs")))
+        out["sensorhub"] = QStringLiteral("IOMCU live (ao_ipc)");
 
     out["battery"] = battery();
     // тепло: процессор — самое горячее ядро (cpuN-thermal), корпус — датчик под экраном (sdm-skin-thermal)

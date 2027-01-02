@@ -16,6 +16,7 @@
 #include "android_surface.h"
 #include "web_surface.h"
 #include "app_launcher.h"
+#include "gesture_router.h"
 #include "force_quit.h"
 #include "code_pin.h"
 #include "desk_probe.h"
@@ -135,6 +136,7 @@ int main(int argc, char **argv)
 
     Spell spell;   // исправление опечаток клавиатуры (spell.h); живёт дольше движка QML
     SystemMonitor monitor;   // монитор системы — живёт дольше движка QML
+    GestureRouter gestures;
     QQmlApplicationEngine engine;
     phone.setEngine(&engine);
     engine.addImportPath(app.applicationDirPath() + "/../qml");
@@ -153,12 +155,13 @@ int main(int argc, char **argv)
     ctx->setContextProperty("naomiSpell", &spell);
     ctx->setContextProperty("naomiStream", &streamService);
     ctx->setContextProperty("naomiFiles", &files);
-    // обои зрителя (Mac PopkaDisplay, docs/SCREENS.md, «Обои Mac») — фоном стола, как выбор в «Обоях»
+    // обои зрителя (Mac UnboundDisplay, docs/SCREENS.md, «Обои Mac») — фоном стола, как выбор в «Обоях»
     QObject::connect(&streamService, &StreamService::viewerWallpaper, &files, &FilesService::setWallpaper);
     ctx->setContextProperty("naomiPreview", &preview);
     ctx->setContextProperty("naomiWeb", &web);
     ctx->setContextProperty("naomiTerm", &term);
     ctx->setContextProperty("naomiForce", &force);
+    ctx->setContextProperty("naomiGestures", &gestures);
     ctx->setContextProperty("naomiDensity", density);
     ctx->setContextProperty("naomiWaylandSocket", waylandSocket);
     ctx->setContextProperty("naomiTrace", trace.get());
@@ -191,6 +194,7 @@ int main(int argc, char **argv)
         }, Qt::DirectConnection);
 
     power.attach(window);
+    gestures.attach(window);
     // рабочий стол — второй экран только для трансляции (docs/DESKTOP.md): 1280 × 720 точек, кадр 1920 × 1080; высоту
     // потом задаёт форма окна зрителя (DeskSize)
     DesktopScreen desktop(&engine, app.applicationDirPath() + "/qml/desktop/Desktop.qml", QSize(1280, 720), 1.5);

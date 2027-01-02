@@ -37,9 +37,11 @@ class Update : public BusObject
     Q_PROPERTY(QString QtNew READ qtNew)             // вышел новый Qt: ставится с Mac вместе с движком и оболочкой; "" — нет
     Q_PROPERTY(qlonglong RollbackAt READ rollbackAt) // когда сделана копия для возврата, 0 — копии нет
     Q_PROPERTY(bool AutoCheck READ autoCheck)
+    Q_PROPERTY(bool Available READ available)
 
 public:
     explicit Update(QObject *parent = nullptr);
+    bool available() const { return prop("Available").toBool(); }
 
     QString state() const { return prop("State").toString(); }
     QString phase() const { return prop("Phase").toString(); }

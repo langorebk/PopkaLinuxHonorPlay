@@ -18,7 +18,7 @@
 15. `SandboxAppPage.qml`: cleared stale `noteText` when stopped; enlarged delete-rule touch target from `18×18` to `44×44 dp`; replaced hardcoded green with `Theme.good`.
 16. `DevHud.qml`: constrained width + `ElideRight` and guarded null `cpuC`/`skinC`/`currentMa`.
 17. `SetRow.qml` & `SetSwitchRow.qml`: capped title widths with `ElideRight` to prevent crushing right-hand values/switches.
-18. `SetSystemPage.qml`: changed hardcoded `"PopkaLinuxNothingPhone"` to `"PopkaLinuxHonorPlay"` and hid `"0 cores"` before first sample.
+18. `SetSystemPage.qml`: changed hardcoded `"UnboundOS"` to `"UnboundOS Honor Play"` and hid `"0 cores"` before first sample.
 19. `SetBatteryPage.qml`: `protectWord` now includes `slow` and `lowOff` flags (matches `SetChargeProtectPage`).
 20. `SetWeatherPage.qml`: stopped debounce timer on close and ignored `< 2`-char empty searches.
 21. `SetWatchPage.qml`: added 4-second auto-reset timer on destructive `confirmForget`.
@@ -67,5 +67,5 @@
 - **Bluetooth (`bluebinder`):** `android.hardware.bluetooth@1.0-service` running; requires rebuilding kernel with `CONFIG_BT_HCIVHCI=y` (now enabled in `halium9.fragment`) to expose `/dev/vhci`.
 - **Modem (`ofonod` + `rild`):** both running with `binderplugin.so`; `GetModems` returns `[]` (needs `/etc/ofono/binder.conf` slot/service match against vendor `IRadio`).
 - **Camera:** shell built with `-DNAOMI_CAMERA=OFF` (no Halium camera HAL bridge yet); UI now reports this honestly.
-- **Volume buttons:** on Honor Play `COR-L29`, Volume Up/Down are on `/dev/input/event1` (`hisi_gpio_key`), while `start_popka.sh` passed only `/dev/input/event2` (`hisi_on` Power key).
+- **Volume buttons:** on Honor Play `COR-L29`, Volume Up/Down are on `/dev/input/event1` (`hisi_gpio_key`), while `start_unbound.sh` passed only `/dev/input/event2` (`hisi_on` Power key).
 - **Motor safety:** never leave `/sys/class/leds/vibrator/activate` set to `1`; confirmed stopped (`0/0/0/0`).

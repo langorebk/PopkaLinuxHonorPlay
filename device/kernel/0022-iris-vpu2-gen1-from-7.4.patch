@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] iris: encoder-related changes of Linux 7.4-rc6 for VPU2 gen1 (experiment)
 
 Taken from the iris driver of Linux 7.4-rc6, only what affects SC7280 with HFI

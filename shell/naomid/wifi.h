@@ -68,6 +68,8 @@ private:
     struct Ap {
         int strength = 0;
         bool secure = false, unsupported = false, sae = false;   // unsupported: WEP, 802.1X, OWE
+        QString bssid;
+        int channel = 0;
     };
 
     void start();                       // NetworkManager появился
@@ -80,6 +82,16 @@ private:
     void fail(const QString ssid, const QString &reason);
     bool listWanted() const { return m_listWanted.isValid() && m_listWanted.elapsed() < 60000; }
     void applyPowerSave();              // iw: сбережение выключено, пока есть кто держит; иначе — как обычно (вкл)
+
+    // Native Mainline Hi1102 backend (used when /dev/cor_hi1102 exists)
+    void startHi1102();
+    void loadHi1102Saved();
+    void saveHi1102Saved();
+    void ensureHi1102Fw(bool scanAfter);
+    void startHi1102Scan();
+    void stopHi1102Sta(bool keepRadioOn);
+    void startHi1102Dhcp();
+    void removeHi1102PskFile();
 
     int m_retries = 0;
     QString m_dev;                      // путь устройства wlan0 в NetworkManager
@@ -97,4 +109,15 @@ private:
     QDBusServiceWatcher m_holdWatch;    // ушёл с шины (и упал) — отпустить за него
     QProcess *m_iw = nullptr;           // текущий процесс iw power_save
     bool m_iwPending = false;           // переключить power_save ещё раз после завершения m_iw
+
+    bool m_hi1102 = false;
+    bool m_hi1102FwReady = false;
+    QHash<QString, QString> m_hi1102Saved; // ssid -> psk (persisted 0600, never logged)
+    QProcess *m_hi1102Fw = nullptr;
+    QProcess *m_hi1102Scan = nullptr;
+    QProcess *m_hi1102Wland = nullptr;
+    QProcess *m_hi1102Dhcp = nullptr;
+    QString m_hi1102PendingPsk;
+    QString m_hi1102ActiveSsid;
+    bool m_hi1102LinkUp = false;
 };

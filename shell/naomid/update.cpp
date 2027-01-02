@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QLoggingCategory>
 #include <QProcess>
@@ -34,6 +35,16 @@ QList<QStringList> table(const QString &file)
 Update::Update(QObject *parent)
     : BusObject("/org/naomi/Phone/Update", "org.naomi.Phone.Update", parent)
 {
+    const bool avail = QFileInfo(QLatin1String(SCRIPT)).isExecutable();
+    set("Available", avail);
+    if (!avail) {
+        set("State", "idle");
+        set("AutoCheck", false);
+        set("KernelOurs", true);
+        set("KernelPinned", true);
+        qCInfo(lcUpdate, "naomi-update not installed — update checks disabled");
+        return;
+    }
     QDir().mkpath(DIR);
     set("AutoCheck", QSettings(QLatin1String(STORE), QSettings::IniFormat).value("autoCheck", true).toBool());
     load();
@@ -107,6 +118,8 @@ void Update::load()
 // скрипт — своей временной службой: переживает перезапуск naomid; второй запуск, пока идёт первый, systemd не даст
 void Update::run(const QStringList &args)
 {
+    if (!available())
+        return;
     const QString st = state();
     if (m_launching || st == "checking" || st == "installing") {
         qCInfo(lcUpdate, "обновление уже занято (%s) — просьба «%s» пропущена", qPrintable(st), qPrintable(args.join(' ')));

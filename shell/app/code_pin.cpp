@@ -55,9 +55,11 @@ long pinOnce(std::set<std::tuple<uint64_t, uint64_t, uint64_t>> &done)
 
 } // namespace
 
-void pinCodeStart()
+void pinCodeStart(bool enabledByProfile)
 {
-    if (qgetenv("NAOMI_PIN_CODE") == "0")
+    const QByteArray env = qgetenv("NAOMI_PIN_CODE");
+    const bool enable = env == "1" || (enabledByProfile && env != "0");
+    if (!enable)
         return;
     std::thread([] {
         std::set<std::tuple<uint64_t, uint64_t, uint64_t>> done;

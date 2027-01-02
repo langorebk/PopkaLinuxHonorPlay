@@ -1,5 +1,5 @@
-// naomi-watchd — протокол часов PopkaWatch (BLE), один в один с приложением для iPhone (PopkaStudio:
-// ios/PopkaWatch/Model/Proto.swift, docs/iphone-app.md, «Протокол (версия 1)»). Часы — сервер GATT, телефон —
+// naomi-watchd — протокол часов UnboundWatch (BLE), один в один с приложением для iPhone (UnboundStudio:
+// ios/UnboundWatch/Model/Proto.swift, docs/iphone-app.md, «Протокол (версия 1)»). Часы — сервер GATT, телефон —
 // клиент: подписался на report — часы шлют отчёт; телефон пишет ответ в answer. Оба — кусками [номер, всего] + байты.
 // Числа little-endian.
 //

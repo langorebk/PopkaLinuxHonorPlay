@@ -25,7 +25,7 @@ Flickable {
     // страница под ним не прокручивается. Без этого длинная страница (галерея) забирала жест себе и ехала, а домой
     // не уходило (замечание владельца 2 декабря 2026). Кто задаёт interactive сам, должен учесть homeEdge.
     property bool homeEdge: false
-    readonly property real homeZone: 30
+    readonly property real homeZone: 34
     // помещается целиком — страница стоит: не тянется и не пружинит (просьба владельца, 1 декабря 2026)
     interactive: maxY > minY + 1 && !homeEdge
     flickableDirection: Flickable.VerticalFlick

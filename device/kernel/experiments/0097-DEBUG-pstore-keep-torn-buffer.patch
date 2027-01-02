@@ -1,4 +1,4 @@
-From: PopkaLinuxNothingPhone
+From: UnboundOS
 Subject: [PATCH] DEBUG, not for release: pstore keeps a ramoops zone with a damaged header
 
 Temporary (docs/CAMERA.md, "Video"): lets us read the console log the stock

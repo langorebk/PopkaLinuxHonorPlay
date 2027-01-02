@@ -1,5 +1,5 @@
 #!/bin/sh
-# POSIX shell shim for PopkaLinuxNothingPhone Browser icon (/opt/naomi/apps/web/naomi-web).
+# POSIX shell shim for UnboundOS Browser icon (/opt/naomi/apps/web/naomi-web).
 # Launches the first installed desktop browser with Wayland environment cleanly set.
 set -u
 

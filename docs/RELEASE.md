@@ -7,8 +7,8 @@
 
 | Что | Где | Кто видит |
 |---|---|---|
-| Рабочая папка: всё, включая журнал, адреса, черновики, скриншоты | Mac и закрытый репозиторий-резерв `PopaSpinka/PopkaLinuxNothingPhone-private` | только владелец |
-| Выпуски | открытый репозиторий `PopaSpinka/PopkaLinuxNothingPhone` | все |
+| Рабочая папка: всё, включая журнал, адреса, черновики, скриншоты | Mac и закрытый репозиторий-резерв `PopaSpinka/UnboundOS-private` | только владелец |
+| Выпуски | открытый репозиторий `PopaSpinka/UnboundOS` | все |
 
 В открытом репозитории каждый выпуск — один коммит («v0.1.0 …») с полным снимком. Рабочей истории там нет.
 Автор коммита — служебный адрес GitHub, не личная почта.
@@ -100,7 +100,7 @@ GitHub; `CLAUDE.md`, журнала, `.release-private`, `images/`, `shots/` н�
 Projects выключены; закрытый резерв остался закрытым.
 
 **Седьмой выпуск — `v0.6.0`, 7 декабря 2026:** система своего размера (`tools/phone slim`), сборка на компьютере
-(`tools/twin`), переписанная инструкция по установке, часы с погодой, часы PopkaWatch. Приложены те же семь пакетов,
+(`tools/twin`), переписанная инструкция по установке, часы с погодой, часы UnboundWatch. Приложены те же семь пакетов,
 что в `v0.5.0` (ядро после него не менялось): ядро `7.2.9-r110`, четыре libcamera `99990.8.0-r110`, два движка r111.
 После публикации: скачанная копия — семь коммитов, автор — служебный адрес GitHub; `CLAUDE.md`, журнала,
 `.release-private`, `images/`, `shots/` нет; поиск личных слов, адреса, логина и почты пуст; Issues, Wiki, Projects
@@ -118,7 +118,7 @@ Projects выключены; закрытый резерв остался зак
 
 Решение владельца 2 декабря 2026: проект он ведёт один. В открытом репозитории выключены Issues, Pull requests,
 Wiki и Projects (Discussions не включались); форки разрешены. Не включать обратно без его слов. В текстах выпуска
-не предлагать «откройте issue» или «пришлите правку». Вернуть: `gh api -X PATCH repos/PopaSpinka/PopkaLinuxNothingPhone
+не предлагать «откройте issue» или «пришлите правку». Вернуть: `gh api -X PATCH repos/PopaSpinka/UnboundOS
 -F has_issues=true -F has_pull_requests=true`.
 
 ## Настройки открытого репозитория
@@ -127,7 +127,7 @@ Wiki и Projects (Discussions не включались); форки разре�
 
 | Что | Как стоит | Команда |
 |---|---|---|
-| Описание, ссылка на YouTube | английское описание с русской фразой в конце | `gh repo edit PopaSpinka/PopkaLinuxNothingPhone --description … --homepage …` |
+| Описание, ссылка на YouTube | английское описание с русской фразой в конце | `gh repo edit PopaSpinka/UnboundOS --description … --homepage …` |
 | Метки | `linux-phone`, `nothing-phone-1`, `postmarketos`, `mobile-linux`, `qt6`, `wayland`, `spacewar`, `vibe-coding`, `claude` | `gh repo edit … --add-topic …` |
 | Issues, Pull requests, Wiki, Projects | выключены | см. «Чужие предложения выключены» |
 | Донаты: кнопка Sponsor и блок «Sponsor this project» справа | включены | ниже |
@@ -140,7 +140,7 @@ Wiki и Projects (Discussions не включались); форки разре�
 gh api graphql -f query='mutation { updateRepository(input:{repositoryId:"<id>", hasSponsorshipsEnabled:true}){ repository{ hasSponsorshipsEnabled } } }'
 ```
 
-`<id>` — `gh api graphql -f query='{ repository(owner:"PopaSpinka",name:"PopkaLinuxNothingPhone"){ id } }'`.
+`<id>` — `gh api graphql -f query='{ repository(owner:"PopaSpinka",name:"UnboundOS"){ id } }'`.
 То же руками: Settings репозитория → Features → Sponsorships. Сменить или добавить ссылку — править `FUNDING.yml`
 в `PopaSpinka/.github`; те же ссылки продублированы текстом в `README.md` и `README.ru.md`, раздел «Поддержать».
 

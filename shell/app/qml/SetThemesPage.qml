@@ -22,14 +22,14 @@ SetPage {
             id: frame
             width: parent.width; height: 184
             radius: 22
-            color: "#000000"
+            color: Theme.canvas
             border.width: th.sel ? 2.5 : 1.5
-            border.color: th.sel ? Theme.amber : "#34322d"
+            border.color: th.sel ? Theme.amber : Theme.lineStrong
             // «Витрина»: телефон и строки
             Item {
                 visible: !th.rings
                 anchors.fill: parent
-                Rectangle { x: 66; y: 16; width: 36; height: 64; radius: 7; color: "#0c0c0b"; border.width: 1; border.color: "#34322d" }
+                Rectangle { x: 66; y: 16; width: 36; height: 64; radius: 7; color: Theme.panel; border.width: 1; border.color: Theme.lineStrong }
                 Rectangle { x: 75; y: 38; width: 18; height: 18; radius: 9; color: "transparent"; border.width: 1.5; border.color: Theme.text }
                 Rectangle { x: 16; y: 36; width: 44; height: 1; color: Theme.dim }
                 Rectangle { x: 108; y: 58; width: 44; height: 1; color: Theme.dim }
@@ -134,9 +134,9 @@ SetPage {
                     readonly property bool sel: naomiWallpaper.current.toString() === ""
                     width: 70; height: 148
                     radius: 10
-                    color: "#000000"
+                    color: Theme.canvas
                     border.width: sel ? 2.5 : 1.5
-                    border.color: sel ? Theme.amber : "#34322d"
+                    border.color: sel ? Theme.amber : Theme.lineStrong
                     Text {
                         anchors.centerIn: parent
                         text: Lang.t("нет", "none")
@@ -173,7 +173,7 @@ SetPage {
                             radius: parent.radius
                             color: "transparent"
                             border.width: tile.sel ? 2.5 : 1.5
-                            border.color: tile.sel ? Theme.amber : "#34322d"
+                            border.color: tile.sel ? Theme.amber : Theme.lineStrong
                         }
                         TapHandler { onTapped: page.wallRequested(tile.modelData) }
                     }

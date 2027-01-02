@@ -20,11 +20,9 @@ option(NAOMI_VIDEO "Сборка записи/показа видео (ffmpeg)" 
 
 find_package(PkgConfig REQUIRED)
 if(NAOMI_MAINLINE)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick DBus Network WaylandCompositor ShaderTools)
     if(Qt6_VERSION VERSION_GREATER_EQUAL 6.9)
-        find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui GuiPrivate Qml Quick QuickPrivate DBus Network WaylandCompositor
-                                                  WaylandCompositorPrivate ShaderTools)
-    else()
-        find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick DBus Network WaylandCompositor ShaderTools)
+        find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickPrivate WaylandCompositorPrivate)
     endif()
     # «Браузер» (apps/web, docs/WEB.md) — если в системе есть Qt WebEngine с заголовками (qt6-qtwebengine-dev)
     find_package(Qt6 6.5 QUIET COMPONENTS WebEngineQuick WebEngineCore Sql)

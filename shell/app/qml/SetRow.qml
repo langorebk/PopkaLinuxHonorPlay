@@ -20,7 +20,7 @@ Item {
     opacity: 1 - 0.45 * flash.level   // гаснет, когда палец отпущен (TapFlash)
     TapFlash { id: flash }
 
-    Rectangle { visible: row.line; width: parent.width; height: 1; color: row.card ? "#26251f" : Theme.surfaceHigh }
+    Rectangle { visible: row.line; width: parent.width; height: 1; color: row.card ? Theme.line : Theme.surfaceHigh }
     SetIcon {
         id: ico
         visible: row.icon !== ""
